@@ -1,4 +1,4 @@
-/** The bridge's HTTP + WebSocket server (DESIGN-v2 T10). Authentication lives in `../auth`. */
+/** The bridge's HTTP + WebSocket server. Authentication lives in `../auth`. */
 
 export {
   type ConnectionOptions,

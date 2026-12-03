@@ -1,15 +1,16 @@
 /**
- * Read policy (DESIGN-v2 §2.1, §2.2; OSS-PLAN §1): what `herdr.readTextFile`, `watchFolder`, exec `cwd`/`-C`/script/
+ * Read policy (POLICY.md §2.1, §2.2; PROFILES.md): what `herdr.readTextFile`, `watchFolder`, exec `cwd`/`-C`/script/
  * picture paths and the static asset route may touch. Read roots are per mod folder: its own folder, `data/<folder>`
  * and (unless its profile says otherwise) the space folders, plus the patterns its profile names. Migrated from
- * the Deno spike's `policyRead` (`docs/spikes/deno.md`): lexical check under a root, then `realPath`, then the real
- * path under a real root; never trust the lexical form alone.
+ * the Deno spike's `policyRead`: lexical check under a root, then `realPath`, then the real
+ * path under a real root; never trust the lexical form alone. Whatever the roots, nothing under the bridge's deny list
+ * (at any path it can be reached by, {@link DeniedPaths}) is read on a mod's behalf.
  */
 
 import { basename, dirname, extname, join } from "@std/path";
 import type { PolicyProfile } from "@herdr-relay/protocol";
 import { refuse } from "./decision.ts";
-import { lexical, realPathOrNull, relativeInside, resolveReal, within } from "./paths.ts";
+import { isPermissionError, lexical, realPathOrNull, relativeInside, resolveReal, within } from "./paths.ts";
 
 /** `<appHome>/cockpit.json` as `cockpit app install` writes it (read by the bridge itself, never trusted from mods). */
 export interface CockpitInstall {
@@ -31,6 +32,12 @@ export interface ReadRootSpec {
   name?: string;
 }
 
+/** The bridge's deny list at every path it can be reached by (`DenyListTargets`, `./scripts.ts`). */
+export interface DeniedPaths {
+  /** Every path of the list; null while unknown (then any path may be one of them, and nothing is read). */
+  current(): Promise<readonly string[] | null>;
+}
+
 export interface ReadRootsInput {
   /** The user's `$HOME`. */
   home: string;
@@ -40,6 +47,8 @@ export interface ReadRootsInput {
   spaceFolders: readonly string[];
   /** Parsed `<appHome>/cockpit.json`, or null when cockpit is not installed (`$cockpit.cache`/`$cockpit.home`). */
   cockpit: CockpitInstall | null;
+  /** The bridge's deny list; the bridge always gives it (absent: a test of the roots alone checks none). */
+  denied?: DeniedPaths;
 }
 
 /** A profile path pattern (validated by the profile schema) under `base`, with `{folder}` substituted. */
@@ -96,22 +105,32 @@ interface Root extends ReadRootSpec {
 }
 
 /**
- * The resolved roots. Roots that do not exist yet (e.g. `~/.cache/lstack-herdr` before the first scan) are realpath'ed
- * again when a check needs them; a root that resolves to a file when it should be a directory (or back) is ignored.
+ * The resolved roots. Roots that do not exist yet (e.g. a script's `~/.cache/<name>` before its first run) are
+ * realpath'ed again when a check needs them; a root that resolves to a file when it should be a directory (or back) is
+ * ignored.
  */
 export class ReadRoots {
   readonly appHome: string;
   readonly appHomeReal: string;
   readonly #roots: Root[];
+  readonly #denied: DeniedPaths | null;
 
-  private constructor(appHome: string, appHomeReal: string, roots: Root[]) {
+  private constructor(appHome: string, appHomeReal: string, roots: Root[], denied: DeniedPaths | null) {
     this.appHome = appHome;
     this.appHomeReal = appHomeReal;
     this.#roots = roots;
+    this.#denied = denied;
   }
 
-  /** Realpaths every root. `appHome` must exist; with no specs nothing is readable (only `appHome` is resolved). */
-  static async resolve(appHome: string, specs: readonly ReadRootSpec[]): Promise<ReadRoots> {
+  /**
+   * Realpaths every root. `appHome` must exist; with no specs nothing is readable (only `appHome` is resolved).
+   * `denied`: the bridge's deny list, closed whatever the roots (null: a test of the roots alone).
+   */
+  static async resolve(
+    appHome: string,
+    specs: readonly ReadRootSpec[],
+    denied: DeniedPaths | null = null,
+  ): Promise<ReadRoots> {
     const home = lexical(appHome, "/");
     const homeReal = await Deno.realPath(home);
     const roots: Root[] = [];
@@ -124,7 +143,7 @@ export class ReadRoots {
         : null;
       roots.push({ ...s, real: await realRoot(s), match });
     }
-    return new ReadRoots(home, homeReal, roots);
+    return new ReadRoots(home, homeReal, roots, denied);
   }
 
   /** The specs, as given. */
@@ -145,6 +164,53 @@ export class ReadRoots {
     }
     return false;
   }
+
+  /**
+   * Whether `abs` (absolute, normalized) is a `file` root with no readable file, so reading it gives Herdr's "missing"
+   * (`null`) instead of a refusal. Absent: nothing resolves at `abs` (no entry, or a link whose target does not exist;
+   * the link is never followed). Its name must be the root's, its parent folder must exist, and the parent's real path
+   * must be where that root lives: `dirname` of the root's real path once the root has resolved (a declared parent
+   * retargeted since then does not move it, so the answer says nothing about files elsewhere), else the current real
+   * path of the root's declared parent (the same trust as a root's lazy first resolution,
+   * {@link ReadRoots.reallyInside}). Only that one name of the parent counts; nothing else there becomes readable. Any
+   * error: false.
+   */
+  async isAbsentFileRoot(abs: string): Promise<boolean> {
+    const name = basename(abs);
+    const files = this.#roots.filter((r) => r.kind === "file" && basename(r.path) === name);
+    if (files.length === 0) return false;
+    if (!(await realPathOrNull(abs).then((real) => real === null, () => false))) return false;
+    const parent = await realPathOrNull(dirname(abs)).catch(() => null);
+    if (parent === null) return false;
+    for (const r of files) {
+      const rootParent = r.real !== null ? dirname(r.real) : await realPathOrNull(dirname(r.path)).catch(() => null);
+      if (rootParent === parent) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Why `real` (a real path) may not be read on a mod's behalf although it is under the roots, or null: it is under
+   * the bridge's deny list at one of its paths (`<what> is on the bridge's deny list`), or that list is unknown, so any
+   * path may be one of them (`credential folders could not be resolved`). The reason names no path.
+   */
+  async deniedReason(real: string, what: string): Promise<string | null> {
+    if (this.#denied === null) return null;
+    const denied = await this.#denied.current();
+    if (denied === null) return "credential folders could not be resolved";
+    return denied.some((d) => within(real, d)) ? `${what} is on the bridge's deny list` : null;
+  }
+
+  /**
+   * `paths` (real paths, a folder watch's changes) without those under the bridge's deny list; refused (`read`)
+   * while that list is unknown.
+   */
+  async withoutDenied(paths: readonly string[]): Promise<string[]> {
+    if (this.#denied === null) return [...paths];
+    const denied = await this.#denied.current();
+    if (denied === null) refuse("read", "credential folders could not be resolved");
+    return paths.filter((p) => !denied.some((d) => within(p, d)));
+  }
 }
 
 function contains(root: Root, rootPath: string, p: string): boolean {
@@ -162,20 +228,34 @@ async function realRoot(spec: ReadRootSpec): Promise<string | null> {
   return real;
 }
 
-/** Largest file `readTextFile` returns (DESIGN-v2 §2.1). */
+/** Largest file `readTextFile` returns (POLICY.md §2.1). */
 export const READ_MAX_BYTES = 1024 * 1024;
 
 /**
  * Resolves a mod-supplied path under the read roots: lexical check (relative paths are against appHome, as Herdr
- * does), then real check. Returns the real path, or `null` when nothing exists there while the deepest existing
- * ancestor is inside the roots; refuses (`read`) otherwise. `what` names the argument in refusal messages.
+ * does), then real check, then the bridge's deny list ({@link ReadRoots.deniedReason}). Returns the real path, or
+ * `null` when nothing exists there (a dangling link included, never followed) while the deepest existing ancestor is
+ * inside the roots or the path is a `file` root without a readable file ({@link ReadRoots.isAbsentFileRoot}); refuses
+ * (`read`) otherwise, also when the bridge's own permissions close the path. `what` names the argument in refusal
+ * messages.
  */
 export async function resolveUnderRoots(roots: ReadRoots, p: string, what = "path"): Promise<string | null> {
   if (typeof p !== "string" || p === "" || p.includes("\0")) refuse("read", `${what} is not a path`);
   const abs = lexical(p, roots.appHome);
   if (!roots.lexicallyInside(abs)) refuse("read", `${what} ${p} is outside the readable folders`);
-  const { real, exists } = await resolveReal(abs);
-  if (!(await roots.reallyInside(real))) refuse("read", `${what} ${p} resolves outside the readable folders`);
+  let resolved: { real: string; exists: boolean };
+  try {
+    resolved = await resolveReal(abs);
+  } catch (e) {
+    if (isPermissionError(e)) refuse("read", `${what} is not readable by the bridge`);
+    throw e;
+  }
+  const { real, exists } = resolved;
+  if (!(await roots.reallyInside(real)) && (exists || !(await roots.isAbsentFileRoot(abs)))) {
+    refuse("read", `${what} ${p} resolves outside the readable folders`);
+  }
+  const denied = await roots.deniedReason(real, what);
+  if (denied !== null) refuse("read", denied);
   return exists ? real : null;
 }
 
@@ -273,8 +353,8 @@ export interface Asset {
 /**
  * Resolves `/herdr-relay/assets/<rel>` (rel already URL-decoded): allowlist `mods/**\/*.svg|png|jpg|webp|mp3|wav|ogg`,
  * `frame/<name>/**` images, `icons/**`, `my-icons/**`, `layouts/*.svg`, `data/cockpit/show/**`; the same rule applies
- * to the real path relative to the real appHome, so a link inside appHome cannot reach another part of it.
- * Content-Type by extension only. `null` = 404.
+ * to the real path relative to the real appHome, so a link inside appHome cannot reach another part of it, and nothing
+ * under the bridge's deny list is served ({@link ReadRoots.deniedReason}). Content-Type by extension only. `null` = 404.
  */
 export async function resolveAsset(roots: ReadRoots, rel: string): Promise<Asset | null> {
   if (rel === "" || rel.includes("\0") || rel.includes("\\") || rel.startsWith("/")) return null;
@@ -286,6 +366,7 @@ export async function resolveAsset(roots: ReadRoots, rel: string): Promise<Asset
   if (real === null) return null;
   const realRel = relativeInside(real, roots.appHomeReal);
   if (realRel === null || assetContentType(realRel) !== contentType) return null;
+  if ((await roots.deniedReason(real, "asset")) !== null) return null;
   const st = await Deno.stat(real).catch(() => null);
   if (!st?.isFile) return null;
   return { path: real, contentType, size: st.size };

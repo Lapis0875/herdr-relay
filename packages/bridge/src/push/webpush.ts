@@ -1,7 +1,7 @@
 /**
- * Web Push with WebCrypto only (DESIGN-v2 T11, after Shepherdr `service/push.ts`): RFC 8291 message encryption
+ * Web Push with WebCrypto only (after Shepherdr `service/push.ts`): RFC 8291 message encryption
  * (`aes128gcm` content coding of RFC 8188, one record), RFC 8292 VAPID (an ES256 JWT per push), and the push-service
- * allowlist of DESIGN-v2 §1.2 — the bridge's `--allow-net` names exactly these hosts, on port 443.
+ * allowlist of SECURITY.md §1.2 — the bridge's `--allow-net` names exactly these hosts, on port 443.
  */
 
 import { base64url } from "../auth/secret.ts";

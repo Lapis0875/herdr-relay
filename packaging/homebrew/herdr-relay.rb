@@ -1,4 +1,4 @@
-# herdr-relay's Homebrew formula (docs/DECISIONS.md O4, docs/OSS-PLAN.md T47): prepared here, NOT published.
+# herdr-relay's Homebrew formula (decision O4, docs/INSTALL.md §10): prepared here, NOT published.
 #
 # To publish (each push needs the user's explicit go-ahead, O6): once GitHub release v<version> exists, copy this file
 # to Formula/herdr-relay.rb in the tap repository Lapis0875/homebrew-herdr-relay, with `url` naming that version and

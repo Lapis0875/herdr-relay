@@ -15,14 +15,14 @@ const read = (path: string) => JSON.parse(Deno.readTextFileSync(path));
 const main: LayoutNode = read("fixtures/generic-home/layouts/main.json");
 const terminals: LayoutNode = read("fixtures/generic-home/layouts/terminals.json");
 const win98: LayoutNode = read("fixtures/generic-home/layouts/win98.json");
-const lstack: LayoutNode = read("fixtures/layouts/lstack-herdr.json");
-const saved: ClickState = read("fixtures/layouts/.state/lstack-herdr.json");
+const workbench: LayoutNode = read("fixtures/layouts/workbench.json");
+const saved: ClickState = read("fixtures/layouts/.state/workbench.json");
 const fixtures = [
   { name: "main", tree: main, bar: "brand", fixed: "sidebar-lists" },
   { name: "terminals", tree: terminals, bar: "tabs", fixed: "main" },
   { name: "win98", tree: win98, bar: "taskbar", fixed: "desktop" },
-  { name: "lstack", tree: lstack, bar: "topbar", fixed: "cockpit-sidebar" },
-  { name: "lstack-state", tree: applyClicks(lstack, saved), bar: "topbar", fixed: "cockpit-sidebar" },
+  { name: "workbench", tree: workbench, bar: "topbar", fixed: "cockpit-sidebar" },
+  { name: "workbench-state", tree: applyClicks(workbench, saved), bar: "topbar", fixed: "cockpit-sidebar" },
 ];
 const devices: DeviceClass[] = ["phone", "tablet-portrait", "tablet-landscape", "desktop"];
 
@@ -99,7 +99,7 @@ for (const fixture of fixtures) {
   }
 }
 
-for (const fixture of fixtures.filter((f) => f.name === "main" || f.name.startsWith("lstack"))) {
+for (const fixture of fixtures.filter((f) => f.name === "main" || f.name.startsWith("workbench"))) {
   Deno.test(`profile ${fixture.name}: portrait sidebar defaults collapsed and can expand`, () => {
     const sidebar = (section: LayoutProfileSection) => {
       const graph = recomposeTree(
@@ -114,7 +114,7 @@ for (const fixture of fixtures.filter((f) => f.name === "main" || f.name.startsW
     assertEquals(sidebar({}).collapsed, true);
     assertEquals(sidebar({}).size?.px, 44);
     assert(!sidebar({ sidebar: { collapsed: false } }).collapsed);
-    assertEquals(sidebar({ sidebar: { collapsed: false } }).size?.px, fixture.name === "lstack-state" ? 320 : 268);
+    assertEquals(sidebar({ sidebar: { collapsed: false } }).size?.px, fixture.name === "workbench-state" ? 320 : 268);
     assertEquals(sidebar({ sidebar: { px: 320, collapsed: false } }).size?.px, 320);
   });
 }

@@ -11,7 +11,7 @@ launcher; a Homebrew formula is prepared but not published). Device operations: 
 |---|---|---|
 | macOS | the Seatbelt profile was derived on 27.0; on any other version run its check (§8) | — |
 | Deno | **2.9 or newer** | `brew install deno` or the official installer (`~/.deno/bin`) |
-| Herdr app | 0.1.13 or newer (tested: 0.1.14 and 0.1.15), with `herdr-app` and `hc` on `PATH` | herdr.dev |
+| Herdr app | 0.1.13 or newer (tested: 0.1.14, 0.1.15 and 0.1.16), with `herdr-app` and `hc` on `PATH` | herdr.dev |
 | herdr-core | 0.1.19 or newer (comes with Herdr) | — |
 | Tailscale | the macOS app, logged in, MagicDNS and HTTPS certificates on for the tailnet | tailscale.com |
 | `sandbox-exec` | built into macOS | — |
@@ -57,7 +57,9 @@ ln -s "$PWD/packages/bridge/bin/herdr-relay" ~/.local/bin/herdr-relay   # run in
 herdr-relay doctor
 ```
 
-Inside `<repo>`, `deno task herdr-relay <command>` runs the same script.
+Inside `<repo>`, `deno task herdr-relay <command>` runs the same script, with one difference: `deno task` puts
+`<repo>/node_modules/.bin` first on `PATH`, and `autostart on` records that `PATH`. Run that command as `herdr-relay
+autostart on` or `sh packages/bridge/bin/herdr-relay autostart on` instead (§9).
 
 Before every command the launcher checks that each module `deno.lock` pins for the launcher and the bridge is in the
 Deno cache (both run with `--cached-only`, so nothing is ever downloaded while they run). When some are missing — the
@@ -68,11 +70,12 @@ Commands:
 
 | Command | What it does |
 |---|---|
-| `herdr-relay start [--print-flags]` | runs the bridge in the foreground (§4); `--print-flags` prints its `deno run` line instead |
+| `herdr-relay start [--print-flags] [--lease]` | runs the bridge in the foreground (§4); `--print-flags` prints its `deno run` line instead; `--lease` lets it stop itself after Herdr quits (§4) |
 | `herdr-relay serve [--dry-run] [--port N]` | publishes the bridge on the tailnet (§5) |
 | `herdr-relay pair [--scope read\|act] [--name NAME]` | a one-time pairing code (§6) |
 | `herdr-relay devices` / `revoke <id\|name>` | paired devices / unpair one |
 | `herdr-relay install-mod [--app-home DIR]` | installs the mirror mod into Herdr (§6) |
+| `herdr-relay autostart on\|off\|run` | starts the bridge with Herdr: `on` and `off` switch it, `run` is what the mirror mod runs (§9) |
 | `herdr-relay doctor [--port N]` | checks the installation (§7) |
 
 Exit codes: 0 success, 1 failure or refusal, 2 usage or configuration error; `start` exits with the bridge's code
@@ -81,7 +84,7 @@ Exit codes: 0 success, 1 failure or refusal, 2 usage or configuration error; `st
 The launcher's own permissions (in the script): read `$HOME`, `<repo>`, the app home and the Tailscale app binary
 (`~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.config/gh`, `~/Library/Keychains`, `~/Library/Cookies` denied); write
 `~/.herdr/herdr-relay`, `<appHome>/mods` and `<appHome>/data/herdr-relay`; network `127.0.0.1` only; run `deno`,
-`herdr-app`, `sandbox-exec`, `/usr/bin/sw_vers` and the Tailscale CLI; JSR imports only.
+`herdr-app`, `hc` (`autostart run`), `sandbox-exec`, `/usr/bin/sw_vers` and the Tailscale CLI; JSR imports only.
 
 ## 4. Start the bridge
 
@@ -89,7 +92,7 @@ The launcher's own permissions (in the script): read `$HOME`, `<repo>`, the app 
 herdr-relay start
 ```
 
-It listens on `http://127.0.0.1:7781/herdr-relay/` (loopback only) and stops cleanly on Ctrl-C or SIGTERM. The
+It listens on `http://127.0.0.1:7781/herdr-relay/` (loopback only) and stops cleanly on Ctrl-C, SIGTERM or SIGHUP. The
 `deno run` flags are computed for this machine (`herdr-relay start --print-flags` shows them): on a default macOS
 setup they are byte-identical to `deno task start` in the repository. They differ where the fixed task line cannot know
 the machine:
@@ -100,6 +103,19 @@ the machine:
 - `--allow-write` names `<appHome>/data/herdr-relay` of the app home in use (`HERDR_APP_HOME` when set).
 - An app home outside `$HOME` and `/tmp` is added to `--allow-read`.
 - Without `TMPDIR` (launchd may not set it), the run directory is `/tmp/herdr-relay/<run>`.
+
+One bridge per port: a `start` while a bridge (or any other program) holds `127.0.0.1:<port>` exits 1 with
+`127.0.0.1:7781 is already in use (set HERDR_RELAY_PORT)` before it creates its run folder or writes the discovery file
+(`mirror-endpoint.json`), so the running bridge keeps its file. (The launcher's `start` has already rewritten
+`environment.json` by then, §8.) The check is a test listen, not a lock: two starts in the same instant can both pass
+it, and the later one then fails to bind with the same message; in that race the running bridge's discovery file can
+still be removed, which a restart of that bridge repairs.
+
+`herdr-relay start --lease` is what autostart runs (§9). It appends `--lease` after the bridge entry (`--print-flags`
+shows it; the flags before it do not change), and the bridge then stops itself once Herdr has quit: after 45 s without
+a POST from the mirror mod it runs `herdr-app status`; a running Herdr keeps it up, otherwise it stops as on SIGTERM
+and exits 0 ([PROTOCOL.md](PROTOCOL.md) §4). The log says `lease: on (…)` at start and `lease: … stopping` before
+it stops.
 
 Settings, all optional:
 
@@ -148,12 +164,13 @@ The mirror mod makes devices show this Herdr window's exact theme, fonts, focus 
 herdr-relay install-mod
 ```
 
-It copies `<repo>/mods/herdr-relay-mirror` into `<appHome>/mods/herdr-relay-mirror` (a copy, never a link). It
-refuses, writing nothing, when the installed copy is newer, or the same version with edited files. It never edits a
-layout: add the entry it prints to the root node's `floating` list of each layout you show (Herdr's shipped layouts
-are read-only: clone one first with `layout.clone`), then check it with `herdr-app check
-<appHome>/mods/herdr-relay-mirror`. After an upgrade, a mirror older than the bundled copy is named in the bridge log
-and as a toast on connected devices; run `herdr-relay install-mod` again.
+It copies `<repo>/mods/herdr-relay-mirror` (version 0.2.0) into `<appHome>/mods/herdr-relay-mirror` (a copy, never a
+link), replacing an older copy such as 0.1.0. It refuses, writing nothing, when the installed copy is newer, or the
+same version with edited files. It never edits a layout: add the entry it prints to the root node's `floating` list of
+each layout you show (Herdr's shipped layouts are read-only: clone one first with `layout.clone`), then check it with
+`herdr-app check <appHome>/mods/herdr-relay-mirror`. Its last line, `Start the bridge with Herdr: herdr-relay autostart
+on`, is §9. After an upgrade, a mirror older than the bundled copy is named in the bridge log and as a toast on
+connected devices; run `herdr-relay install-mod` again.
 
 ## 7. Check the installation
 
@@ -164,8 +181,9 @@ herdr-relay doctor
 One line per check, `ok`, `info`, `warn` or `FAIL`, then a count; exit 1 when anything failed. It only reads: `deno`
 (2.9 or newer), the platform against the last start, the sandbox (`sandbox-exec` works), the access mode (Tailscale),
 Tailscale login and `tailscale serve status`, Herdr compatibility (`herdr-app --version`, `herdr-app commands`, the app
-home's contract files), the lock cache, the paired devices file, the mirror mod (installed against bundled version) and
-the running bridge with its mirror status.
+home's contract files), the lock cache, the paired devices file, the mirror mod (installed against bundled version),
+the running bridge with its mirror status, and autostart (`info` while off; `warn` when `autostart.json` is invalid or
+names another launcher, or when it is on and no bridge runs).
 
 ### Notifications
 
@@ -180,7 +198,7 @@ the running bridge with its mirror status.
   under the button is what the push service answered: `sent to 1 subscription (201)` means it took the message;
   `no subscription for this device` or `410`: turn the switch off and on again.
 - **The Mac's log** has one line per send, `herdr-relay: push: <service host> <status> [<apns-id or reason>]`, in the
-  terminal running `herdr-relay start` or in `~/Library/Logs/herdr-relay.log` under launchd (§9).
+  terminal running `herdr-relay start` or in `~/Library/Logs/herdr-relay.log` under launchd or autostart (§9).
 - **`403: BadJwtToken`** (from `web.push.apple.com`): Apple refused the token the Mac signs each notification with.
   Its contact field must be a `mailto:` address or an `https:` URL Apple accepts, and the Mac's clock must be right.
   herdr-relay uses `HERDR_RELAY_PUSH_SUBJECT` when it is valid, else `https://<mac>.<tailnet>.ts.net` once the bridge
@@ -192,10 +210,13 @@ the running bridge with its mirror status.
 ## 8. Upgrade
 
 1. Clone: `git pull`, then `deno task bundle` and `deno task --cwd packages/web fonts`. Tarball: unpack the new one
-   (and point the `~/.local/bin/herdr-relay` link and the launchd agent at it).
+   (and point the `~/.local/bin/herdr-relay` link and the launchd agent at it; with autostart, run its
+   `herdr-relay autostart on`).
 2. Run `herdr-relay doctor`. The launcher fetches the modules a changed `deno.lock` pins on this first run.
 3. A `mirror` warning: `herdr-relay install-mod`.
-4. Restart the bridge (`launchctl kickstart -k gui/$(id -u)/io.github.lapis0875.herdr-relay` under launchd).
+4. Restart the bridge (`launchctl kickstart -k gui/$(id -u)/io.github.lapis0875.herdr-relay` under launchd;
+   `hc kill herdr-relay` with autostart, after which the mirror mod starts the new one; an exit 3 `not_found … was
+   removed` from `hc kill` still means it worked, §9).
 
 After a macOS or Deno upgrade, `start` and `doctor` say what changed. The mod-host Seatbelt profile was derived for one
 macOS and one Deno; re-run its check in `<repo>`:
@@ -211,7 +232,69 @@ State files keep a schema version `v`. A file written by a newer herdr-relay (`d
 with a higher `v`) is refused with a message saying so and left unchanged; for `devices.json` the bridge then treats
 no device as paired until herdr-relay is upgraded again.
 
-## 9. Start at login (launchd)
+## 9. Start with Herdr or at login
+
+Two ways to keep the bridge running without a terminal; use one. Started with Herdr, it runs while Herdr runs and
+stops after Herdr quits. The launchd agent runs it from login on, Herdr or not.
+
+### Start with Herdr
+
+```sh
+herdr-relay install-mod     # the mirror mod 0.2.0 (§6)
+herdr-relay autostart on    # writes ~/.herdr/herdr-relay/autostart.json
+herdr-relay serve           # once, if not done yet (§5)
+```
+
+Then add the entry `install-mod` prints to each layout you show (§6). Autostart is off until `autostart on`; without
+its file the mirror mod runs no program.
+
+- `autostart on` writes `~/.herdr/herdr-relay/autostart.json` (0600):
+  `{"v":1,"launcher":"<repo>/packages/bridge/bin/herdr-relay","path":"<PATH>"}`, this launcher and the `PATH` of the
+  shell it ran in. The bridge later runs with that `PATH`: run `herdr-relay autostart on` (or `sh
+  <repo>/packages/bridge/bin/herdr-relay autostart on`) from a shell that finds `deno`, `hc`, `herdr-app`, `git` and
+  `cockpit`, not `deno task herdr-relay autostart on`, which records `<repo>/node_modules/.bin` first. Run it again
+  after `<repo>`, `deno` or `hc` moves. It exits 2 when `PATH` is unset or empty, and leaves a file written by a newer
+  herdr-relay unchanged (exit 1).
+- While Herdr shows a layout with the entry, the mirror mod looks for the bridge on every change and every 10 s. When
+  a POST finds no bridge (no `mirror-endpoint.json`, no token, or the connection fails) and the file is valid, the mod
+  runs `/usr/bin/env PATH=<path> /bin/sh <launcher> autostart run`. Attempts are at least 15 s, 30 s, 60 s, 120 s,
+  then 300 s apart until the bridge answers; an answer resets the count and the wait. The third attempt of one outage
+  also shows a warning toast, "herdr-relay did not start". Under `herdr-app check` (no window) it starts nothing.
+- `autostart run` starts `herdr-relay start --lease` (§4) in the herdr-core terminal `herdr-relay` (`hc run --bg
+  --no-parent --rm --name herdr-relay`), with that `PATH` and `<repo>` as working directory. When that terminal is
+  already live it starts nothing (exit 0). When the name is held by a terminal whose program has finished, it removes
+  that terminal by its address (`hc rm`) and starts again; when it cannot tell the holder's state, it starts nothing
+  (exit 1) and the mod tries again after the next gap. It never kills a terminal. The terminal belongs to no space or
+  tab, so Herdr's screens do not show it; `hc ls` lists it.
+- The bridge stops itself within about a minute after Herdr quits (45 s without a mirror POST, then `herdr-app status`
+  fails; exit 0), and `--rm` removes its terminal. While Herdr runs it stays up, also in a layout without the entry
+  (logged once: `lease: no mirror for 45 s, Herdr is running; staying up`). The next Herdr start starts it again.
+- A bridge that crashed is started again by the next POST that finds none, with the gaps above.
+- Its log is `~/Library/Logs/herdr-relay.log`, the launchd agent's file too: each start adds
+  `--- herdr-relay autostart <date> ---`, then the bridge's own lines.
+
+| To | Run |
+|---|---|
+| see its terminal | `hc get herdr-relay` |
+| read its log | `tail -f ~/Library/Logs/herdr-relay.log` |
+| restart it | `hc kill herdr-relay`: the bridge stops (SIGHUP) and the mirror starts a new one within about 10 s |
+| check it | `herdr-relay doctor`, line `autostart` |
+| turn it off | `herdr-relay autostart off`, then `hc kill herdr-relay` (`off` leaves a running bridge running) |
+
+`hc kill herdr-relay` may print `not_found … was removed` and exit 3 even though it worked: the terminal is removed
+(`--rm`) as the bridge exits, before `hc kill` answers. With no such terminal it fails too, and nothing was running.
+
+The entry must be in the layout Herdr shows: Herdr runs a mod only in layouts that place it, so a window showing a
+layout without the entry never starts the bridge. `doctor` then warns `on (…); not running: is the mirror's entry in
+the layout Herdr shows?`. Removing the entry from a layout opts that layout out.
+
+Use one of a manual `herdr-relay start`, the launchd agent and autostart. Whichever bridge listens first keeps the
+port, and the mirror's POSTs reach it, so autostart runs nothing. A later start exits 1 (`127.0.0.1:7781 is already in
+use`) before it writes the discovery file and leaves the running bridge alone (§4); the launchd agent would repeat
+that in the log every 30 s. To move from autostart to launchd: `herdr-relay autostart off`, `hc kill herdr-relay`
+(exit 3 included, above), then load the agent below.
+
+### Start at login (launchd)
 
 `tools/launchd/io.github.lapis0875.herdr-relay.plist` is a per-user agent template running `herdr-relay start`. In
 `<repo>`:
@@ -258,18 +341,22 @@ brew services start herdr-relay                  # instead of the §9 agent
   `~/.local/bin` plus Homebrew's `bin` and `sbin` and the system folders; its log is
   `$(brew --prefix)/var/log/herdr-relay.log`. Other `PATH` entries go in Homebrew's per-service override file
   `$HOMEBREW_USER_CONFIG_HOME/services/herdr-relay.env` (`PATH=…`), then `brew services restart herdr-relay`.
-- Upgrade: `brew upgrade herdr-relay`, then steps 2 to 4 of §8 (restart: `brew services restart herdr-relay`).
-- Uninstall: `brew services stop herdr-relay` and `brew uninstall herdr-relay`, then the last three commands of §11.
+- Upgrade: `brew upgrade herdr-relay`, then steps 2 to 4 of §8 (restart: `brew services restart herdr-relay`). With
+  autostart, run `herdr-relay autostart on` again: the file names the launcher of the version it was written by.
+- Uninstall: with autostart, `herdr-relay autostart off` and `hc kill herdr-relay` first (exit 3 `not_found` is fine,
+  §9); then `brew services stop herdr-relay` and `brew uninstall herdr-relay`, then the last three commands of §11.
 - `brew test herdr-relay` runs `herdr-relay doctor` in an empty home: it passes when the launcher, Homebrew's `deno`
   and a complete report work, whatever Herdr and Tailscale checks fail there.
 
 ## 11. Uninstall
 
 ```sh
+herdr-relay autostart off                                    # the mirror mod starts nothing from now on
+hc kill herdr-relay                                          # stops an autostarted bridge; exit 3 not_found is fine
 launchctl bootout gui/$(id -u)/io.github.lapis0875.herdr-relay
 rm ~/Library/LaunchAgents/io.github.lapis0875.herdr-relay.plist ~/.local/bin/herdr-relay
 tailscale serve --https=443 --set-path /herdr-relay off
-rm -rf ~/.herdr/herdr-relay                                  # paired devices, token, push keys, environment.json
+rm -rf ~/.herdr/herdr-relay                                  # devices, token, push keys, environment, autostart.json
 rm -rf ~/.config/herdr-app/mods/herdr-relay-mirror ~/.config/herdr-app/data/herdr-relay
 ```
 

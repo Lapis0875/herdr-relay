@@ -1,8 +1,17 @@
-// `herdr`: the 44 functions of fixtures/herdr-home/herdr.d.ts. Sync getters read the snapshot the bridge pushes
+// `herdr`: the 48 functions Herdr 0.1.18's herdr.d.ts declares. Sync getters read the snapshot the bridge pushes
 // (`boot`/`state`/`shared`); effects go to the bridge as `emit`, async calls as `rpc`, and the bridge applies its own
 // policy (the host has no other way out). Both carry the current copy and the device session it came from.
 
-import { currentCopy, emit, host, markAllDirty, nextCommand as nextCopyCommand, rpc, unsupported } from "../runtime.js";
+import {
+  cancelableRpc,
+  currentCopy,
+  emit,
+  host,
+  markAllDirty,
+  nextCommand as nextCopyCommand,
+  rpc,
+  unsupported,
+} from "../runtime.js";
 
 const snap = (key) => structuredClone(host.state?.[key] ?? null);
 let localSeq = 0;
@@ -14,11 +23,14 @@ export const exec = (command, args = [], options = {}) =>
 export const hc = (args) => rpc("hc", [(args ?? []).map(String)]);
 export const home = () => host.state.home;
 export const appHome = () => host.state.appHome;
+/** A device's copy never runs under `herdr-app check`. */
+export const checking = () => false;
 export const readTextFile = (path, options) => rpc("readTextFile", [String(path), options ?? null]);
 export const writeTextFile = (path, text, expected) =>
   rpc("writeTextFile", [String(path), String(text), expected ?? null]);
 export const knownAgents = (options) => rpc("knownAgents", [options ?? null]);
 export const pickFolder = () => rejected("pickFolder");
+export const pickFiles = () => rejected("pickFiles");
 export function playSound(sound) {
   emit("playSound", [String(sound)]);
   return null;
@@ -41,6 +53,9 @@ export const layout = () => snap("layout");
 export const layouts = () => snap("layouts");
 export const commands = () => snap("commands");
 export const window = () => snap("window");
+/** The Mac's own Herdr copy of the mod owns the window title and the Dock badge: a device's copy changes neither. */
+export const setWindowTitle = () => null;
+export const setBadge = () => null;
 export const placement = () => structuredClone(currentCopy("placement").placement ?? null);
 export const theme = () => snap("theme");
 export const themes = () => snap("themes");
@@ -99,4 +114,12 @@ export function setShared(key, value) {
  * own copy's commands, and what it does after each one carries the session that sent that command.
  */
 export const nextCommand = () => nextCopyCommand();
-export const watchFolder = (path) => rpc("watchFolder", [String(path)]);
+/**
+ * A `FolderWatch`: the `watchFolder` rpc's promise with its own `cancel()`, which resolves it with `[]` at once and
+ * releases this call's watch at the bridge (`emit watchFolder.cancel [id]`); safe to call again or after settlement.
+ * Closing the copy cancels its pending ones.
+ */
+export function watchFolder(path) {
+  const { promise, cancel } = cancelableRpc("watchFolder", [String(path)], "watchFolder.cancel", []);
+  return Object.assign(promise, { cancel });
+}

@@ -1,9 +1,10 @@
 /**
- * `herdr-relay` — the launcher and Mac-side CLI (DESIGN.md §4 "Device pairing", DESIGN-v2 T10, OSS-PLAN §5 T44).
+ * `herdr-relay` — the launcher and Mac-side CLI (docs/INSTALL.md §3; pairing: docs/SECURITY.md §2 "Device pairing").
  * State: `$HOME/.herdr/herdr-relay`.
  *
- *   herdr-relay start [--print-flags]                    the bridge, with flags computed for this machine (./start.ts)
+ *   herdr-relay start [--print-flags] [--lease]          the bridge, with flags computed for this machine (./start.ts)
  *   herdr-relay install-mod [--app-home DIR]             copy the mirror mod into Herdr's app home (./install-mod.ts)
+ *   herdr-relay autostart on|off|run                     start the bridge while Herdr runs (./autostart.ts)
  *   herdr-relay doctor                                   check versions, sandbox, Tailscale, Herdr, lock, mirror
  *   herdr-relay pair [--scope read|act] [--name NAME]    one-time 6-digit code from the running bridge (2 min)
  *   herdr-relay devices                                  paired devices
@@ -11,7 +12,8 @@
  *   herdr-relay serve [--dry-run]                        tailscale serve --bg --set-path /herdr-relay <port>
  *
  * `--port N` overrides `HERDR_RELAY_PORT` (default 7781). Exit 0 on success, 1 on failure or refusal, 2 on usage or
- * configuration; `start` exits with the bridge's own code.
+ * configuration; `start` exits with the bridge's own code. `start --lease` (what `autostart run` starts) stops the
+ * bridge once it has had no mirror contact for 45 s and Herdr is not running.
  *
  * Run through the `./herdr-relay` shim (`deno task herdr-relay`, `~/.local/bin/herdr-relay`, launchd), which holds
  * this process's permissions and makes sure `deno.lock`'s modules are cached first.
@@ -26,14 +28,16 @@ import {
   tailscaleRunner,
 } from "../src/auth/mod.ts";
 import { ConfigError, homeFrom, MOUNT, parsePort, stateDirOf } from "../src/config.ts";
+import { autostart, isAutostartAction } from "./autostart.ts";
 import { doctor } from "./doctor.ts";
 import { denoLauncherHost, type LauncherHost } from "./host.ts";
 import { installMod } from "./install-mod.ts";
 import { start } from "./start.ts";
 
 const USAGE = `usage:
-  herdr-relay start [--print-flags]
+  herdr-relay start [--print-flags] [--lease]
   herdr-relay install-mod [--app-home DIR]
+  herdr-relay autostart on|off|run
   herdr-relay doctor [--port N]
   herdr-relay pair [--scope read|act] [--name NAME] [--port N]
   herdr-relay devices
@@ -49,10 +53,11 @@ interface Parsed {
 }
 
 const VALUE_FLAGS: Readonly<Record<string, true>> = { scope: true, name: true, port: true, "app-home": true };
-const BOOLEAN_FLAGS: Readonly<Record<string, true>> = { "dry-run": true, help: true, "print-flags": true };
+const BOOLEAN_FLAGS: Readonly<Record<string, true>> = { "dry-run": true, help: true, "print-flags": true, lease: true };
 const COMMANDS: Readonly<Record<string, { flags: readonly string[]; arity: number }>> = {
-  start: { flags: ["print-flags"], arity: 0 },
+  start: { flags: ["print-flags", "lease"], arity: 0 },
   "install-mod": { flags: ["app-home"], arity: 0 },
+  autostart: { flags: [], arity: 1 },
   doctor: { flags: ["port"], arity: 0 },
   pair: { flags: ["scope", "name", "port"], arity: 0 },
   devices: { flags: [], arity: 0 },
@@ -125,6 +130,7 @@ export async function cli(args: string[], env: CliEnv): Promise<number> {
         host,
         stateDir: env.stateDir,
         printOnly: p.flags.has("print-flags"),
+        lease: p.flags.has("lease"),
         out: env.out,
         err: env.err,
       });
@@ -140,6 +146,14 @@ export async function cli(args: string[], env: CliEnv): Promise<number> {
         return 2;
       }
       return await installMod({ appHome, out: env.out, err: env.err });
+    }
+    case "autostart": {
+      const action = p.positional[0];
+      if (!isAutostartAction(action)) {
+        env.err(`herdr-relay: autostart takes on, off or run, not ${action}\n${USAGE}`);
+        return 2;
+      }
+      return await autostart({ host, stateDir: env.stateDir, action, out: env.out, err: env.err });
     }
     case "doctor":
       return await doctor({ host, stateDir: env.stateDir, tailscale: env.tailscale, port: env.port, out: env.out });

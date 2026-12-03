@@ -5,8 +5,8 @@ import { LAYOUT_PROFILE_MAX_BYTES, LayoutProfileStore, ProfileRefusal } from "..
 import { Session } from "../../../src/session/session.ts";
 import { prepareLink } from "../../security/git_link.ts";
 
-const tree: LayoutNode = JSON.parse(Deno.readTextFileSync("fixtures/layouts/lstack-herdr.json"));
-const clicks: ClickState = JSON.parse(Deno.readTextFileSync("fixtures/layouts/.state/lstack-herdr.json"));
+const tree: LayoutNode = JSON.parse(Deno.readTextFileSync("fixtures/layouts/workbench.json"));
+const clicks: ClickState = JSON.parse(Deno.readTextFileSync("fixtures/layouts/.state/workbench.json"));
 const sidebar = (session: Session) => {
   const root = session.layout.tree;
   assert("children" in root && root.children);
@@ -146,7 +146,7 @@ Deno.test("session applies file, state, profile and transient clicks in order an
       id: "s",
       scope: "act",
       device: "tablet-landscape",
-      layout: { name: "lstack-herdr", tree },
+      layout: { name: "workbench", tree },
       clicks,
       profile,
     });
@@ -154,30 +154,30 @@ Deno.test("session applies file, state, profile and transient clicks in order an
     id: "file",
     scope: "act",
     device: "tablet-landscape",
-    layout: { name: "lstack-herdr", tree },
+    layout: { name: "workbench", tree },
     clicks: null,
     profile,
   });
   assertEquals(sidebar(fileOnly), { px: 268 });
   const base = make();
   assertEquals(sidebar(base), { px: 320 });
-  profile.put("lstack-herdr", "tablet-landscape", { sidebar: { px: 900 } });
+  profile.put("workbench", "tablet-landscape", { sidebar: { px: 900 } });
   const s = make();
   assertEquals(sidebar(s), { px: 480 });
-  assertEquals(profile.section("lstack-herdr", "tablet-landscape").sidebar.px, 900);
+  assertEquals(profile.section("workbench", "tablet-landscape").sidebar.px, 900);
   const result = s.run("layout.resize", { id: "sidebar", px: 350 }, { modFolders: [] });
   assert(result.class === "session" && result.ok);
   assertEquals(sidebar(s), { px: 350 });
   // A wrong-kind transient resize changes the slot kind, so the saved px is ignored but retained.
   s.run("layout.resize", { id: "sidebar", weight: 2 }, { modFolders: [] });
   assertEquals(sidebar(s), { weight: 2 });
-  assertEquals(profile.section("lstack-herdr", "tablet-landscape").sidebar.px, 350);
+  assertEquals(profile.section("workbench", "tablet-landscape").sidebar.px, 350);
 });
 
 Deno.test("overridden reports only applied eligible entries and reset removes them", () => {
   const store = LayoutProfileStore.memory();
   const profile = store.device("tablet");
-  profile.put("lstack-herdr", "desktop", {
+  profile.put("workbench", "desktop", {
     sidebar: { px: 360 },
     missing: { px: 1 },
     brand: { px: 60 },
@@ -188,7 +188,7 @@ Deno.test("overridden reports only applied eligible entries and reset removes th
     id: "s",
     scope: "read",
     device: "desktop",
-    layout: { name: "lstack-herdr", tree },
+    layout: { name: "workbench", tree },
     clicks,
     profile,
   });
@@ -196,18 +196,18 @@ Deno.test("overridden reports only applied eligible entries and reset removes th
   assert(s.layoutProfile({ t: "layout", id: 1, action: "reset", node: "sidebar" }).ok);
   assertEquals(s.graph.overridden ?? [], []);
   assert(s.layoutProfile({ t: "layout", id: 2, action: "reset" }).ok);
-  assertEquals(profile.section("lstack-herdr", "desktop"), {});
+  assertEquals(profile.section("workbench", "desktop"), {});
 });
 
 Deno.test("rotation and layout switches restore the corresponding layout and class sections", () => {
   const profile = LayoutProfileStore.memory().device("tablet");
-  profile.put("lstack-herdr", "tablet-landscape", { sidebar: { px: 360 } });
-  profile.put("lstack-herdr", "tablet-portrait", { sidebar: { px: 300, collapsed: false } });
+  profile.put("workbench", "tablet-landscape", { sidebar: { px: 360 } });
+  profile.put("workbench", "tablet-portrait", { sidebar: { px: 300, collapsed: false } });
   const s = new Session({
     id: "s",
     scope: "read",
     device: "tablet-landscape",
-    layout: { name: "lstack-herdr", tree },
+    layout: { name: "workbench", tree },
     clicks,
     profile,
   });
@@ -216,7 +216,7 @@ Deno.test("rotation and layout switches restore the corresponding layout and cla
   assertEquals(sidebar(s), { px: 300 });
   s.setLayout({ name: "terminals", tree }, null);
   assertEquals(s.graph.overridden ?? [], []);
-  s.setLayout({ name: "lstack-herdr", tree }, clicks);
+  s.setLayout({ name: "workbench", tree }, clicks);
   assertEquals(sidebar(s), { px: 300 });
   s.setDevice("tablet-landscape");
   assertEquals(sidebar(s), { px: 360 });

@@ -1,5 +1,5 @@
 /**
- * Mod host supervisor (DESIGN-v2 §1.1–§1.7; AMENDMENTS-c1 §T05, §T06). One unprivileged `deno run` per mod folder,
+ * Mod host supervisor (SECURITY.md §1, PROTOCOL.md §2–§3). One unprivileged `deno run` per mod folder,
  * started under the platform's sandbox provider (`sandbox.ts`; on macOS Seatbelt, `seatbelt.ts`) as
  *
  *   sandbox-exec -f <run>/seatbelt/<folder>.sb <deno> run --no-prompt --no-remote --no-npm --no-lock \
@@ -58,7 +58,7 @@ import { type ControlConnection, type ControlPeer, ControlServer, mintToken } fr
 import type { Sandbox, SandboxRun } from "./sandbox.ts";
 import { FolderStorage, StorageRefusal } from "./storage.ts";
 
-/** Timeouts, intervals and thresholds of the lifecycle (DESIGN-v2 §1.6). */
+/** Timeouts, intervals and thresholds of the lifecycle (SECURITY.md §1.6). */
 export interface SupervisorLimits {
   /** A spawned host must authenticate within this long. */
   helloMs: number;
@@ -84,7 +84,7 @@ export interface SupervisorLimits {
   exitGraceMs: number;
   /** A folder without copies is stopped after this long. */
   idleStopMs: number;
-  /** Failed control connections attributed to one host within a minute before it is killed and restarted. */
+  /** Failed control connections charged to one host by its tokens within a minute before it is killed and restarted. */
   rejectsPerMinute: number;
 }
 
@@ -168,12 +168,17 @@ export interface SupervisorOptions {
   sandbox?: Sandbox | null;
   /** Receives the symlink-audit and `storage.set` decisions. */
   policyLog?: PolicyLog;
-  /** The id of the policy profile governing a folder (OSS-PLAN §1): `HostStatus.profile` and its policy records. */
+  /** The id of the policy profile governing a folder (PROFILES.md): `HostStatus.profile` and its policy records. */
   profileOf?(folder: string): string;
   log?: (message: string) => void;
   /** `TZ` of the hosts; the bridge's own zone when absent. */
   timeZone?: string;
   limits?: Partial<SupervisorLimits>;
+  /**
+   * The token of each spawn, called once per spawn; `mintToken` of `./control.ts` (32 random bytes) when absent. Tests
+   * pass a function that returns known tokens.
+   */
+  mintToken?: () => string;
 }
 
 /** A snapshot of one folder's host, for diagnostics and tests. */
@@ -200,6 +205,8 @@ interface Context {
   readonly handlers: HostHandlers;
   readonly policyLog: PolicyLog | null;
   profileOf(folder: string): string | undefined;
+  /** Mints the token of one spawn. */
+  readonly mintToken: () => string;
   readonly control: ControlServer;
   /** Absolute roots → device-safe labels (longest first). */
   readonly redactions: readonly (readonly [string, string])[];
@@ -313,10 +320,6 @@ export class HostSupervisor {
       rejected: (folder) => {
         if (folder !== null) this.#hosts.get(folder)?.noteRejected();
       },
-      folderOfPid: (pid) => {
-        for (const host of this.#hosts.values()) if (host.pid === pid) return host.folder;
-        return null;
-      },
     });
     const redactions: [string, string][] = [
       [toFileUrl(paths.appHome).href + "/", ""],
@@ -336,6 +339,7 @@ export class HostSupervisor {
       handlers: options.handlers ?? {},
       policyLog: options.policyLog ?? null,
       profileOf: (folder) => options.profileOf?.(folder),
+      mintToken: options.mintToken ?? mintToken,
       control,
       redactions,
       stateFor: options.stateFor,
@@ -361,6 +365,11 @@ export class HostSupervisor {
   /** The control port on 127.0.0.1. */
   get port(): number {
     return this.#ctx.control.port;
+  }
+
+  /** The sandbox provider prepared for this run (declared scripts run under it too); null: unconfined. */
+  get sandbox(): SandboxRun | null {
+    return this.#ctx.sandbox;
   }
 
   /** Every folder seen so far with its lifecycle state. */
@@ -552,7 +561,10 @@ class FolderHost {
     }
   }
 
-  /** A failed control connection was attributed to this folder (S18). */
+  /**
+   * A failed control connection presented a token minted for this folder: spent, revoked, or sent with another folder
+   * or pid (S18). A claimed folder or pid alone never reaches here.
+   */
   noteRejected(): void {
     const now = Date.now();
     this.#rejects = this.#rejects.filter((t) => now - t < 60_000);
@@ -704,7 +716,7 @@ class FolderHost {
       stateVersion: -1,
     };
     this.#instance = inst;
-    const token = mintToken();
+    const token = ctx.mintToken();
     const revoke = ctx.control.expect(token, {
       folder,
       pid: child.pid,

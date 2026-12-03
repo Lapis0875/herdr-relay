@@ -13,7 +13,7 @@ export const HERDR_APP_DOC = "herdr-app";
 /**
  * Every method the bridge may call — the whole allowlist. Calls are read-only except `terminal.attach`, whose
  * `type` mode writes only bytes a device user typed. `doc.set`, `terminal.run`, `terminal.send`, `terminal.kill`
- * and every other method are unreachable through this client (DESIGN-v2 §5.1).
+ * and every other method are unreachable through this client (DEVICES.md §5.1).
  */
 export const CORE_METHODS = [
   "hello",

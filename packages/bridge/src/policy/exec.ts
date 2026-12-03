@@ -1,12 +1,12 @@
 /**
- * The exec policy (DESIGN-v2 §2.3): `herdr.exec(command, argv, {cwd, on, timeout})` and `herdr.hc(argv)` RPCs, and
+ * The exec policy (POLICY.md §2.3): `herdr.exec(command, argv, {cwd, on, timeout})` and `herdr.hc(argv)` RPCs, and
  * the bridge's own `herdr-app do` pass-through (E9) and `herdr-app --version` probe. Deny by default; each request is
- * classified to one row of `EXEC_TABLE`, checked against the requesting folder's policy profile (OSS-PLAN §1: which
- * rows, scripts and `sh -c` literals it enables, its read roots; Herdr's own literals also against the running Herdr
- * version), checked at argument level, logged, and then run as a plan: an allowlisted program, the native E14
+ * classified to one row of `EXEC_TABLE`, checked against the requesting folder's policy profile (PROFILES.md: which
+ * rows, declared scripts and `sh -c` literals it enables, its read roots; Herdr's own literals also against the running
+ * Herdr version), checked at argument level, logged, and then run as a plan: an allowlisted program, the native E14
  * listing, a scoped `deno run`, or (E11) a URL handed back to the originating device. Changes only the Herdr window
  * makes (`git worktree add|remove`, `hc machine add|rm`) are named refusals that also toast the device.
- * Migrated from the Deno spike's `policyExec` (`docs/spikes/deno.md`).
+ * Migrated from the Deno spike's `policyExec`.
  */
 
 import { dirname, join, normalize, resolve } from "@std/path";
@@ -16,7 +16,8 @@ import {
   type JsonObject,
   type PolicyProfile,
   type Scope,
-  type ScriptRunner,
+  type ScriptRunSpec,
+  type ScriptSpec,
 } from "@herdr-relay/protocol";
 import { type ExecResult, logDecision, type PolicyLog, PolicyRefusal, refuse, refusedResult } from "./decision.ts";
 import { hostPlatform, type Platform } from "../platform.ts";
@@ -60,22 +61,22 @@ import {
   PICTURE_SCRIPT_ARG0,
 } from "./exec.table.ts";
 import { listDirectory } from "./listing.ts";
-import { lexical, realPathOrNull, relativeInside, resolveReal, within } from "./paths.ts";
+import { isPermissionError, lexical, realPathOrNull, relativeInside, resolveReal, within } from "./paths.ts";
+import type { SandboxRun } from "../hosts/sandbox.ts";
 import type { FolderPolicies, FolderPolicy } from "./profiles.ts";
 import { type CockpitInstall, type ReadRoots, resolveDirUnderRoots, resolveUnderRoots } from "./read.ts";
 import {
-  KNOWN_SCRIPTS,
-  LH_SCAN_MAX_ARGS,
-  LH_SCAN_SUBCOMMANDS,
-  lhScanRun,
+  declaredScriptRun,
+  denyListTargets,
   pictureDir,
   pictureRun,
   type RunnerPaths,
   runScoped,
   type ScopedRun,
+  SCRIPT_RUN_PATHS,
   SCRIPT_TIMEOUT_MS,
-  SYNC_OPTIONS,
-  syncRun,
+  type ScriptConfinement,
+  scriptPathUnderHome,
 } from "./scripts.ts";
 import { EXEC_DEFAULT_TIMEOUT_MS, execTimeout, runCapped, type SpawnSpec } from "./spawn.ts";
 import { USER_DECISIONS, type UserDecisions } from "./user-decisions.ts";
@@ -93,7 +94,7 @@ export interface PolicyContext {
   /** The bridge's own `PATH` (and `TMPDIR`), for `git` reads and `hc`, which run with a cleared environment. */
   env: { PATH: string; TMPDIR?: string };
   log: PolicyLog;
-  /** U1–U3; defaults to `USER_DECISIONS` (pending user confirmation). */
+  /** U1 and U3; defaults to `USER_DECISIONS`. */
   decisions?: UserDecisions;
   /**
    * The running Herdr's version (the mirror's `updates().app.version`, else the bridge's `herdr-app --version` at
@@ -104,11 +105,16 @@ export interface PolicyContext {
   /** Which programs open things on this computer (E11) and which are another platform's (E12); default the host's. */
   platform?: Platform;
   /**
-   * The requesting folder's profile and read roots (OSS-PLAN §1): only its enabled rows, scripts and `sh -c` literals
-   * pass, within its roots; the `default` profile refuses every exec and hc. Set by {@link policyContext}, the only
-   * way the bridge builds a context. Absent (a test of the rows themselves, warned once): every row with the known
-   * scripts and literals, `roots` as the read roots, no Herdr version check and no `--git-dir`. E9 (`run()`
-   * pass-through, no folder) is never profile-gated.
+   * The kernel sandbox prepared for this bridge run (the mod hosts'), which every declared script (E1) runs under.
+   * Absent or null (`HERDR_RELAY_DEV=insecure-no-sandbox`, a platform without one): E1 is refused.
+   */
+  scriptSandbox?: SandboxRun | null;
+  /**
+   * The requesting folder's profile and read roots (PROFILES.md): only its enabled rows, declared scripts and `sh -c`
+   * literals pass, within its roots; the `default` profile refuses every exec and hc. Set by {@link policyContext},
+   * the only way the bridge builds a context. Absent (a test of the rows themselves, warned once): every row with the
+   * known literals and no declared script, `roots` as the read roots, no Herdr version check and no `--git-dir`. E9
+   * (`run()` pass-through, no folder) is never profile-gated.
    */
   profileFor?(folder: string): Promise<FolderPolicy>;
 }
@@ -151,7 +157,7 @@ export interface ExecRequest {
   options?: ExecOptions;
   /**
    * The device session the view manager resolved from the host's origin token (`views/origins.ts`): addresses the
-   * device; E2/E5 also need one (a connected act device). A downgraded origin keeps the presented token here.
+   * device; E5 also needs one (a connected act device). A downgraded origin keeps the presented token here.
    */
   session?: string | null;
   /** That session's scope in the bridge's own table; `read` for a downgraded origin (forged, expired, foreign token). */
@@ -164,8 +170,7 @@ export type ExecPlan =
   | { kind: "open-url"; rule: "E11"; url: string }
   | { kind: "spawn"; rule: ExecRule; spec: SpawnSpec }
   | { kind: "listing"; rule: "E14"; dir: string | null }
-  | { kind: "script"; rule: "E1" | "E15"; run: ScopedRun; timeoutMs: number }
-  | { kind: "sync"; rule: "E2"; run: ScopedRun; timeoutMs: number };
+  | { kind: "script"; rule: "E1" | "E15"; run: ScopedRun; timeoutMs: number };
 
 export interface ExecOutcome {
   rule: ExecRule;
@@ -177,7 +182,7 @@ export interface ExecOutcome {
   toast?: string;
 }
 
-/** Decides a request; never throws for policy reasons (refusals are a plan). */
+/** Decides a request; never throws for policy reasons or for a path the bridge may not read (refusals are a plan). */
 export async function decideExec(ctx: PolicyContext, req: ExecRequest): Promise<ExecPlan> {
   return await decideWith(ctx, req, await folderPolicy(ctx, req.folder));
 }
@@ -188,24 +193,39 @@ async function decideWith(ctx: PolicyContext, req: ExecRequest, policy: FolderPo
   try {
     return await decide(ctx, req, shape, policy);
   } catch (e) {
-    if (!(e instanceof PolicyRefusal)) throw e;
+    // A probe of a path the bridge itself may not read (its `--deny-read` list) refuses the request instead of failing
+    // it, with a reason that names no path (`PolicyRefusal`); specific probes refuse with their own reason first.
+    const refusal = isPermissionError(e)
+      ? new PolicyRefusal("read", "a path this request needs is not readable by the bridge")
+      : e;
+    if (!(refusal instanceof PolicyRefusal)) throw e;
     // A check may name another row (an unknown script is E3); path checks (rule `read`) count for the request's row.
-    const rule = EXEC_RULES.find((r) => r === e.rule) ?? shape.rule;
-    return { kind: "refuse", rule, reason: e.message };
+    const rule = EXEC_RULES.find((r) => r === refusal.rule) ?? shape.rule;
+    return { kind: "refuse", rule, reason: refusal.message };
   }
 }
 
-/** Classification by a profile: its literals; a script it maps (by the path the mod gives, under appHome) runs as such. */
+/** Classification by a profile: its literals; a script it declares (by the path the mod gives) is E1 or E2. */
 function profileRules(ctx: PolicyContext, profile: PolicyProfile): ClassifyRules {
   const scripts = profile.scripts ?? {};
   return {
     shLiterals: profile.shLiterals ?? {},
-    scriptRunner: (script) => {
-      const abs = lexical(script, ctx.roots.appHome);
-      const rel = relativeInside(abs, ctx.roots.appHome) ?? relativeInside(abs, ctx.paths.appHome);
-      return rel !== null && Object.hasOwn(scripts, rel) ? scripts[rel] : undefined;
+    scriptRule: (script) => {
+      const spec = declarationOf(ctx, scripts, script);
+      return spec === undefined ? undefined : "refuse" in spec ? "E2" : "E1";
     },
   };
+}
+
+/** The declaration `scripts` holds for `script` as the mod names it (absolute against appHome, not resolved). */
+function declarationOf(
+  ctx: PolicyContext,
+  scripts: Readonly<Record<string, ScriptSpec>>,
+  script: string,
+): ScriptSpec | undefined {
+  const abs = lexical(script, ctx.roots.appHome);
+  const rel = relativeInside(abs, ctx.roots.appHome) ?? relativeInside(abs, ctx.paths.appHome);
+  return rel !== null && Object.hasOwn(scripts, rel) ? scripts[rel] : undefined;
 }
 
 async function decide(
@@ -223,7 +243,7 @@ async function decide(
   if (profile?.id === DEFAULT_PROFILE_ID) refuse(r, `no profile for ${req.folder}: exec and hc are off`);
   // Rows refused whatever their arguments.
   const outright: Partial<Record<ExecRule, string>> = {
-    E3: "node runs only the known lstack scripts, without flags",
+    E3: "node runs only scripts the folder's profile declares, without flags",
     E8: "needs the Herdr window (structural change)",
     E12: `${shape.name} does not exist on ${(ctx.platform ?? hostPlatform()).label}`,
     E13: "opens an app on the Mac; not available remotely",
@@ -241,27 +261,33 @@ async function decide(
     ? await resolveDirUnderRoots(roots, opts.cwd, "cwd")
     : null;
   const timeoutMs = execTimeout(opts.timeout);
-  const scripts: Readonly<Record<string, ScriptRunner>> = profile === null ? KNOWN_SCRIPTS : profile.scripts ?? {};
 
   switch (r) {
     case "E1": {
-      const script = await knownScript(ctx, scripts, args[0], "lh-scan");
+      const { script, key, spec } = await declaredScript(ctx, req.folder, profile, args[0]);
+      const name = key.slice(key.lastIndexOf("/") + 1);
       const rest = args.slice(1);
-      if (!LH_SCAN_SUBCOMMANDS.has(rest[0] ?? "")) refuse(r, `lh-scan ${rest[0] ?? ""}: unknown subcommand`);
-      if (rest.length - 1 > LH_SCAN_MAX_ARGS) refuse(r, `lh-scan takes at most ${LH_SCAN_MAX_ARGS} arguments`);
-      if (rest.some((a) => a.startsWith("-"))) refuse(r, "lh-scan arguments may not start with -");
-      const run = lhScanRun(ctx.paths, script, rest);
-      return { kind: "script", rule: r, run, timeoutMs: Math.min(timeoutMs, SCRIPT_TIMEOUT_MS["lh-scan"]) };
+      const maxArgs = spec.maxArgs ?? 0;
+      if (!new Set(spec.subcommands).has(rest[0] ?? "")) refuse(r, `${name} ${rest[0] ?? ""}: unknown subcommand`);
+      if (rest.length - 1 > maxArgs) refuse(r, `${name} takes at most ${maxArgs} arguments after its subcommand`);
+      if (rest.some((a) => a.startsWith("-"))) refuse(r, `${name} arguments may not start with -`);
+      if (!ctx.scriptSandbox) refuse(r, `${name} needs the sandbox, which this bridge runs without`);
+      // Deno separates a permission's paths by ",".
+      if ([ctx.paths.home, ctx.paths.state, script].some((p) => p.includes(","))) {
+        refuse(r, `a path ${name} would run with contains ","`);
+      }
+      // Every path of the deny list, which the bridge may not resolve itself; unknown: no declared script runs.
+      const denied = await denyListTargets(ctx.paths).current();
+      if (denied === null) refuse(r, "credential folders could not be resolved");
+      const confine = await scriptConfinement(ctx.paths, ctx.scriptSandbox, key, spec, denied);
+      const run: ScopedRun = { ...declaredScriptRun(ctx.paths, script, spec, rest, denied), confine };
+      return { kind: "script", rule: r, run, timeoutMs: Math.min(timeoutMs, run.timeoutMs) };
     }
     case "E2": {
-      if (!decisions.syncFromDevices) {
-        refuse(r, "Run Sync on the Mac: regenerating the lstack fork from a device is off");
-      }
-      if (req.scope !== "act" || !req.session) refuse(r, "Run Sync needs a connected device with act scope");
-      const script = await knownScript(ctx, scripts, args[0], "sync");
-      const rest = args.slice(1);
-      if (rest.some((a) => !SYNC_OPTIONS.has(a))) refuse(r, "sync.mjs takes only --json and --check");
-      return { kind: "sync", rule: r, run: syncRun(ctx.paths, script, rest), timeoutMs };
+      // Never runs: the declaration's reason, for every scope and origin.
+      const spec = args[0] === undefined ? undefined : declarationOf(ctx, profile?.scripts ?? {}, args[0]);
+      if (spec === undefined || !("refuse" in spec)) refuse("E3", `${args[0]} is not a declared script`);
+      return refuse(r, spec.refuse);
     }
     case "E4":
       return await decideGitRead(ctx, roots, args, cwd, timeoutMs, profile?.exec?.git?.gitDirUnderRoots === true);
@@ -316,24 +342,95 @@ async function decide(
   return refuse(r, `${shape.name} is not on the exec allowlist`);
 }
 
-/** The real path of a script `scripts` maps to `runner`, inside a loaded folder; else a refusal (E3). */
-async function knownScript(
+/**
+ * The real path, key (relative to the real appHome) and run-form declaration of the script `script` resolves to: one
+ * the folder's profile declares, inside the requesting folder itself, whose host is loaded; else a refusal (E3).
+ */
+async function declaredScript(
   ctx: PolicyContext,
-  scripts: Readonly<Record<string, ScriptRunner>>,
+  folder: string,
+  profile: PolicyProfile | null,
   script: string | undefined,
-  runner: ScriptRunner,
-): Promise<string> {
+): Promise<{ script: string; key: string; spec: ScriptRunSpec }> {
   if (script === undefined) refuse("E3", "node without a script");
   const real = await realPathOrNull(lexical(script, ctx.roots.appHome)).catch(() => null);
-  const rel = real === null ? null : relativeInside(real, ctx.paths.appHome);
-  const folder = rel?.split("/")[1];
-  if (
-    rel === null || !Object.hasOwn(scripts, rel) || scripts[rel] !== runner || folder === undefined ||
-    !ctx.loadedFolders.has(folder)
-  ) {
-    refuse("E3", `${script} is not a known script of a loaded mod folder`);
+  const key = real === null ? null : relativeInside(real, ctx.paths.appHome);
+  const scripts = profile?.scripts ?? {};
+  const spec = key !== null && Object.hasOwn(scripts, key) ? scripts[key] : undefined;
+  if (spec === undefined || "refuse" in spec || key!.split("/")[1] !== folder || !ctx.loadedFolders.has(folder)) {
+    refuse("E3", `${script} is not a declared script of this loaded mod folder`);
   }
-  return real!;
+  return { script: real!, key: key!, spec };
+}
+
+/** Whether `p` is an entry (a link, typically) whose real path cannot be resolved (dangling, or a loop). */
+async function unresolvable(p: string): Promise<boolean> {
+  return (await Deno.lstat(p).catch(() => null)) !== null && (await realPathOrNull(p).catch(() => null)) === null;
+}
+
+/**
+ * The Seatbelt confinement of one run of the declared script `key` (relative to the real appHome): it reads its own
+ * mod folder and the declared `~/` paths (each must resolve inside the real `~`), writes the declared `~/.cache/<name>`
+ * folders, runs the declared programs; the app home beside its folder, the bridge's deny list and `<state>` stay
+ * closed. Every path is real except the deny list's, which the bridge's own `--deny-read` keeps it from resolving:
+ * `denied` gives each entry as is, through its parent's real path and at its own real path ({@link DenyListTargets}).
+ * Each write folder must resolve (through links, also before it exists) to a folder inside the real `~/.cache`, outside
+ * the app home and `<state>` and not holding either; a link along the way that resolves nowhere (yet) is refused too,
+ * and so is a declared path the bridge may not read. Else a refusal (E1). The kernel checks resolved paths again at
+ * every access, so a link added or swapped after this reaches nothing these paths do not cover.
+ */
+async function scriptConfinement(
+  paths: RunnerPaths,
+  sandbox: SandboxRun,
+  key: string,
+  spec: ScriptRunSpec,
+  denied: readonly string[],
+): Promise<ScriptConfinement> {
+  // `what` names the path in the refusal when the bridge's own permissions close it (`~/.ssh/**`).
+  const real = async (p: string, what: string) => {
+    try {
+      return (await resolveReal(p)).real;
+    } catch (e) {
+      if (isPermissionError(e)) refuse("E1", `${what} is not readable by the bridge`);
+      throw e;
+    }
+  };
+  const cacheDir = join(paths.home, ".cache");
+  const [home, cache, appHome, state] = await Promise.all([
+    real(paths.home, "~"),
+    real(cacheDir, "~/.cache"),
+    real(paths.appHome, "the app home"),
+    real(paths.state, "the bridge's state"),
+  ]);
+  const reads: string[] = [];
+  for (const pattern of spec.allow?.read ?? []) {
+    const dir = await real(scriptPathUnderHome(paths.home, pattern), pattern);
+    if (!within(dir, home)) refuse("E1", `${pattern} resolves outside ~`);
+    reads.push(dir);
+  }
+  const writes: string[] = [];
+  for (const pattern of spec.allow?.write ?? []) {
+    const lexicalDir = scriptPathUnderHome(paths.home, pattern);
+    const dir = await real(lexicalDir, pattern);
+    if (
+      (await unresolvable(cacheDir)) || (await unresolvable(lexicalDir)) || !within(dir, cache) || dir === cache ||
+      within(dir, appHome) || within(appHome, dir) || within(dir, state) || within(state, dir)
+    ) {
+      refuse("E1", `${pattern} must be a folder of ~/.cache outside the app home and the bridge's state`);
+    }
+    writes.push(dir);
+  }
+  return {
+    sandbox,
+    launch: {
+      folder: join(paths.appHome, "mods", key.split("/")[1]),
+      reads,
+      writes,
+      programs: [...new Set(spec.allow?.run ?? [])].map((p) => SCRIPT_RUN_PATHS[p]),
+      appHome: [appHome],
+      secrets: [...new Set([...denied, state])],
+    },
+  };
 }
 
 /** A change only the Herdr window makes (`git worktree add|remove`, `hc machine add|rm`): its refusal and toast. */
@@ -524,7 +621,7 @@ async function configRead(roots: ReadRoots, args: readonly string[], gitDirUnder
 }
 
 /**
- * `git branch` may only list (DESIGN-v2 E4 names it read-only; its create/rename/delete/upstream forms are not). Every
+ * `git branch` may only list (POLICY.md E4 names it read-only; its create/rename/delete/upstream forms are not). Every
  * option must be a listing option by its full spelling; names, before or after `--`, are allowed only as patterns of
  * an explicit listing mode (`--list`, `-l`, `--contains`, `--merged`, …): otherwise git creates a branch of that name.
  */
@@ -710,12 +807,6 @@ export async function runPlan(plan: ExecPlan): Promise<ExecResult> {
       return await listDirectory(plan.dir);
     case "script":
       return await runScoped(plan.run, plan.timeoutMs);
-    case "sync": {
-      // `--check` first: exit 0 = nothing to change (that answer is the result), 2 = changes pending, 1 = failure.
-      const check = await runScoped({ ...plan.run, args: [...new Set([...plan.run.args, "--check"])] }, plan.timeoutMs);
-      if (check.code !== 2 || plan.run.args.includes("--check")) return check;
-      return await runScoped(plan.run, plan.timeoutMs);
-    }
   }
 }
 
@@ -755,7 +846,7 @@ export async function policyExec(ctx: PolicyContext, req: ExecRequest): Promise<
 // ---------------------------------------------------------------------------------------------------------------------
 // E9: the bridge's `run()` pass-through (`herdr-app do <name> <json>`), not a mod exec.
 
-/** `run()` command classes (DESIGN-v2 §2.4; the classification itself is `commands.json`, owned by session code). */
+/** `run()` command classes (POLICY.md §2.4; the classification itself is `commands.json`, owned by session code). */
 export type RunCommandClass = "session" | "mod" | "structural" | "passthrough" | "unknown";
 
 export interface HerdrAppDoRequest {

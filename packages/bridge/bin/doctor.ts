@@ -1,21 +1,21 @@
 /**
- * `herdr-relay doctor` (OSS-PLAN §5 upgrade path, T44): one line per check, `ok`, `warn`, `info` or `FAIL`, then a
+ * `herdr-relay doctor` (docs/INSTALL.md §7): one line per check, `ok`, `warn`, `info` or `FAIL`, then a
  * count; exit 1 when anything failed. Read-only: it runs `deno --version`, `sw_vers`, the sandbox probe, `tailscale
  * status --json` and `tailscale serve status --json`, `herdr-app --version` and `herdr-app commands`, and a
  * `deno install --cached-only --frozen` check that downloads and writes nothing; it asks a running bridge for the
  * mirror status on 127.0.0.1.
  *
  * Checks: deno (≥ 2.9), platform (against `<state>/environment.json`), sandbox, access mode (Tailscale only in v1,
- * DECISIONS O3), Tailscale CLI and login, `tailscale serve` of the mount, Herdr compatibility (`compatDoctorLines`),
- * lock cache, paired devices (`devices.json` version), the mirror mod (installed vs bundled version) and the bridge
- * with its mirror status.
+ * decision O3), Tailscale CLI and login, `tailscale serve` of the mount, Herdr compatibility (`compatDoctorLines`),
+ * lock cache, paired devices (`devices.json` version), the mirror mod (installed vs bundled version), the bridge
+ * with its mirror status and autostart (`<state>/autostart.json`, checked as the mirror mod checks it).
  */
 
 import { join } from "@std/path";
 import { DeviceStore, parseServeStatus, planServe, readToken, type TailscaleRun, whoami } from "../src/auth/mod.ts";
 import { compatDoctorLines } from "../src/compat/doctor.ts";
 import { compareVersions } from "../src/compat/pins.ts";
-import { ConfigError, DEFAULT_PATH, homeFrom, MOUNT } from "../src/config.ts";
+import { ConfigError, DEFAULT_PATH, homeFrom, MIRROR_MOD, MOUNT } from "../src/config.ts";
 import { messageOf } from "../src/core/errors.ts";
 import type { HerdrAppEnv } from "../src/herdr/version.ts";
 import {
@@ -27,6 +27,7 @@ import {
   type MirrorStatus,
 } from "../src/mirror.ts";
 import type { Platform } from "../src/platform.ts";
+import { AUTOSTART_FILE, autostartLogOf, launcherOf, readAutostart } from "./autostart.ts";
 import {
   currentEnvironment,
   ENVIRONMENT_FILE,
@@ -35,7 +36,7 @@ import {
   rederivePrompt,
 } from "./environment.ts";
 import type { LauncherHost } from "./host.ts";
-import { MIRROR_MOD, modVersion } from "./install-mod.ts";
+import { modVersion } from "./install-mod.ts";
 import { BRIDGE_ENTRY, LAUNCHER_ENTRY } from "./start.ts";
 
 /** The oldest Deno herdr-relay runs on (`docs/INSTALL.md`). */
@@ -227,6 +228,22 @@ export async function doctor(o: DoctorOptions): Promise<number> {
     } else if (m.state === "stale") {
       say("warn", "mirror", `stale since ${m.receivedAt}${from}: is a layout with the mirror shown in Herdr?`);
     } else say("warn", "mirror", "no snapshot yet: add the mirror's entry to the layout Herdr shows");
+  }
+
+  // Autostart: what the mirror mod would run, and whether it has.
+  const auto = await readAutostart(o.stateDir);
+  if (auto.kind === "absent") say("info", "autostart", "off (herdr-relay autostart on)");
+  else if (auto.kind === "newer") {
+    say("warn", "autostart", `${AUTOSTART_FILE} is version ${auto.v}, from a newer herdr-relay`);
+  } else if (auto.kind === "invalid") {
+    say("warn", "autostart", `${AUTOSTART_FILE}: ${auto.reason}: herdr-relay autostart on`);
+  } else if (auto.record.launcher !== launcherOf(host.repo)) {
+    say("warn", "autostart", `${AUTOSTART_FILE} names ${auto.record.launcher}: herdr-relay autostart on`);
+  } else {
+    const on = `on (log ${autostartLogOf(home)})`;
+    if (typeof bridge === "string") {
+      say("warn", "autostart", `${on}; not running: is the mirror's entry in the layout Herdr shows?`);
+    } else say("ok", "autostart", on);
   }
   return finish(o, counts);
 }

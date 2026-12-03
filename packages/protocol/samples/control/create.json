@@ -1,6 +1,6 @@
 {
   "t": "create",
-  "copy": "lstack-herdr-cockpit:queue",
+  "copy": "workbench-board:queue",
   "props": { "app": "queue" },
   "placement": { "edge": "right", "align": "center", "vertical": true, "hovered": false, "dragging": false },
   "storage": { "queue.filter": "mine", "queue.collapsed": "[\"done\"]" }

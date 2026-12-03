@@ -1,5 +1,5 @@
 /**
- * Terminal relay (DESIGN-v2 T11): `term.open`/`term.close` and typed binary frames from device sockets, relayed to
+ * Terminal relay (PROTOCOL.md §1): `term.open`/`term.close` and typed binary frames from device sockets, relayed to
  * herdr-core `terminal.attach` streams — observe for display, short-lived `type` attaches for `act` devices, never a
  * resize (D4). Use {@link TerminalRelay}.
  */

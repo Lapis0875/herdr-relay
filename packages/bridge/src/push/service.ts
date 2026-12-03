@@ -1,9 +1,14 @@
 /**
- * Web Push for agents that need the user or finished (DESIGN.md §4 Push, DESIGN-v2 T11), after Shepherdr
+ * Web Push for agents that need the user or finished (SECURITY.md §2 "Push"), after Shepherdr
  * `service/push.ts`:
  * - devices fetch the VAPID public key from `GET <mount>/push/key` (a `device`-level {@link Route}: `/api/*` is the
  *   server's own) and subscribe over their socket with `push.sub`; an endpoint outside the three push services of
- *   DESIGN-v2 §1.2 is acked `{ok:false, error:"refused", message:"unsupported push service"}`;
+ *   SECURITY.md §1.2 is acked `{ok:false, error:"refused", message:"unsupported push service"}`;
+ * - a device's `push.sub` adds, replaces or evicts only that device's own subscriptions (`./store.ts`: each device
+ *   keeps its newest `MAX_SUBSCRIPTIONS_PER_DEVICE`, the Mac `MAX_SUBSCRIPTIONS` in all). It is refused for an
+ *   endpoint another paired device holds (`this subscription belongs to another device`) and when only paired
+ *   devices' subscriptions fill the table (`too many push subscriptions on this Mac`); a device no longer paired loses
+ *   its endpoint or its place instead;
  * - {@link PushService.watch} turns core events into alerts ({@link AlertTracker}); nothing is sent while any device
  *   socket reports `visible:true`;
  * - `push.test` sends one test notification to the asking device's own subscriptions at once, visible or not (one per
@@ -20,7 +25,13 @@ import type { CoreClientListener, CoreTerminal } from "../core/mod.ts";
 import { json, type Route, type SessionConnection, text } from "../server/mod.ts";
 import { AlertTracker, type PushAlert } from "./alerts.ts";
 import { apnsIdOf, redactDiagnostic, type SubscriptionSecrets } from "./redact.ts";
-import { ensureVapidKeys, type StoredSubscription, subscriptionProblem, SubscriptionStore } from "./store.ts";
+import {
+  type AddRefusal,
+  ensureVapidKeys,
+  type StoredSubscription,
+  subscriptionProblem,
+  SubscriptionStore,
+} from "./store.ts";
 import { PUSH_SUBJECT_ENV } from "./subject.ts";
 import { encryptPayload, isAllowedEndpoint, MAX_PAYLOAD_BYTES, vapidAuthorization, type VapidKeys } from "./webpush.ts";
 
@@ -42,6 +53,11 @@ export const REASON_MAX = 120;
 export const ERROR_MAX = 240;
 /** Most bytes of a refusal's body read for its reason. */
 const REASON_READ_BYTES = 2048;
+/** The `push.sub` refusal text of each {@link SubscriptionStore.add} refusal. */
+const ADD_REFUSALS: Record<AddRefusal, string> = {
+  owned: "this subscription belongs to another device",
+  full: "too many push subscriptions on this Mac",
+};
 
 export interface PushServiceOptions {
   /** `<state>` (0700): `vapid.json`, `push.json`. */
@@ -50,7 +66,10 @@ export interface PushServiceOptions {
   subject: () => string;
   /** The Mac's name in the test notification's body (`Test notification from <name>`). Default: `the Mac`. */
   machineName?: () => string;
-  /** Whether a device is still paired; other devices' subscriptions are dropped before sending. Default: all are. */
+  /**
+   * Whether a device is still paired. The subscriptions of one that is not are dropped before sending, and another
+   * device's `push.sub` may take their endpoint or their place. Default: all are.
+   */
   devicePaired?: (deviceId: string) => boolean;
   /** HTTP client; tests inject one. The bridge's `--allow-net` admits only the push services. */
   fetch?: typeof fetch;
@@ -178,21 +197,29 @@ export class PushService {
     this.#visible.delete(conn.id);
   }
 
-  /** Keeps a device's subscription; resolves with the refusal text instead when it is not acceptable. */
+  /**
+   * Keeps a device's subscription; resolves with the refusal text instead when it is not acceptable: outside the push
+   * services or malformed, held by another paired device, or with no room left beside paired devices' subscriptions.
+   */
   async subscribe(subscription: PushSubscription, device: DeviceIdentity): Promise<string | null> {
+    const host = hostOf(subscription.endpoint);
     const problem = subscriptionProblem(subscription.endpoint, subscription.keys);
     if (problem) {
-      this.#log(`refused a subscription of device ${device.id}: ${problem} (${hostOf(subscription.endpoint)})`);
+      this.#log(`refused a subscription of device ${device.id}: ${problem} (${host})`);
       return problem;
     }
-    await this.store.add({
+    const refusal = await this.store.add({
       endpoint: subscription.endpoint,
       keys: { p256dh: subscription.keys.p256dh, auth: subscription.keys.auth },
       device: device.id,
       at: Date.now(),
-    });
+    }, this.#paired);
+    if (refusal) {
+      this.#log(`refused a subscription of device ${device.id}: ${ADD_REFUSALS[refusal]} (${host})`);
+      return ADD_REFUSALS[refusal];
+    }
     this.#noSubscriptionsLogged = false;
-    this.#log(`device ${device.id} subscribed (${hostOf(subscription.endpoint)})`);
+    this.#log(`device ${device.id} subscribed (${host})`);
     return null;
   }
 

@@ -1,5 +1,5 @@
 /**
- * @herdr-relay/protocol — the shared contract of herdr-relay (DESIGN-v2 §3.4): client ⇄ bridge WebSocket messages,
+ * @herdr-relay/protocol — the shared contract of herdr-relay (PROTOCOL.md): client ⇄ bridge WebSocket messages,
  * the bridge ⇄ mod host control channel, element trees, the GPUI style parser, ScreenGraph and device classes, Herdr
  * data shapes, policy log records, their JSON Schemas and runtime validators. Runtime-dependency-free; imports only
  * its own files, so the mod host's tests can import it by relative path.
@@ -15,6 +15,7 @@ export {
   jsonPointer,
   type JsonValue,
   ProtocolError,
+  pruneToSchema,
   type Schema,
   type Static,
   validate,

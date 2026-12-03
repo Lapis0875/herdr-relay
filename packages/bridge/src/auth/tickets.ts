@@ -1,5 +1,5 @@
 /**
- * One-time WebSocket tickets (DESIGN.md §4): minted over HTTP(S) by an authenticated device (`GET /api/ticket`) and
+ * One-time WebSocket tickets (SECURITY.md §2): minted over HTTP(S) by an authenticated device (`GET /api/ticket`) and
  * presented once as `/ws?ticket=…`. A ticket is consumed by its first presentation whatever the outcome, expires
  * after 30 s, and is bound to the transport it was minted on (tailnet or loopback).
  */

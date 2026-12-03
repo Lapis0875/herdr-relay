@@ -79,18 +79,18 @@ Deno.test("terminal frames: u32 big-endian channel header", () => {
 });
 
 Deno.test("copy ids: parse, format and the trust rule", () => {
-  assertEquals(parseCopyId("lstack-herdr-cockpit:cockpit-sidebar"), {
-    folder: "lstack-herdr-cockpit",
+  assertEquals(parseCopyId("workbench-board:cockpit-sidebar"), {
+    folder: "workbench-board",
     kind: "block",
     id: "cockpit-sidebar",
   });
-  assertEquals(parseCopyId("lstack-herdr-cockpit:overlay:o3"), {
-    folder: "lstack-herdr-cockpit",
+  assertEquals(parseCopyId("workbench-board:overlay:o3"), {
+    folder: "workbench-board",
     kind: "overlay",
     id: "o3",
   });
-  assertEquals(parseCopyId("lstack-herdr-cockpit:pane:mac/p1"), {
-    folder: "lstack-herdr-cockpit",
+  assertEquals(parseCopyId("workbench-board:pane:mac/p1"), {
+    folder: "workbench-board",
     kind: "pane",
     id: "mac/p1",
   });
@@ -100,7 +100,7 @@ Deno.test("copy ids: parse, format and the trust rule", () => {
     assertEquals(formatCopyId(parseCopyId(copy)!), copy);
   }
   assert(copyBelongsTo("files:files", "files"));
-  assert(!copyBelongsTo("lstack-herdr-cockpit:sidebar", "files"), "a copy claimed by another folder is forged");
+  assert(!copyBelongsTo("workbench-board:sidebar", "files"), "a copy claimed by another folder is forged");
   assert(!copyBelongsTo("files", "files"));
 });
 
@@ -111,7 +111,7 @@ Deno.test("control lines decode with the host → bridge schema", () => {
   assert(!decodeHostToBridge("").ok);
 });
 
-Deno.test("device classes (DESIGN.md §3)", () => {
+Deno.test("device classes (DEVICES.md)", () => {
   const cases: [number, number, boolean, string][] = [
     [390, 844, false, "phone"],
     [844, 390, false, "phone"],

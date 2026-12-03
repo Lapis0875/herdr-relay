@@ -1,6 +1,7 @@
 /**
  * Connection status: the shell button (drawer or device panel, with a live/connecting/offline dot), the stale banner
- * (DESIGN.md §4: last data greyed with "stale since HH:MM" while reconnecting) and the first-launch connecting screen.
+ * (SECURITY.md §2: last data greyed with "stale since HH:MM" while reconnecting) and the first-launch connecting
+ * screen.
  */
 
 import { type ReactElement, useEffect, useState } from "react";
@@ -102,7 +103,7 @@ export function StatusBanner(): ReactElement | null {
 }
 
 /**
- * `hello.compat.banner` (OSS-PLAN §2.3): the Mac runs a Herdr herdr-relay was not tested with, or one that differs
+ * `hello.compat.banner` (COMPATIBILITY.md): the Mac runs a Herdr herdr-relay was not tested with, or one that differs
  * from it; the drift details underneath. Dismissed until a hello brings a different banner.
  */
 function CompatBanner(): ReactElement | null {

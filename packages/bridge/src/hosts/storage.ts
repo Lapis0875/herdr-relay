@@ -1,5 +1,5 @@
 /**
- * Mod `localStorage` persistence (DESIGN-v2 §1.4, §2.6; AMENDMENTS-c1 §T06). `localStorage` is per copy: the host sends
+ * Mod `localStorage` persistence (SECURITY.md §1.4, POLICY.md §2.6). `localStorage` is per copy: the host sends
  * a copy's whole map with `storage.set [map]` on every change, and the supervisor restores it in `create.storage`.
  * One file per mod folder, `<state>/storage/<folder>.json` = `{"<copy>": {"<key>": "<value>"}}` (compact JSON, at
  * most 1 MiB; directory 0700, file 0600). Writes are coalesced to at most one per second and replace the file

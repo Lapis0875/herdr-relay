@@ -1,5 +1,5 @@
 /**
- * When to push (DESIGN.md §4 Push, DESIGN-v2 T11, AMENDMENTS T11b): from the core client's `events.subscribe` mirror,
+ * When to push (SECURITY.md §2 "Push"): from the core client's `events.subscribe` mirror,
  * a terminal whose status leaves `working` for `blocked` ("Needs you"), `done` or `idle` ("Finished"), or `error`
  * ("Failed") — omp reports `working → done` at the end of a turn. Each fires once per `(address, turn)`: the core
  * raises `turn` every time a status leaves `working` (`hc schema`), so one turn ends in one alert however often the

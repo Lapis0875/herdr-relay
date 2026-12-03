@@ -11,6 +11,7 @@ import {
   ProtocolError,
   SCHEMA_FILES,
   schemaDocuments,
+  ScriptSpecSchema,
   validate,
   validateJson,
 } from "../mod.ts";
@@ -95,4 +96,20 @@ Deno.test("integers, finite numbers and patterns", () => {
     validateJson({ type: "array", prefixItems: [{ type: "string" }], items: false }, ["a", 1], none).length,
     1,
   );
+});
+
+Deno.test("declared script permissions reject broad and non-home paths", () => {
+  const valid = { subcommands: ["tree"], allow: { read: ["~/**"], write: ["~/.cache/workbench/**"], run: ["ps"] } };
+  assert(validate(ScriptSpecSchema, valid).ok);
+  for (const path of ["~/**", "~/.cache/**", "/app/**", "~/app/**"]) {
+    assert(!validate(ScriptSpecSchema, { subcommands: ["tree"], allow: { write: [path] } }).ok, path);
+  }
+  for (const path of ["/tmp/**", "$cockpit.cache/**", "*"]) {
+    assert(!validate(ScriptSpecSchema, { subcommands: ["tree"], allow: { read: [path] } }).ok, path);
+  }
+  for (const path of ["~/safe\n/../x/**", "~/safe\r/../x/**", "~/safe\u2028/../x/**", "~/../x/**", "~/a/./b"]) {
+    assert(!validate(ScriptSpecSchema, { subcommands: ["tree"], allow: { read: [path] } }).ok, path);
+  }
+  assert(!validate(ScriptSpecSchema, { subcommands: ["tree"], allow: { run: ["sh"] } }).ok);
+  assert(!validate(ScriptSpecSchema, { subcommands: ["tree"], refuse: "no" }).ok);
 });

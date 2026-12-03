@@ -1,5 +1,5 @@
 /**
- * `recompose(layout, clickState, device) → ScreenGraph` (DESIGN.md §3): turns a Herdr layout plus its saved clicks into
+ * `recompose(layout, clickState, device) → ScreenGraph`: turns a Herdr layout plus its saved clicks into
  * the routes, bars, screen groups, pane groups and sheets of one device class. Pure; used by the bridge (copies to
  * instantiate, session navigation) and by the client (navigation). Rules read node structure, never ids:
  *
@@ -14,9 +14,9 @@
  * Phone: the root row's main is route `/`; the root row's first leading panel is the `/drawer` route; every other
  * panel (and every extra unsized row child) is a `push` route, reached inside its row through a `link` left in its
  * place; a row that lost children to routes turns into a column; a row holding one stack plus bars makes those bars
- * the stack's switcher (the layout draws the segment row, `nav:"tabs"`), as lstack's activity rail does for
- * `panel-body`; stacks of more than 5 get 4 segments plus "More"; pane groups page one pane at a time; sheets sit at
- * the bottom with a 44 px handle when they peek; single-child splits collapse into their child.
+ * the stack's switcher (the layout draws the segment row, `nav:"tabs"`), as the workbench fixture's activity rail
+ * does for `panel-body`; stacks of more than 5 get 4 segments plus "More"; pane groups page one pane at a time;
+ * sheets sit at the bottom with a 44 px handle when they peek; single-child splits collapse into their child.
  * Tablet-landscape and desktop: the layout as drawn (a touch tablet resizes too; a `resizable: false` parent keeps its
  * children fixed). Tablet-portrait: leading panels collapse to their `min` (rail), trailing panels become `sheet` routes
  * from the right. On every class but phone, exactly the split children `overridable()` names carry `resize` (`kind`,
@@ -150,7 +150,7 @@ export function applyClicks(tree: LayoutNode, clicks: ClickState | null | undefi
   return out;
 }
 
-/** `recompose()` with the clicks applied first (DESIGN.md §3 signature). */
+/** `recompose()` with the clicks applied first. */
 export function recompose(layout: NamedLayout, clickState: ClickState | null, device: DeviceClass): ScreenGraph {
   return recomposeTree(layout.name, applyClicks(layout.tree, clickState), device);
 }
@@ -167,7 +167,7 @@ export function recomposeTree(name: string, tree: LayoutNode, device: DeviceClas
     sheets: b.sheets(tree),
     stack: [HOME_ROUTE],
   };
-  graph.stack = initialStack(graph);
+  graph.stack = openingStack(graph);
   return graph;
 }
 
@@ -353,10 +353,10 @@ export function visibleLinks(node: ScreenNode): string[] {
 
 /**
  * The navigator stack a device opens with: `/`, then every mounted push/sheet route whose link is on screen in a route
- * already on the stack, depth-first (DESIGN.md §3: a panel shown on the Mac is mounted as the top route on first open).
+ * already on the stack, depth-first (a panel shown on the Mac is mounted as the top route on first open).
  * The drawer starts closed.
  */
-export function initialStack(graph: ScreenGraph): string[] {
+export function openingStack(graph: ScreenGraph): string[] {
   const byPath = new Map(graph.routes.map((r) => [r.path, r]));
   const stack = [HOME_ROUTE];
   const visit = (route: ScreenRoute | undefined) => {
@@ -756,8 +756,8 @@ function jsonEqual(a: unknown, b: unknown): boolean {
 }
 
 /**
- * A node's fixed size as shown: `size.px` clamped to its `min`/`max` (a click can save a size outside the bounds; lstack's
- * `.state` has `panel` at 24 px with `min: 280`). [I] Herdr's own clamping is not published.
+ * A node's fixed size as shown: `size.px` clamped to its `min`/`max` (a click can save a size outside the bounds; the
+ * workbench fixture's `.state` has `panel` at 24 px with `min: 280`). [I] Herdr's own clamping is not published.
  */
 function pxOf(n: LayoutNode): number | undefined {
   const px = nonNegative(n.size?.px);
@@ -854,7 +854,7 @@ function collapse(split: ScreenNode & { kind: "split" }): ScreenNode {
 
 /**
  * A destination's segment label: the node's `title`, else its id without a `-<ancestor id>` suffix or `<ancestor id>-`
- * prefix that only disambiguates it (lstack `runbook-panel` inside `panel` → "runbook").
+ * prefix that only disambiguates it (workbench `runbook-panel` inside `panel` → "runbook").
  */
 function titleOf(n: LayoutNode, id: string, ancestors: string[]): string {
   if (typeof n.title === "string" && n.title !== "") return n.title;

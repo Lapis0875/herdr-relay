@@ -1,5 +1,5 @@
 /**
- * The view manager (DESIGN-v2 §4 T08): device sessions, mod copies per block/overlay/pane header, trees → `view.tree`
+ * The view manager: device sessions, mod copies per block/overlay/pane header, trees → `view.tree`
  * and `patch`, handler ids, `run()`/`nextCommand` routing, overlays, origins. `HerdrData` is the contract the `herdr`
  * implementation (T09) fulfils.
  */

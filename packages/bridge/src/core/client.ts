@@ -1,5 +1,5 @@
 /**
- * The bridge's one link to herdr-core (DESIGN-v2 §1.1): an `hc connect` child speaking JSON-RPC 2.0 with
+ * The bridge's one link to herdr-core (SECURITY.md §1.1): an `hc connect` child speaking JSON-RPC 2.0 with
  * generation-1 frames. It keeps itself connected — when the child exits or the stream breaks it re-spawns,
  * re-negotiates (`hello`, `rpc.discover`), re-subscribes and announces `reset` (Shepherdr `hub.ts`/`live.ts` pattern,
  * SECURITY.md "Offline/reconnect"). It mirrors the terminal list from `events.subscribe` so consumers can read it

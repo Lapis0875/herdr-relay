@@ -75,6 +75,22 @@ Deno.test("ignored files are not published, so not checked", async () => {
   assertEquals(r.code, 0, r.stdout + r.stderr);
 });
 
+Deno.test("private setup names are rejected in text and paths but ignored in private fixtures", async () => {
+  for (const name of [["l", "stack"].join(""), ["l", "h-"].join("")]) {
+    const text = await check({ ...CLEAN, "notes.txt": `example ${name}probe\n` });
+    assertEquals(text.code, 1, text.stdout + text.stderr);
+    assertStringIncludes(text.stdout, "private-setup");
+    const path = await check({ ...CLEAN, [`examples/${name}probe.txt`]: "example\n" });
+    assertEquals(path.code, 1, path.stdout + path.stderr);
+    assertStringIncludes(path.stdout, "private-setup");
+    const ignored = await check(
+      { ...CLEAN, ".gitignore": "fixtures/private/\n", "fixtures/private/sample.txt": name },
+      ["fixtures/private/sample.txt"],
+    );
+    assertEquals(ignored.code, 0, ignored.stdout + ignored.stderr);
+  }
+});
+
 Deno.test("the allowlist is exact: other spellings of the author's name fail", async () => {
   const r = await check({
     ...CLEAN,

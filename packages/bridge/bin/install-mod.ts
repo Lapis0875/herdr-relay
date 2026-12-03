@@ -1,5 +1,5 @@
 /**
- * `herdr-relay install-mod [--app-home DIR]` (OSS-PLAN §5, T44/T45): copies the repository's
+ * `herdr-relay install-mod [--app-home DIR]` (docs/INSTALL.md §6): copies the repository's
  * `mods/herdr-relay-mirror/` into `<appHome>/mods/herdr-relay-mirror/` — a copy, never a link (the bridge's symlink
  * audit refuses linked mod folders). The app home is `--app-home`, else `HERDR_APP_HOME`, else
  * `$HOME/.config/herdr-app`; its `mods/` must exist.
@@ -11,16 +11,16 @@
  *   renamed into place; a replaced copy is moved aside first and removed after.
  *
  * Herdr runs the mod only in layouts that place it. herdr-relay never edits layouts: the command prints the entry to
- * add (`RECIPE.md` "Placement").
+ * add (`RECIPE.md` "Placement") and how to have the mod start the bridge (`herdr-relay autostart on`).
  */
 
 import { join } from "@std/path";
 import { compareVersions } from "../src/compat/pins.ts";
+import { MIRROR_MOD } from "../src/config.ts";
 import { messageOf } from "../src/core/errors.ts";
 import { MIRROR_CACHE_DIR } from "../src/mirror.ts";
 import { REPO } from "./host.ts";
 
-export const MIRROR_MOD = "herdr-relay-mirror";
 /** The bundled copy `install-mod` installs. */
 export const MIRROR_MOD_DIR = join(REPO, "mods", MIRROR_MOD);
 
@@ -102,6 +102,7 @@ export async function installMod(o: InstallModOptions): Promise<number> {
   );
   o.out(`  "floating": [ ${MIRROR_LAYOUT_ENTRY} ]`);
   o.out(`Check it with: herdr-app check ${target}`);
+  o.out("Start the bridge with Herdr: herdr-relay autostart on");
   return 0;
 }
 

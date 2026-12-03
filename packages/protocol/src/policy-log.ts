@@ -37,7 +37,7 @@ export const EXEC_RULES = [
  * - `storage`: `storage.set` (§2.6);
  * - `net`: `net.*` to the cockpit hub port only;
  * - `rpc.unknown`: an RPC method outside the control protocol;
- * - `push`: a push subscription to an endpoint outside the three Web Push services (DESIGN-v2 §1.2);
+ * - `push`: a push subscription to an endpoint outside the three Web Push services (SECURITY.md §1.2);
  * - `origin`: a host call's origin token the bridge did not give that folder's current host within its lifetime
  *   (unknown, expired, another folder's or an earlier host generation's): downgraded to `read` from no device (S19).
  */
@@ -68,7 +68,7 @@ export type PolicyDecision = (typeof POLICY_DECISIONS)[number];
 
 /**
  * One decision. `folder` is null for decisions not made for a mod folder (e.g. a device's push subscription);
- * `profile` is the policy profile applied to the folder (OSS-PLAN §1; absent without a folder).
+ * `profile` is the policy profile applied to the folder (PROFILES.md; absent without a folder).
  */
 export const PolicyLogRecordSchema = define("PolicyLogRecord", () =>
   object({

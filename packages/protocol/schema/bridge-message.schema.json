@@ -90,6 +90,16 @@
         },
         "focused": {
           "type": "boolean"
+        },
+        "pane_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1057,6 +1067,16 @@
               "type": "null"
             }
           ]
+        },
+        "selection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TerminalSelection"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1739,6 +1759,26 @@
         },
         "movable": {
           "type": "boolean"
+        },
+        "scroll": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PaneScroll"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1748,6 +1788,34 @@
         "title",
         "focused",
         "zoomed"
+      ],
+      "additionalProperties": false
+    },
+    "PaneScroll": {
+      "type": "object",
+      "properties": {
+        "total": {
+          "type": "number",
+          "minimum": 0
+        },
+        "offset": {
+          "type": "number",
+          "minimum": 0
+        },
+        "len": {
+          "type": "number",
+          "minimum": 0
+        },
+        "from_bottom": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "total",
+        "offset",
+        "len",
+        "from_bottom"
       ],
       "additionalProperties": false
     },
@@ -2853,6 +2921,24 @@
       ],
       "additionalProperties": false
     },
+    "TerminalCell": {
+      "type": "object",
+      "properties": {
+        "row": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "col": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "row",
+        "col"
+      ],
+      "additionalProperties": false
+    },
     "TerminalInfo": {
       "type": "object",
       "properties": {
@@ -2866,6 +2952,22 @@
       "additionalProperties": {
         "$ref": "#/$defs/JsonValue"
       }
+    },
+    "TerminalSelection": {
+      "type": "object",
+      "properties": {
+        "start": {
+          "$ref": "#/$defs/TerminalCell"
+        },
+        "end": {
+          "$ref": "#/$defs/TerminalCell"
+        }
+      },
+      "required": [
+        "start",
+        "end"
+      ],
+      "additionalProperties": false
     },
     "Toast": {
       "type": "object",

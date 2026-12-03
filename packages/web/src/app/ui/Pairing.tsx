@@ -1,5 +1,5 @@
 /**
- * Access screens: pairing (DESIGN.md §4: `herdr-relay pair` on the Mac prints a 6-digit code valid 2 minutes; the
+ * Access screens: pairing (SECURITY.md §2: `herdr-relay pair` on the Mac prints a 6-digit code valid 2 minutes; the
  * device redeems it and gets its httpOnly cookie) and "cannot open" with what to do about each gate refusal.
  */
 

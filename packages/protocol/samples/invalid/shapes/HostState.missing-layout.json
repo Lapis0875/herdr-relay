@@ -1,5 +1,5 @@
 {
-  "folder": "lstack-herdr-cockpit",
+  "folder": "workbench-board",
   "home": "/Users/sam",
   "appHome": "/Users/sam/.config/herdr-app",
   "spaces": [
@@ -119,7 +119,7 @@
     "cwd": "/Users/sam/work/example"
   },
   "layouts": [
-    "lstack-herdr",
+    "workbench",
     "main"
   ],
   "commands": [
@@ -210,7 +210,7 @@
     }
   ],
   "shared": {
-    "layout": "lstack-herdr",
-    "lstack-herdr-cockpit.app": "work"
+    "layout": "workbench",
+    "workbench-board.app": "work"
   }
 }

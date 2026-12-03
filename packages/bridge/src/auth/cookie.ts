@@ -1,5 +1,5 @@
 /**
- * The device cookie (DESIGN.md §4): httpOnly, Secure, SameSite=Strict, scoped to the mount path so it coexists with
+ * The device cookie (SECURITY.md §2): httpOnly, Secure, SameSite=Strict, scoped to the mount path so it coexists with
  * other services on the same MagicDNS host (Shepherdr serves `/shepherdr` there). `__Secure-` makes browsers refuse
  * it over plain HTTP; loopback clients use the token instead.
  */

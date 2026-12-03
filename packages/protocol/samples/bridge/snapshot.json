@@ -94,5 +94,5 @@
     "agent": "t5",
     "cwd": "/Users/sam/work/example"
   },
-  "shared": { "layout": "lstack-herdr", "lstack-herdr-cockpit.app": "work" }
+  "shared": { "layout": "workbench", "workbench-board.app": "work" }
 }

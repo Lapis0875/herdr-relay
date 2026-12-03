@@ -1,18 +1,18 @@
 import { assert, assertEquals, assertExists } from "@std/assert";
 import { applyClicks, type ClickState, type DeviceClass, type LayoutNode, recompose, screenNodes } from "../../mod.ts";
 
-const tree: LayoutNode = JSON.parse(Deno.readTextFileSync("fixtures/layouts/lstack-herdr.json"));
-const saved: ClickState = JSON.parse(Deno.readTextFileSync("fixtures/layouts/.state/lstack-herdr.json"));
+const tree: LayoutNode = JSON.parse(Deno.readTextFileSync("fixtures/layouts/workbench.json"));
+const saved: ClickState = JSON.parse(Deno.readTextFileSync("fixtures/layouts/.state/workbench.json"));
 // The design's example specifies files; the captured state currently selects tree.
 const example: ClickState = { ...saved, nodes: { ...saved.nodes, "panel-body": { active: "files" } } };
-const layout = { name: "lstack-herdr", tree };
+const layout = { name: "workbench", tree };
 const graph = (device: DeviceClass) => recompose(layout, example, device);
 
 for (const device of ["phone", "tablet-portrait", "tablet-landscape", "desktop"] as const) {
-  Deno.test(`lstack ${device}: golden composition`, () => {
+  Deno.test(`workbench ${device}: golden composition`, () => {
     const g = graph(device);
     assertEquals(g.class, device);
-    assertEquals(g.layout, "lstack-herdr");
+    assertEquals(g.layout, "workbench");
     const nodes = g.routes.flatMap((r) => [...screenNodes(r.screen)]);
     const center = nodes.find((n) => n.id === "center" && n.kind === "group");
     assert(center?.kind === "group");
@@ -37,7 +37,7 @@ for (const device of ["phone", "tablet-portrait", "tablet-landscape", "desktop"]
     const panes = nodes.find((n) => n.id === "main" && n.kind === "panes");
     assert(panes?.kind === "panes");
     assertEquals(panes.mode, device === "phone" ? "pager" : "split");
-    assertEquals(panes.header, { folder: "lstack-herdr-cockpit", props: { app: "pane" }, height: 30, position: "top" });
+    assertEquals(panes.header, { folder: "workbench-board", props: { app: "pane" }, height: 30, position: "top" });
     assert(nodes.some((n) => n.kind === "terminal" && n.agent === "focused"));
     assert(nodes.some((n) => n.kind === "bar" && n.id === "topbar" && n.px === 42));
     assert(nodes.some((n) => n.kind === "bar" && n.id === "status" && n.px === 34));

@@ -1,11 +1,11 @@
 /**
- * Paired devices (DESIGN.md §4 "Device pairing"): `<state>/devices.json` (0600) holds one record per device,
+ * Paired devices (SECURITY.md §2 "Device pairing"): `<state>/devices.json` (0600) holds one record per device,
  * `{id, name, scope, created}` plus the SHA-256 of its cookie secret (the secret itself is only ever in the device's
  * httpOnly cookie). The bridge adds records when a code is redeemed; `herdr-relay revoke` removes them. Both write
  * through an exclusive lock file and an atomic rename, so neither loses the other's change; the bridge notices a
  * changed file by its `stat` before every lookup.
  *
- * Schema version: the file's `v` ({@link DEVICES_VERSION}, OSS-PLAN §5 upgrade path). A file with a higher `v` was
+ * Schema version: the file's `v` ({@link DEVICES_VERSION}, INSTALL.md §8). A file with a higher `v` was
  * written by a newer herdr-relay: it is refused with a message saying so (the bridge then pairs no device) and never
  * rewritten, so a downgrade cannot destroy it.
  */

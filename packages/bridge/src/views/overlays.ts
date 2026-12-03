@@ -6,7 +6,7 @@
  * close one by id (`closeOverlay`, as in Herdr).
  *
  * Not available remotely, refused with a toast: windows that hold a `layout` (terminals inside an overlay), and mods
- * whose policy profile says `overlay: "host-only"` (OSS-PLAN §1: their purpose is a change only the Herdr window
+ * whose policy profile says `overlay: "host-only"` (PROFILES.md: their purpose is a change only the Herdr window
  * makes, e.g. `machine-add`); no copy of those is created, so nothing of theirs runs.
  */
 

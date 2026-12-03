@@ -1,5 +1,5 @@
 /**
- * Navigator logic over a ScreenGraph (DESIGN.md §3). The bridge's session owns the stack (`nav` → `patch.screens`);
+ * Navigator logic over a ScreenGraph. The bridge's session owns the stack (`nav` → `patch.screens`);
  * the client applies the same operation locally first so a tap answers at once, and the bridge's graph replaces the
  * guess when it arrives. `applyNav` mirrors `Session.nav` (packages/bridge/src/session/session.ts): `push` brings a
  * route to the top (back to it when already on the stack; any non-drawer route closes the drawer), `replace` swaps
@@ -55,7 +55,7 @@ export function drawerRoute(graph: ScreenGraph): ScreenRoute | undefined {
 }
 
 /**
- * The bar that carries the shell button at its leading edge: the first row bar of a screen, depth-first (lstack:
+ * The bar that carries the shell button at its leading edge: the first row bar of a screen, depth-first (workbench:
  * `topbar`); on a phone, else the block bar the screen starts with (Herdr's `main`: `tabs`), which is then drawn as a
  * row so the button takes its own place beside the bar's mod instead of floating over its first item. Null: the
  * button floats at the top-left.

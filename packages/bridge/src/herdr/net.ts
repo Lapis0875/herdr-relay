@@ -1,8 +1,8 @@
 /**
- * `net` for mods (DESIGN.md §1.2, DESIGN-v2 §4 T09, SECURITY S16): the mod host has no network beyond its control
+ * `net` for mods (SECURITY S16): the mod host has no network beyond its control
  * port, so the bridge opens the TCP connection — to `127.0.0.1` and only to the cockpit hub's port as the hub's
  * `hub.json` names it now (`<cockpit.json cache>/hub.json`, read by the bridge itself), and only for a folder whose
- * policy profile enables `net` (OSS-PLAN §1) — and relays bytes: `net.connect` → a connection id, `net.write`,
+ * policy profile enables `net` (PROFILES.md) — and relays bytes: `net.connect` → a connection id, `net.write`,
  * `net.read` (base64, `null` at the end of the stream), `net.close`. A connection belongs to the mod folder that
  * opened it; connections of an older host generation are closed when a newer one of that folder makes a call. Every
  * connect is logged (rule `net`, with the folder's profile).

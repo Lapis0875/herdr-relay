@@ -1,14 +1,16 @@
 /**
- * The bridge end of the mod-host control channel (DESIGN-v2 §1.5): one TCP listener on `127.0.0.1` for every host,
+ * The bridge end of the mod-host control channel (PROTOCOL.md §2): one TCP listener on `127.0.0.1` for every host,
  * NDJSON (one JSON object per `\n`-terminated UTF-8 line, at most `CONTROL_MAX_LINE_BYTES` including the `\n`).
  *
  * A connection must send a valid `hello` carrying a token the supervisor minted for one spawn, that spawn's folder and
  * process id, within `CONTROL_HELLO_TIMEOUT_MS`; otherwise it is dropped. A token authenticates exactly one connection
  * (it is spent on use and revoked when its process exits). A mod can reach this port (it is inside its `--allow-net`),
- * so failed attempts are reported to the supervisor — attributed to a folder by a spent token or by a live host's pid
- * — which kills a host that keeps trying (S18). Writes go through one queue per connection and are written completely
- * (a partial `Conn.write` corrupted NDJSON in the spike [M]). Migrated from the Deno spike's ctl listener
- * (`docs/spikes/deno.md`).
+ * so failed attempts are reported to the supervisor, which kills a host that keeps trying (S18). A failure is charged
+ * to a folder only by a token, evidence a peer cannot forge: a spent or revoked token, or a live one sent with another
+ * folder or pid, counts against the folder it was minted for. The `folder` and `pid` a line claims never pick the host
+ * charged, so a line without a known token is dropped unattributed. Writes go through one queue per connection and are
+ * written completely (a partial `Conn.write` corrupted NDJSON in the spike [M]). Migrated from the Deno spike's ctl
+ * listener.
  */
 
 import {
@@ -54,10 +56,11 @@ export interface Expectation {
 
 export interface ControlServerOptions {
   log?: (message: string) => void;
-  /** A connection that did not authenticate; `folder` when it could be attributed to a host. */
+  /**
+   * A connection that did not authenticate. `folder` is the folder its token was minted for when the token was spent,
+   * revoked, or sent with another folder or pid; else null, since the `folder` and `pid` a line claims prove nothing.
+   */
   rejected?: (folder: string | null, reason: string) => void;
-  /** The folder of a live host process, for attributing a failed `hello` by the pid it claims. */
-  folderOfPid?: (pid: number) => string | null;
 }
 
 /** Constant-time string equality (tokens). */
@@ -80,7 +83,7 @@ async function writeAll(conn: Deno.Conn, bytes: Uint8Array): Promise<void> {
   for (let off = 0; off < bytes.length;) off += await conn.write(bytes.subarray(off));
 }
 
-/** Top-level fields of a JSON line that failed validation (for attribution and logs only); undefined when absent. */
+/** Top-level fields of a JSON line that failed validation, as claimed and unverified; undefined when absent. */
 function claimedFields(text: string, ...keys: string[]): unknown[] {
   let value: unknown;
   try {
@@ -244,6 +247,7 @@ export class ControlServer {
     control.start(reader, peer, got.rest ?? new Uint8Array(0));
   }
 
+  /** A refusal carries the folder of the presented token only: a claimed `folder` or `pid` must not charge a host. */
   #authenticate(line: Uint8Array): { expectation: Expectation } | { refused: string; folder: string | null } {
     let text: string;
     try {
@@ -252,11 +256,7 @@ export class ControlServer {
       return { refused: "first line is not UTF-8", folder: null };
     }
     const r = decodeHostToBridge(text);
-    if (!r.ok || r.value.t !== "hello") {
-      const [pid] = claimedFields(text, "pid");
-      const folder = typeof pid === "number" ? this.#options.folderOfPid?.(pid) ?? null : null;
-      return { refused: "first line is not a valid hello", folder };
-    }
+    if (!r.ok || r.value.t !== "hello") return { refused: "first line is not a valid hello", folder: null };
     const hello = r.value;
     let token: string | null = null;
     let expectation: Expectation | null = null;
@@ -269,10 +269,8 @@ export class ControlServer {
     if (token === null || expectation === null) {
       let spentBy: string | null = null;
       for (const [t, folder] of this.#spent) if (sameToken(t, hello.token)) spentBy = folder;
-      return {
-        refused: spentBy ? "token already used" : "unknown token",
-        folder: spentBy ?? this.#options.folderOfPid?.(hello.pid) ?? null,
-      };
+      if (spentBy !== null) return { refused: "token already used", folder: spentBy };
+      return { refused: "unknown token", folder: null };
     }
     this.#expected.delete(token);
     this.#spend(token, expectation.folder);

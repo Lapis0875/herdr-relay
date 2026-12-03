@@ -1,5 +1,5 @@
 /**
- * The bridge's HTTP + WebSocket server (DESIGN-v2 T10): `Deno.serve` on `127.0.0.1:<port>` only, reached from the
+ * The bridge's HTTP + WebSocket server: `Deno.serve` on `127.0.0.1:<port>` only, reached from the
  * tailnet through `tailscale serve --set-path /herdr-relay` and locally at `http://127.0.0.1:<port>/herdr-relay/`.
  *
  * Routes (mount-relative; see `auth/auth.ts` for the levels):

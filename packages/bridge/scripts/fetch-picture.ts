@@ -1,5 +1,5 @@
 /**
- * fetch-picture.ts — bridge-authored replacement for the show mod's picture `sh -c` literals (DESIGN-v2 §2.3 E15,
+ * fetch-picture.ts — bridge-authored replacement for the show mod's picture `sh -c` literals (POLICY.md §2.3 E15,
  * profile `picture` §2.5). Runs under a scoped `deno run` the bridge builds (`packages/bridge/src/policy/scripts.ts`):
  * network to the URL's host:port only (remote) or read of the one source file (local), write to the picture folder
  * only, run `/usr/bin/sips` only. No imports, so it runs with `--no-config --no-remote`.

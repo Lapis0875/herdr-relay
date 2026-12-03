@@ -1,12 +1,13 @@
 /**
- * The `herdr` implementation (DESIGN-v2 §4 T09, DESIGN.md §5.4): {@link HerdrSource} fulfils the view manager's
+ * The `herdr` implementation: {@link HerdrSource} fulfils the view manager's
  * {@link HerdrData} from this Mac's real sources.
  *
  * Sources: herdr-core (`doc.get herdr-app` → spaces, tabs, panes; the mirrored terminal list from
  * `events.subscribe` → terminals, agents); appHome files (`./files.ts`: layouts and clicks, settings, keys, programs,
  * themes, `shared.json`, `cockpit.json`, watched); the bundled `herdr-app commands` list (`./commands.json`);
- * `herdr-app --version` and `herdr-app commands` once at start with the compat check (`./version.ts`: the running
- * Herdr's version for the exec policy until the mirror reports it, and `hello.compat`);
+ * `herdr-app --version` and `herdr-app commands` with the compat check, at start and again when Herdr rewrites
+ * `herdr.d.ts` or `installed.json` (`./version.ts`: the running Herdr's version for the exec policy and a profile's
+ * `requires.herdr` — a fresh mirror report's, else `herdr-app --version`'s — and `hello.compat`);
  * and the mirror mod's snapshot (D5, {@link HerdrSource.mirror}), whose exact values win once it reports them.
  *
  * The 44 `herdr` functions and where each is served:
@@ -14,11 +15,13 @@
  *   `panes`, `terminals`, `focused`, `layout`, `layouts`, `commands`, `window`, `theme`, `updates`, `settings`, `keys`,
  *   `shared`; `props`/`placement`/`nextCommand` are copy-scoped in the host;
  * - RPCs (`rpc`): `exec`, `hc` (exec policy E1–E16, E11 `open <url>` → a toast with `action.open` on the originating
- *   device), `readTextFile` (the folder's read roots), `writeTextFile` (refused: editing from a device is out of
- *   scope), `knownAgents`, `watchFolder` (`./watch.ts`), and `net.*` for the cockpit hub (`./net.ts`; each write is
- *   decided for the call's origin under the folder's `net.writes`); each folder is decided under its policy profile
- *   (OSS-PLAN §1, `../policy/profiles.ts`);
- * - emits (`emit`): `setShared` (D8: a per-session overlay; `shared.json` is never written), `setAgentOrder`;
+ *   device), `readTextFile` (the folder's read roots), `writeTextFile` (refused with {@link WRITE_REFUSED}: files are
+ *   written only in the Herdr window), `knownAgents`, `watchFolder` (`./watch.ts`; the `watchFolder.cancel` emit
+ *   settles one call with `[]`), and `net.*` for the cockpit hub (`./net.ts`; each write is decided for the call's
+ *   origin under the folder's `net.writes`); each folder is decided under its policy profile (PROFILES.md,
+ *   `../policy/profiles.ts`);
+ * - emits (`emit`): `setShared` (D8: a per-session overlay; `shared.json` is never written), `setAgentOrder`,
+ *   `net.close`, `watchFolder.cancel [id]` (the `id` of that host's pending `watchFolder` rpc);
  *   the view manager handles `run`, `openOverlay`, `closeOverlay`, `notify`, `focus`, `write_to_clipboard`, and
  *   `playSound`, whose file and rate are checked here (`sound`: a mod's own sound file the asset route serves, at most
  *   {@link SOUND_RATE_PER_S} per second per session) and which plays only on the device of the call's origin;
@@ -70,9 +73,11 @@ import {
   type CoreTerminal,
   HERDR_APP_DOC,
 } from "../core/mod.ts";
-import type { HostRef } from "../hosts/mod.ts";
+import type { HostRef, SandboxRun } from "../hosts/mod.ts";
 import type { Platform } from "../platform.ts";
 import {
+  type DeniedPaths,
+  denyListTargets,
   type ExecOptions,
   type ExecOutcome,
   FolderPolicies,
@@ -97,7 +102,7 @@ import {
   USER_DECISIONS,
   type UserDecisions,
 } from "../policy/mod.ts";
-import { openLinkToast } from "../policy/hub.ts";
+import { openLinkToast, utf8Length } from "../policy/hub.ts";
 import { classifyCommand, type SessionWorld } from "../session/mod.ts";
 import type { ClientLook, HerdrChange, HerdrData, MacLayout, ResolvedOrigin, SnapshotState } from "../views/mod.ts";
 import bundled from "./commands.json" with { type: "json" };
@@ -107,7 +112,7 @@ import { buildModel, type Model, type ProgramTable, programTable, spaceFolders, 
 import { HubProxy } from "./net.ts";
 import { RepoCache } from "./repos.ts";
 import { FolderWatches } from "./watch.ts";
-import { HerdrVersion } from "./version.ts";
+import { HerdrVersion, watchContractFiles } from "./version.ts";
 
 /** Core changes are announced at most this often. */
 export const STATE_THROTTLE_MS = 250;
@@ -115,10 +120,20 @@ export const STATE_THROTTLE_MS = 250;
 export const DOC_TIMEOUT_MS = 5_000;
 /** `knownAgents()` asks again after this long (Herdr: at most once a minute per machine). */
 export const KNOWN_AGENTS_TTL_MS = 60_000;
-/** Largest value one `setShared` may store in an overlay (serialized). */
+/** Largest value one `setShared` may store: the UTF-8 bytes of its `JSON.stringify`. */
 export const SHARED_VALUE_MAX_BYTES = 256 * 1024;
-/** Keys one overlay may hold. */
+/** Keys one overlay (the bridge-wide map or one device session's) may hold. */
 export const SHARED_OVERLAY_MAX_KEYS = 1024;
+/**
+ * Total cost of one overlay. An entry costs the UTF-8 bytes of its `JSON.stringify`d key and value plus 2: what it adds
+ * to the `shared` of a state line (`"key":value,`). The bridge-wide map and a session's together stay far below
+ * `CONTROL_MAX_LINE_BYTES`, so every host's state and boot line can still be sent whatever mods write.
+ */
+export const SHARED_OVERLAY_MAX_BYTES = 1024 * 1024;
+/** Cost of the entries one folder set last in one overlay: one mod cannot use up an overlay for the others. */
+export const SHARED_FOLDER_MAX_BYTES = 256 * 1024;
+/** Keys one folder set last in one overlay. */
+export const SHARED_FOLDER_MAX_KEYS = 256;
 /** `playSound` sounds one device session gets per second at most; the rest are dropped. */
 export const SOUND_RATE_PER_S = 4;
 
@@ -131,12 +146,17 @@ export interface HerdrCore {
   docGet<T = unknown>(name: string, timeoutMs?: number): Promise<CoreDoc<T>>;
 }
 
+/** What a relay copy's file write rejects with (rule `write`): only the Herdr window's own copies write files. */
+export const WRITE_REFUSED = "not supported remotely: writes happen in the Herdr window";
+
 /**
  * What the mirror mod (D5, T12, `../mirror.ts`) reports from inside Herdr: exact values of the same-named `herdr`
  * functions. Every field is optional; a field that does not validate is dropped. `shared` replaces `shared.json` (it
- * is the live map).
+ * is the live map). `fresh`: a POST to this run within the stale window; a stale (or cached) snapshot carries only
+ * the look fields, and its `updates().app.version` never decides the running version.
  */
 export interface MirrorSnapshot {
+  fresh: boolean;
   theme?: Record<string, string>;
   settings?: JsonObject;
   fonts?: string[];
@@ -162,12 +182,16 @@ export interface HerdrSourceOptions {
   policyLog: PolicyLog;
   /** The policy profiles every folder is decided under (default: the built-ins only, `ProfileSet.load()`). */
   profiles?: ProfileSet;
-  /** U1–U3 (default: the confirmed `USER_DECISIONS`). */
+  /** U1 and U3 (default: the confirmed `USER_DECISIONS`). */
   decisions?: UserDecisions;
   /** The computer's platform (E11/E12 openers, refusal labels); default `hostPlatform()`. */
   platform?: Platform;
   /** Mod folders with a running host; default: the folders whose hosts have called. */
   loadedFolders?: () => ReadonlySet<string>;
+  /** The kernel sandbox declared scripts (E1) run under (the mod hosts'); absent or null: E1 is refused. */
+  scriptSandbox?: () => SandboxRun | null;
+  /** The deny list the read policy closes for mods (default: `denyListTargets(paths)`, the exec policy's too). */
+  denied?: DeniedPaths;
   /** Shows a toast on one device session (E11 `open <url>`); returns false when that session is gone. */
   toast?: (session: string, toast: Toast) => boolean;
   log?: (line: string) => void;
@@ -204,12 +228,14 @@ export class HerdrSource implements HerdrData {
   readonly #net: HubProxy;
   /** Folders whose hosts have called (the default `loadedFolders`). */
   readonly #called = new Set<string>();
-  /** D8 overlays: session → key → value. */
-  readonly #overlays = new Map<string, Map<string, JsonValue>>();
+  /** D8 overlays: session → its overlay, released together with its budgets by `sessionClosed`. */
+  readonly #overlays = new Map<string, SharedMap>();
   /** `setShared` without a device session (a mod's own task): every session sees it; never written to disk. */
-  readonly #global = new Map<string, JsonValue>();
+  readonly #global = new SharedMap();
   /** Per device session: when its recent sounds were allowed, and whether a drop was logged since the last one. */
   readonly #sounds = new Map<string, { times: number[]; dropped: boolean }>();
+  /** `watchFolder` calls in flight, by {@link watchCall}; `cancelled` once the host sent `watchFolder.cancel`. */
+  readonly #watchCalls = new Map<string, { cancelled: boolean }>();
   #files: AppFiles;
   #programs: ProgramTable;
   /** appHome only: nothing is readable through them (the static asset route and the policy's appHome). */
@@ -245,7 +271,16 @@ export class HerdrSource implements HerdrData {
       home: o.paths.home,
       appHome: o.appHome,
       PATH: o.env.PATH,
-      mirrorVersion: () => this.#mirror?.updates?.app.version,
+      mirrorVersion: () => {
+        const version = this.#mirror?.updates?.app.version;
+        return this.#mirror && version ? { version, fresh: this.#mirror.fresh } : undefined;
+      },
+      watch: (changed) => watchContractFiles(roots.appHomeReal, changed, this.#log),
+      // A profile's `requires.herdr` is checked whenever the running Herdr's version is (newly) known.
+      onChange: () => {
+        const version = this.#version.current();
+        if (version) this.#policies.profiles.checkHerdr(version);
+      },
       log: this.#log,
     });
     this.#repos = new RepoCache(() => this.#stateSoon());
@@ -267,7 +302,7 @@ export class HerdrSource implements HerdrData {
   static async start(o: HerdrSourceOptions): Promise<HerdrSource> {
     const log = o.log ?? ((line: string) => console.error(`herdr-relay herdr: ${line}`));
     const files = await loadAppFiles(o.appHome, log);
-    const roots = await ReadRoots.resolve(o.appHome, []);
+    const roots = await ReadRoots.resolve(o.appHome, [], o.denied ?? denyListTargets(o.paths));
     const profiles = o.profiles ?? await ProfileSet.load({ log });
     const s = new HerdrSource(o, files, roots, profiles);
     s.#rootsKey = JSON.stringify([[], files.cockpit?.home, files.cockpit?.cache]);
@@ -287,6 +322,7 @@ export class HerdrSource implements HerdrData {
     this.#closed = true;
     this.#unsubscribe?.();
     this.#stopFiles?.();
+    this.#version.close();
     clearTimeout(this.#stateTimer);
     clearTimeout(this.#docTimer);
     this.#watches.close();
@@ -302,9 +338,7 @@ export class HerdrSource implements HerdrData {
     const prevShown = this.#shown();
     this.#mirror = snapshot === null ? null : this.#validMirror(snapshot);
     this.#invalidate();
-    // A profile's `requires.herdr` is checked once the running Herdr's version is known.
-    const version = this.#mirror?.updates?.app.version;
-    if (version) this.#policies.profiles.checkHerdr(version);
+    // The version (and through it a profile's `requires.herdr`) follows a fresh report, or the probe once stale.
     this.#version.note();
     if (this.#shown() !== prevShown) void this.#reloadFiles();
     this.#emit({ kind: "state" });
@@ -359,6 +393,13 @@ export class HerdrSource implements HerdrData {
       }
       case "net.close":
         return this.#net.close(host.folder, msg.args[0]);
+      case "watchFolder.cancel": {
+        const id = msg.args[0];
+        if (!Number.isInteger(id)) return this.#log(`${msg.copy}: watchFolder.cancel without a call id`);
+        const call = this.#watchCalls.get(watchCall(host, id as number));
+        if (call) call.cancelled = true;
+        return this.#watches.cancel(host.folder, host.generation, id as number);
+      }
       default:
         return this.#log(`${msg.copy}: emit ${msg.method} is not handled here; dropped`);
     }
@@ -383,7 +424,7 @@ export class HerdrSource implements HerdrData {
         });
       case "writeTextFile":
         return await this.#guard(host, "writeTextFile", a.slice(0, 1), session, () => {
-          refuse("write", "editing files from a device is out of scope");
+          refuse("write", WRITE_REFUSED);
         });
       case "knownAgents":
         if (isObject(a[0]) && typeof a[0].on === "string" && a[0].on !== "") {
@@ -393,9 +434,28 @@ export class HerdrSource implements HerdrData {
       case "watchFolder":
         return await this.#guard(host, "watchFolder", a, session, async () => {
           if (typeof a[0] !== "string") refuse("read", "watchFolder takes a folder");
-          const { roots } = await this.#policies.policyFor(host.folder);
-          const dir = await resolveDirUnderRoots(roots, a[0], "folder");
-          return await this.#watches.wait(host.folder, host.generation, dir);
+          const key = watchCall(host, msg.id);
+          const call = { cancelled: false };
+          this.#watchCalls.set(key, call);
+          try {
+            const { roots } = await this.#policies.policyFor(host.folder);
+            const dir = await resolveDirUnderRoots(roots, a[0], "folder");
+            // A folder may hold a deny-listed path (`~/dotfiles` holding `~/.ssh`'s target): its changes are dropped.
+            for (;;) {
+              // `watchFolder.cancel` (which resolves a waiting call with []) ends the call with [], never another wait.
+              if (call.cancelled) return [];
+              const batch = await this.#watches.wait(host.folder, host.generation, dir, msg.id);
+              if (call.cancelled) return [];
+              const changed = await roots.withoutDenied(batch);
+              // A cancel that landed while the batch was filtered still answers [].
+              if (call.cancelled) return [];
+              if (changed.length > 0) return changed;
+              // Filtering awaited the deny list: a source closed meanwhile watches nothing again.
+              if (this.#closed) throw new Error("the bridge is stopping");
+            }
+          } finally {
+            this.#watchCalls.delete(key);
+          }
         });
       case "net.connect":
         return await this.#net.connect(host.folder, host.generation, a[0], a[1], session);
@@ -577,7 +637,8 @@ export class HerdrSource implements HerdrData {
       log: this.#o.policyLog,
       decisions: this.#o.decisions,
       platform: this.#o.platform,
-      // The running Herdr's version (E14 pins): the mirror's `updates().app.version`, else `herdr-app --version`.
+      scriptSandbox: this.#o.scriptSandbox?.() ?? null,
+      // The running Herdr's version (E14 pins): a fresh mirror report's, else `herdr-app --version`'s, else null.
       herdrVersion: this.#version.current(),
     }, this.#policies);
   }
@@ -607,14 +668,15 @@ export class HerdrSource implements HerdrData {
     const [key, raw] = args;
     if (typeof key !== "string" || key === "") return this.#log(`${host.folder}: setShared without a key`);
     const value: JsonValue = raw === undefined ? null : raw;
-    if ((JSON.stringify(value)?.length ?? 0) > SHARED_VALUE_MAX_BYTES) {
+    // Measured once per write: the value's limit and the entry's cost in its overlay both come from these bytes.
+    const valueBytes = utf8Length(JSON.stringify(value) ?? "");
+    if (valueBytes > SHARED_VALUE_MAX_BYTES) {
       return this.#log(`${host.folder}: setShared ${key} over ${SHARED_VALUE_MAX_BYTES} bytes; dropped`);
     }
+    const cost = utf8Length(JSON.stringify(key)) + valueBytes + 2;
     if (origin === null) {
-      if (!this.#global.has(key) && this.#global.size >= SHARED_OVERLAY_MAX_KEYS) {
-        return this.#log(`${host.folder}: setShared ${key}: too many keys; dropped`);
-      }
-      this.#global.set(key, value);
+      const over = this.#global.set(key, value, cost, host.folder);
+      if (over !== null) return this.#log(`${host.folder}: setShared ${key}: ${over}; dropped`);
       // A session that set the key itself keeps its own value: hosts get a full state, not the fast path.
       if ([...this.#overlays.values()].some((o) => o.has(key))) return this.#emit({ kind: "state" });
       return this.#emit({ kind: "shared", key, value, session: null });
@@ -623,11 +685,11 @@ export class HerdrSource implements HerdrData {
       return this.#log(`${host.folder}: setShared ${key} for session ${origin.session}, which is not open; dropped`);
     }
     let overlay = this.#overlays.get(origin.session);
-    if (!overlay) this.#overlays.set(origin.session, overlay = new Map());
-    if (!overlay.has(key) && overlay.size >= SHARED_OVERLAY_MAX_KEYS) {
-      return this.#log(`${host.folder}: setShared ${key}: too many keys for session ${origin.session}; dropped`);
+    if (!overlay) this.#overlays.set(origin.session, overlay = new SharedMap());
+    const over = overlay.set(key, value, cost, host.folder);
+    if (over !== null) {
+      return this.#log(`${host.folder}: setShared ${key}: ${over} for session ${origin.session}; dropped`);
     }
-    overlay.set(key, value);
     this.#emit({ kind: "shared", key, value, session: origin.session });
   }
 
@@ -651,6 +713,14 @@ export class HerdrSource implements HerdrData {
     const settings = mirror?.settings ?? effectiveSettings(files.settings, root, theme.name);
     const colors = mirror?.theme ?? theme.colors;
     const hello = this.#core.session?.hello;
+    const macWindow: WindowInfo = mirror?.window ?? {
+      platform: PLATFORM,
+      titlebar: root.titlebar === "none" ? "none" : "system",
+      buttons: false,
+      maximized: false,
+      fullscreen: false,
+      active: true,
+    };
     const base: Cached["base"] = {
       home: this.#o.home,
       appHome: this.#o.appHome,
@@ -662,14 +732,8 @@ export class HerdrSource implements HerdrData {
       layout: root,
       layouts: files.layouts,
       commands: [...this.commands()],
-      window: mirror?.window ?? {
-        platform: PLATFORM,
-        titlebar: root.titlebar === "none" ? "none" : "system",
-        buttons: false,
-        maximized: false,
-        fullscreen: false,
-        active: true,
-      },
+      // A device is looking at the relay copy: `visible` (Herdr 0.1.18) is true whatever the Mac's window shows.
+      window: { ...macWindow, visible: true },
       theme: colors,
       themes: [],
       fonts: mirror?.fonts ?? [],
@@ -756,7 +820,13 @@ export class HerdrSource implements HerdrData {
 
   /** What every folder's read roots are built from. */
   #rootsInput(spaces: readonly string[]): ReadRootsInput {
-    return { home: this.#o.home, appHome: this.#o.appHome, spaceFolders: spaces, cockpit: this.#files.cockpit };
+    return {
+      home: this.#o.home,
+      appHome: this.#o.appHome,
+      spaceFolders: spaces,
+      cockpit: this.#files.cockpit,
+      denied: this.#o.denied ?? denyListTargets(this.#o.paths),
+    };
   }
 
   /** The space folders or cockpit's install changed: every folder's read roots are resolved again on next use. */
@@ -795,7 +865,7 @@ export class HerdrSource implements HerdrData {
   }
 
   #validMirror(s: MirrorSnapshot): MirrorSnapshot {
-    const out: MirrorSnapshot = {};
+    const out: MirrorSnapshot = { fresh: s.fresh };
     const keep = <K extends keyof MirrorSnapshot>(key: K, ok: (v: unknown) => boolean) => {
       if (s[key] === undefined) return;
       if (ok(s[key])) out[key] = s[key];
@@ -814,6 +884,11 @@ export class HerdrSource implements HerdrData {
     keep("window", (v) => is(WindowInfoSchema, v));
     return out;
   }
+}
+
+/** A `watchFolder` call's key: its `rpc` id on the host connection (folder and generation) that made it. */
+function watchCall(host: HostRef, id: number): string {
+  return `${host.folder} ${host.generation} ${id}`;
 }
 
 /** `keys()` from keys.json: `{section, keys, action}` per binding (an object action by its `command`). */
@@ -839,4 +914,63 @@ async function onPath(program: string, path: string): Promise<boolean> {
     if (st?.isFile) return true;
   }
   return false;
+}
+
+/**
+ * One `setShared` overlay (the bridge-wide map or one device session's) held within its budgets: at most
+ * {@link SHARED_OVERLAY_MAX_KEYS} keys costing {@link SHARED_OVERLAY_MAX_BYTES} in all, and per folder at most
+ * {@link SHARED_FOLDER_MAX_KEYS} keys costing {@link SHARED_FOLDER_MAX_BYTES}. An entry is charged to the folder that
+ * set it last, so overwriting another folder's key moves the charge to the writer.
+ */
+class SharedMap {
+  readonly #values = new Map<string, JsonValue>();
+  /** Each key's cost and the folder it is charged to. */
+  readonly #charges = new Map<string, { cost: number; folder: string }>();
+  /** Each folder's charged cost and keys; a folder that holds no key has no row. */
+  readonly #folders = new Map<string, { bytes: number; keys: number }>();
+  #bytes = 0;
+
+  has(key: string): boolean {
+    return this.#values.has(key);
+  }
+
+  [Symbol.iterator](): Iterator<[string, JsonValue]> {
+    return this.#values[Symbol.iterator]();
+  }
+
+  /**
+   * Stores `value` under `key` as an entry costing `cost`, charged to `folder`, and returns null. The write is judged
+   * as a replacement (the key's old entry and its charge are released first); when it would break a budget, nothing
+   * changes and the broken budget is returned.
+   */
+  set(key: string, value: JsonValue, cost: number, folder: string): string | null {
+    const old = this.#charges.get(key);
+    const own = old?.folder === folder ? old : undefined;
+    const share = this.#folders.get(folder);
+    if (this.#values.size + (old ? 0 : 1) > SHARED_OVERLAY_MAX_KEYS) return "too many keys";
+    if (this.#bytes - (old?.cost ?? 0) + cost > SHARED_OVERLAY_MAX_BYTES) {
+      return `too many bytes (over ${SHARED_OVERLAY_MAX_BYTES})`;
+    }
+    if ((share?.bytes ?? 0) - (own?.cost ?? 0) + cost > SHARED_FOLDER_MAX_BYTES) {
+      return `too many bytes from this folder (over ${SHARED_FOLDER_MAX_BYTES})`;
+    }
+    if ((share?.keys ?? 0) + (own ? 0 : 1) > SHARED_FOLDER_MAX_KEYS) {
+      return `too many keys from this folder (over ${SHARED_FOLDER_MAX_KEYS})`;
+    }
+    if (old) this.#charge(old.folder, -old.cost, -1);
+    this.#charge(folder, cost, 1);
+    this.#values.set(key, value);
+    this.#charges.set(key, { cost, folder });
+    return null;
+  }
+
+  /** Adds `bytes` and `keys` (negative to release an entry) to the map's total and to `folder`'s share. */
+  #charge(folder: string, bytes: number, keys: number): void {
+    this.#bytes += bytes;
+    let share = this.#folders.get(folder);
+    if (!share) this.#folders.set(folder, share = { bytes: 0, keys: 0 });
+    share.bytes += bytes;
+    share.keys += keys;
+    if (share.keys === 0) this.#folders.delete(folder);
+  }
 }

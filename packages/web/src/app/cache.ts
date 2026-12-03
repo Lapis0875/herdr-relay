@@ -1,5 +1,5 @@
 /**
- * Offline cache (DESIGN.md §4 "Offline/reconnect"): the last bridge hello (layout, ScreenGraph, theme), live state
+ * Offline cache (SECURITY.md §2 "Offline/reconnect"): the last bridge hello (layout, ScreenGraph, theme), live state
  * and view trees in IndexedDB, so a reopened app shows the last known screen greyed with "stale since HH:MM" until
  * the socket is back. One record, replaced at most once a second while live, and on `pagehide`.
  */

@@ -1,5 +1,5 @@
 {
-  "folder": "lstack-herdr-cockpit",
+  "folder": "workbench-board",
   "home": "/Users/sam",
   "appHome": "/Users/sam/.config/herdr-app",
   "spaces": [
@@ -132,7 +132,7 @@
       { "id": "main", "type": "block", "content": { "tab": "active" } }
     ]
   },
-  "layouts": ["lstack-herdr", "main"],
+  "layouts": ["workbench", "main"],
   "commands": [
     {
       "name": "layout.select",
@@ -171,5 +171,5 @@
   "settings": { "app": { "theme": "atom-one-dark" }, "font": { "family": "D2Coding ligature", "size": 13 } },
   "keys": [{ "section": "app", "keys": "cmd-k", "action": "palette.open" }],
   "machines": [{ "name": null, "layout": "ready" }],
-  "shared": { "layout": "lstack-herdr", "lstack-herdr-cockpit.app": "work" }
+  "shared": { "layout": "workbench", "workbench-board.app": "work" }
 }

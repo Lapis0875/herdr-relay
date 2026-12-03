@@ -1,7 +1,7 @@
 {
   "t": "event",
   "id": 4,
-  "view": "lstack-herdr-cockpit:activity",
+  "view": "workbench-board:activity",
   "handler": 7,
   "kind": "key",
   "data": {

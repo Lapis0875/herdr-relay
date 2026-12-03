@@ -1,7 +1,7 @@
 /**
  * Where the app runs: the mount (`/herdr-relay/`, the same on loopback and behind `tailscale serve --set-path`),
  * the loopback bearer token handed over in `?token=` (simulators, emulators; never stored beyond the tab), the
- * device label sent in `hello.device`, and the device class of the current viewport (DESIGN.md §3).
+ * device label sent in `hello.device`, and the device class of the current viewport (DEVICES.md).
  */
 
 import { classifyDevice, type DeviceClass, type Viewport } from "@herdr-relay/protocol";

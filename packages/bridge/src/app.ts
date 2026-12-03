@@ -1,13 +1,13 @@
 /**
- * The bridge's session layer (DESIGN-v2 §1.1, §1.7): everything behind `/ws` and the extension routes, composed for
- * one bridge run.
+ * The bridge's session layer (SECURITY.md §1.1, PROTOCOL.md §3): everything behind `/ws` and the extension routes,
+ * composed for one bridge run.
  *
  * - `<run>` = `$TMPDIR/herdr-relay/<run-id>/` (0700): the mod hosts' Seatbelt profiles and DENO_DIRs and the scoped
  *   runners' DENO_DIR. The bridge's own file operations use its lexical path (Deno's permission allowlists do not
  *   follow symlinks such as macOS `/var` → `/private/var`); real paths only go into Seatbelt profiles. Removed when
  *   the layer stops.
  * - One {@link CoreClient} (`hc connect`) shared by the herdr data source, the terminal relay and the push triggers.
- * - The policy profiles (OSS-PLAN §1, {@link ProfileSet}): the built-ins and `<state>/profiles/*.json`, loaded once;
+ * - The policy profiles (PROFILES.md, {@link ProfileSet}): the built-ins and `<state>/profiles/*.json`, loaded once;
  *   an invalid built-in stops the layer, an invalid user file is logged and ignored. Every mod folder's exec, hc, net
  *   and reads are decided under its profile; its id is in `hello.hosts[].profile` and every policy record.
  * - {@link HerdrSource} feeds the {@link ViewManager}, which owns the device sessions and runs mod copies through the
@@ -17,8 +17,11 @@
  * - The devices' layout profiles ({@link LayoutProfileStore}, `<state>/layout-profiles/`, D12): loaded once; the
  *   profiles of devices no longer paired are removed at start (when the device list is readable; `local` stays) and
  *   after every device-list sweep of the server (`ViewManager.retainDevices`); pending writes are flushed at stop.
+ * - The real paths of the bridge's deny list ({@link denyListTargets}), resolved at start by a child the bridge may
+ *   run and again by the policy once a minute old: declared scripts (E1) and every mod read are refused while they
+ *   are unknown, and a mod never reads anything under them.
  * - The mirror endpoint ({@link MirrorEndpoint}, `/mirror`): the `herdr-relay-mirror` mod's snapshots feed
- *   {@link HerdrSource.mirror}.
+ *   {@link HerdrSource.mirror}; every loopback `POST` to it reaches `onContact` (a `--lease` bridge's renewal).
  * - Routes: mod assets (`/assets/…`, under the herdr read roots), the VAPID key (`/push/key`) and the mirror.
  *
  * `stop()` runs in reverse start order: view manager → host supervisor → push and relay → mirror → layout profiles →
@@ -32,7 +35,7 @@ import { CoreClient } from "./core/mod.ts";
 import { messageOf } from "./core/errors.ts";
 import { HerdrSource } from "./herdr/mod.ts";
 import { HostSupervisor } from "./hosts/mod.ts";
-import { fileLog, ProfileSet } from "./policy/mod.ts";
+import { denyListTargets, fileLog, ProfileSet } from "./policy/mod.ts";
 import { MirrorEndpoint } from "./mirror.ts";
 import { PushService, subjectOverride, vapidSubject } from "./push/mod.ts";
 import type { Route, SessionConnection, SessionHandler } from "./server/mod.ts";
@@ -47,6 +50,8 @@ export interface SessionLayerOptions {
   auth: Auth;
   /** Teardown failures. */
   log: (line: string) => void;
+  /** Passed to the mirror endpoint: called for every `POST` that passed the loopback-token check. */
+  onContact?: () => void;
 }
 
 export interface SessionLayer {
@@ -97,12 +102,16 @@ export async function startSessionLayer(o: SessionLayerOptions): Promise<Session
       userDir: join(cfg.stateDir, "profiles"),
       log: (line) => log(`profiles: ${line}`),
     });
+    // `run` stays lexical: the policy creates the scoped runners' DENO_DIR under it from the bridge.
+    const paths = { home, appHome, state: cfg.stateDir, run, repo };
+    if ((await denyListTargets(paths).current()) === null) {
+      log("credential folders could not be resolved; declared scripts and mod reads are refused until they are");
+    }
     const herdr = await HerdrSource.start({
       appHome: cfg.appHome,
       home: cfg.home,
       core,
-      // `run` stays lexical: the policy creates the scoped runners' DENO_DIR under it from the bridge.
-      paths: { home, appHome, state: cfg.stateDir, run, repo },
+      paths,
       env: cfg.programEnv,
       policyLog,
       profiles,
@@ -112,6 +121,8 @@ export async function startSessionLayer(o: SessionLayerOptions): Promise<Session
           (supervisor?.statuses() ?? []).filter((s) => s.state === "starting" || s.state === "running")
             .map((s) => s.folder),
         ),
+      // Declared scripts run under the mod hosts' prepared sandbox; none yet (or `insecure-no-sandbox`): E1 is refused.
+      scriptSandbox: () => supervisor?.sandbox ?? null,
       toast: (session, toast) => sockets.get(session)?.send(toast) ?? false,
     });
     teardown.push(() => herdr.close());
@@ -129,6 +140,7 @@ export async function startSessionLayer(o: SessionLayerOptions): Promise<Session
       onOutdated: (text) => {
         for (const conn of sockets.values()) conn.send({ t: "toast", title: text, level: "warning" });
       },
+      onContact: o.onContact,
     });
     teardown.push(() => mirror.close());
 

@@ -6,7 +6,7 @@ const layouts: Record<string, string> = {
   main: "fixtures/generic-home/layouts/main.json",
   terminals: "fixtures/generic-home/layouts/terminals.json",
   win98: "fixtures/generic-home/layouts/win98.json",
-  "lstack-herdr": "fixtures/layouts/lstack-herdr.json",
+  "workbench": "fixtures/layouts/workbench.json",
 };
 
 /** The bar the home route's shell button leads, as the navigator computes it. */
@@ -18,7 +18,7 @@ function lead(name: string, device: DeviceClass): string | null {
 }
 
 Deno.test("phone: the shell button leads the top bar instead of floating over its first item", () => {
-  assertEquals(lead("lstack-herdr", "phone"), "topbar");
+  assertEquals(lead("workbench", "phone"), "topbar");
   assertEquals(lead("main", "phone"), "tabs");
   assertEquals(lead("terminals", "phone"), "tabs");
   // The screen starts with the desktop link, not a bar: the button floats.
@@ -27,7 +27,7 @@ Deno.test("phone: the shell button leads the top bar instead of floating over it
 
 Deno.test("tablets: only a row bar takes the shell button", () => {
   for (const device of ["tablet-portrait", "tablet-landscape"] as const) {
-    assertEquals(lead("lstack-herdr", device), "topbar");
+    assertEquals(lead("workbench", device), "topbar");
     assertEquals(lead("main", device), null);
   }
 });

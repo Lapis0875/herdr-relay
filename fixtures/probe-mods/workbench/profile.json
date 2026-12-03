@@ -1,0 +1,23 @@
+{
+  "$schema": "../../../packages/protocol/schema/policy-profile.schema.json",
+  "id": "workbench",
+  "description": "fixtures/probe-mods/workbench installed as mods/workbench: its scan script (E1), sync.mjs refused (E2), cockpit hub start (E10), Herdr's files listing (E14) and cockpit's remote picture (E15).",
+  "folders": ["workbench"],
+  "requires": { "herdr": ">=0.1.13" },
+  "reads": { "appHome": ["**"], "spaces": false },
+  "writes": { "appHome": ["data/cockpit/show/**"], "extra": ["~/.cache/workbench/**"] },
+  "exec": { "rows": ["E1", "E2", "E10", "E14", "E15"] },
+  "scripts": {
+    "mods/workbench/tools/scan.mjs": {
+      "subcommands": ["tree", "detail", "run", "call", "transcript"],
+      "maxArgs": 3,
+      "allow": { "read": ["~/**"], "write": ["~/.cache/workbench/**"], "run": ["ps"] }
+    },
+    "mods/workbench/sync.mjs": { "refuse": "Run Sync on the Mac: it rewrites this layout's mods" }
+  },
+  "shLiterals": {
+    "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
+    "36d9dd22119b98c3137469d3a81cb794dddef92e72b28b4927a743832c5f3077": "picture-remote"
+  },
+  "overlay": "device"
+}

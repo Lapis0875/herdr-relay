@@ -153,11 +153,14 @@ const TEXT_EVENTS = ["change", "submit", "focus", "blur", "paste_other"];
 
 /**
  * `InputState`, `TextareaState`, `EditorState`. `extra(set)` adds the kind's own setters; `set(key, value)` records
- * one widget option into the element props.
+ * one widget option into the element props. The selection (`selected_range()`, UTF-16 offsets) is host-local: a device
+ * keeps its own caret and sends whole values, so every new value puts the caret at its end.
  */
 function textState(kind, options, extra) {
   const o = options ?? {};
   let value = String(o.value ?? "");
+  /** `{start, end}` with `start ≤ end` within `value`, or `null` for a caret at the end of `value`. */
+  let selection = null;
   const opts = {};
   for (const [k, v] of Object.entries(o)) if (k !== "value" && v !== undefined) opts[k] = ser(v);
   const handlers = new Map();
@@ -169,30 +172,57 @@ function textState(kind, options, extra) {
   const textOf = (next) => (typeof next === "string" ? next : String(next?.text ?? ""));
   /** A value set by the mod reaches the device through a re-render of the copy that owns the state. */
   const setValue = (next) => {
+    selection = null;
     if (next === value) return;
     value = next;
     if (owner) markDirty(owner);
+  };
+  const selectedRange = () => (selection === null ? { start: value.length, end: value.length } : { ...selection });
+  /** `n` clamped into `value`, moved back off the middle of a surrogate pair. */
+  const offset = (n) => {
+    const at = Math.min(Math.max(n, 0), value.length);
+    const low = value.charCodeAt(at);
+    const high = value.charCodeAt(at - 1);
+    return low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff ? at - 1 : at;
   };
   let id = "";
   const known = {
     value: () => value,
     set_value: (next) => setValue(textOf(next)),
+    selected_range: selectedRange,
+    /** Stores a clamped, ordered copy of `range`, host-local (nothing reaches a device). */
+    set_selected_range(range) {
+      const { start, end } = range !== null && typeof range === "object" ? range : {};
+      if (!Number.isInteger(start) || !Number.isInteger(end)) {
+        noteUnknown(kind, "set_selected_range(malformed)");
+        return;
+      }
+      const a = offset(start);
+      const b = offset(end);
+      selection = { start: Math.min(a, b), end: Math.max(a, b) };
+    },
+    /** Replaces the selection with `text`, as typing would: the caret ends after it. */
+    replace(text) {
+      const t = String(text);
+      const { start, end } = selectedRange();
+      setValue(value.slice(0, start) + t + value.slice(end));
+      selection = { start: start + t.length, end: start + t.length };
+    },
     on(event, handler) {
       if (!TEXT_EVENTS.includes(event) || typeof handler !== "function") noteUnknown(kind, `on(${String(event)})`);
       handlers.set(String(event), handler);
       return true;
     },
+    focus: () => {
+      const copy = currentStore()?.copy ?? owner;
+      if (copy) emitFor(copy, "focus", [id]);
+    },
     ...extra(set),
   };
   if (kind !== "EditorState") {
     Object.assign(known, {
-      replace: (text) => setValue(String(text)),
       content: () => ({ text: value, tokens: [] }),
       tokens: () => [],
-      focus: () => {
-        const copy = currentStore()?.copy ?? owner;
-        if (copy) emitFor(copy, "focus", [id]);
-      },
     });
   }
   /** A device's input: take the value, then run the mod's handler for the event (a changed value fires `change`). */
@@ -204,7 +234,10 @@ function textState(kind, options, extra) {
     if (typeof d.secondary === "boolean") payload.secondary = d.secondary;
     if (typeof d.shift === "boolean") payload.shift = d.shift;
     const changed = typeof d.value === "string" && d.value !== value;
-    if (changed) value = d.value;
+    if (changed) {
+      value = d.value;
+      selection = null;
+    }
     const run = (name) => {
       const h = handlers.get(name);
       if (!h) return;

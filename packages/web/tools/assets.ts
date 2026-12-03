@@ -1,5 +1,5 @@
 /**
- * Web asset pipeline (DESIGN-v2 §3.2, §3.3), run from `packages/web`:
+ * Web asset pipeline, run from `packages/web`:
  *
  * - `deno run … tools/assets.ts fonts` downloads every font of `public/fonts/fonts.manifest.json` (Geist,
  *   Pretendard, JetBrains Mono, D2Coding; all OFL-1.1), from a file URL or a member of a release ZIP, verifies each

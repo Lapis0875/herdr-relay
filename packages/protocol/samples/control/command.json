@@ -1,6 +1,6 @@
 {
   "t": "command",
-  "copy": "lstack-herdr-cockpit:show",
-  "command": "lstack-herdr-cockpit.show",
+  "copy": "workbench-board:show",
+  "command": "workbench-board.show",
   "origin": { "session": "s-9f2c" }
 }

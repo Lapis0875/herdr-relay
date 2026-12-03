@@ -1,22 +1,32 @@
 /**
- * The herdr-relay bridge (DESIGN-v2 §1.1): the privileged process — auth, HTTP/WS, policy, tailscale — that never
- * loads mod code. Started by `deno task start` / `start:dev` with the flags in the root `deno.json`.
+ * The herdr-relay bridge (SECURITY.md §1.1): the privileged process — auth, HTTP/WS, policy, tailscale — that never
+ * loads mod code. Started by `deno task start` / `start:dev` with the flags in the root `deno.json`, or by
+ * `herdr-relay start [--lease]` with the same flags.
  *
  * Startup order: the platform and configuration from the environment (exit 2 when invalid: Windows; a platform without
  * a mod-host sandbox provider, i.e. Linux until T39, unless `HERDR_RELAY_DEV=insecure-no-sandbox`); the platform's
  * sandbox (Seatbelt on macOS) must work, else exit 3 unless `insecure-no-sandbox`, which also turns pairing and every
- * tailnet request off so the unconfined mode only ever answers the loopback token; `<state>` (0700) with the loopback
- * token; the device list; the Tailscale identity (refreshed every 30 s); the session layer (`app.ts`: `<run>`,
- * herdr-core client, herdr data, mirror endpoint, terminal relay, push, view manager with the mod host supervisor; exit
- * 1 when it cannot start); the server on `127.0.0.1:<port>` with the session layer behind `/ws` and its routes (mod
- * assets, VAPID key, mirror).
+ * tailnet request off so the unconfined mode only ever answers the loopback token; one bridge per port: a listen on
+ * `127.0.0.1:<port>`, closed again at once, fails while anything holds the port (exit 1 before anything is written, so
+ * a second start never touches the running bridge's `mirror-endpoint.json` and creates no `<run>`); `<state>` (0700)
+ * with the loopback token; the device list; the Tailscale identity (refreshed every 30 s); the session layer (`app.ts`:
+ * `<run>`, herdr-core client, herdr data, mirror endpoint, terminal relay, push, view manager with the mod host
+ * supervisor; exit 1 when it cannot start); the server on `127.0.0.1:<port>` with the session layer behind `/ws` and
+ * its routes (mod assets, VAPID key, mirror; exit 1 when the port was taken since the check).
  *
- * SIGINT/SIGTERM: the server closes every socket (1001) and stops listening, then the session layer stops in reverse
- * start order and removes `<run>` (exit 0).
+ * SIGINT, SIGTERM and SIGHUP (a closed terminal, `hc kill herdr-relay`): the server closes every socket (1001) and
+ * stops listening, then the session layer stops in reverse start order and removes `<run>` (exit 0). Stopping starts
+ * once: a further signal or a lease expiry while it runs changes nothing.
  *
- * `--self-test` (DESIGN-v2 §5.3 S32, `selftest.ts`): with the same flags, only the configuration is loaded (exit 2
- * when invalid), then every probe of what the bridge's flags must refuse is attempted and reported as one JSON line on
- * stdout; exit 0 when all were blocked, 1 otherwise. Nothing else starts.
+ * `--lease` (anywhere after the entry; `herdr-relay start --lease`, which `herdr-relay autostart run` starts): once the
+ * server listens, a {@link Lease} (`lease.ts`) that every loopback `POST` to the mirror endpoint renews. After 45 s
+ * without one it asks `herdr-app status`: Herdr running keeps the bridge up, else the bridge stops as on SIGTERM
+ * (exit 0).
+ *
+ * `--self-test` (SECURITY.md §3 S32, `selftest.ts`; as the first argument it wins over `--lease`): with the same
+ * flags, only the configuration is loaded (exit 2 when invalid), then every probe of what the bridge's flags must
+ * refuse is attempted and reported as one JSON line on stdout; exit 0 when all were blocked, 1 otherwise. Nothing else
+ * starts.
  */
 
 import {
@@ -35,6 +45,8 @@ import {
 import { startSessionLayer } from "./app.ts";
 import { type BridgeConfig, ConfigError, type Env, loadConfig, MOUNT } from "./config.ts";
 import { messageOf } from "./core/errors.ts";
+import { herdrAppRunning } from "./herdr/version.ts";
+import { Lease } from "./lease.ts";
 import { hostPlatform, type Platform } from "./platform.ts";
 import { selfTest } from "./selftest.ts";
 import { startServer } from "./server/mod.ts";
@@ -71,8 +83,17 @@ export async function runSelfTest(host: BridgeHost = {}): Promise<number> {
   return cfg === null ? EXIT_CONFIG : await selfTest(cfg);
 }
 
-/** Runs the bridge until SIGINT/SIGTERM; resolves to the process exit code. */
-export async function runBridge(host: BridgeHost = {}): Promise<number> {
+/** How one bridge run behaves beyond its configuration (the entry reads it from the arguments). */
+export interface BridgeRunOptions {
+  /** `--lease`: stop once the mirror stayed away for a lapse and Herdr is not running (`lease.ts`). */
+  lease?: boolean;
+}
+
+/**
+ * Runs the bridge until SIGINT/SIGTERM/SIGHUP or, with `lease`, until the lease expires; resolves to the process exit
+ * code.
+ */
+export async function runBridge(host: BridgeHost = {}, opts: BridgeRunOptions = {}): Promise<number> {
   const cfg = configFor(host);
   if (cfg === null) return EXIT_CONFIG;
 
@@ -88,6 +109,16 @@ export async function runBridge(host: BridgeHost = {}): Promise<number> {
         "HERDR_RELAY_DEV=insecure-no-sandbox runs without it (pairing and tailnet access off).",
     );
     return EXIT_NO_SANDBOX;
+  }
+
+  // One bridge per port, before anything is written: the session layer writes `mirror-endpoint.json` before the server
+  // binds, so a second start on a busy port would overwrite the running bridge's file and then remove it.
+  try {
+    Deno.listen({ hostname: "127.0.0.1", port: cfg.port }).close();
+  } catch (e) {
+    if (!(e instanceof Deno.errors.AddrInUse)) throw e;
+    say(`127.0.0.1:${cfg.port} is already in use (set HERDR_RELAY_PORT)`);
+    return EXIT_FAILURE;
   }
 
   await ensureStateDir(cfg.stateDir);
@@ -122,9 +153,10 @@ export async function runBridge(host: BridgeHost = {}): Promise<number> {
     tailnetTimer = setInterval(refresh, TAILNET_REFRESH_MS);
   }
 
+  let lease: Lease | null = null;
   let layer;
   try {
-    layer = await startSessionLayer({ cfg, auth, log: say });
+    layer = await startSessionLayer({ cfg, auth, log: say, onContact: () => lease?.renew() });
   } catch (e) {
     clearInterval(tailnetTimer);
     say(`cannot start the session layer: ${messageOf(e)}`);
@@ -145,22 +177,42 @@ export async function runBridge(host: BridgeHost = {}): Promise<number> {
     clearInterval(tailnetTimer);
     await layer.stop();
     if (!(e instanceof Deno.errors.AddrInUse)) throw e;
+    // Taken since the check above.
     say(`127.0.0.1:${cfg.port} is already in use (set HERDR_RELAY_PORT)`);
     return EXIT_FAILURE;
   }
 
+  let stopping = false;
   const stop = () => {
+    if (stopping) return;
+    stopping = true;
+    lease?.stop();
     clearInterval(tailnetTimer);
     void server.shutdown();
   };
-  Deno.addSignalListener("SIGINT", stop);
-  Deno.addSignalListener("SIGTERM", stop);
+  const signals: Deno.Signal[] = ["SIGINT", "SIGTERM", "SIGHUP"];
+  for (const signal of signals) Deno.addSignalListener(signal, stop);
+  if (opts.lease) {
+    const leased = new Lease({
+      herdrRunning: () => herdrAppRunning({ home: cfg.home, appHome: cfg.appHome, PATH: cfg.programEnv.PATH }),
+      onExpire: () => {
+        say(`lease: no mirror for ${leased.lapseSeconds} s and Herdr is not running; stopping`);
+        stop();
+      },
+      log: say,
+    });
+    lease = leased;
+    say(`lease: on (stops after ${leased.lapseSeconds} s without the mirror once Herdr is not running)`);
+    leased.start();
+  }
   await server.finished;
   await layer.stop();
-  Deno.removeSignalListener("SIGINT", stop);
-  Deno.removeSignalListener("SIGTERM", stop);
+  for (const signal of signals) Deno.removeSignalListener(signal, stop);
   say("stopped");
   return 0;
 }
 
-if (import.meta.main) Deno.exit(Deno.args[0] === "--self-test" ? await runSelfTest() : await runBridge());
+if (import.meta.main) {
+  const lease = Deno.args.includes("--lease");
+  Deno.exit(Deno.args[0] === "--self-test" ? await runSelfTest() : await runBridge({}, { lease }));
+}

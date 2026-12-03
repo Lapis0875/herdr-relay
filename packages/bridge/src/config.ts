@@ -1,5 +1,5 @@
 /**
- * Bridge configuration (DESIGN-v2 §1.2, §1.4), read from the environment at run time. `HERDR_APP_HOME`,
+ * Bridge configuration (SECURITY.md §1.2, §1.4), read from the environment at run time. `HERDR_APP_HOME`,
  * `HERDR_RELAY_PORT` and `HERDR_RELAY_DEV` are never interpolated by `deno task` (its shell has no
  * `${VAR:-default}`); the bridge resolves them here through `Deno.env` (all in its `--allow-env`). What differs per
  * operating system (`TMPDIR` default, sandbox provider, Tailscale CLI, …) comes from `platform.ts`.
@@ -15,6 +15,13 @@ export const DEFAULT_PORT = 7781;
 
 /** `PATH` for policy-run programs when the bridge has none. */
 export const DEFAULT_PATH = "/usr/bin:/bin:/usr/sbin:/sbin";
+
+/**
+ * The mirror mod's folder name (`mods/herdr-relay-mirror/`, installed into `<appHome>/mods/` by `herdr-relay
+ * install-mod`). Its layout entries never reach devices (`herdr/files.ts`): it reports the Mac's window to the bridge
+ * and has nothing to show.
+ */
+export const MIRROR_MOD = "herdr-relay-mirror";
 
 /**
  * `HERDR_RELAY_DEV`: unset/empty = `off`; `1` = `dev` (`deno task start:dev`; adds the Android emulator's

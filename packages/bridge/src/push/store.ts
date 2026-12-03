@@ -1,5 +1,5 @@
 /**
- * Push state in `<state>` (DESIGN-v2 §1.4; 0600 files in the 0700 directory): the VAPID key pair in `vapid.json`,
+ * Push state in `<state>` (SECURITY.md §1.4; 0600 files in the 0700 directory): the VAPID key pair in `vapid.json`,
  * made on first use, and the devices' push subscriptions in `push.json`.
  */
 
@@ -8,8 +8,19 @@ import { decodeSubscriptionKeys, fromBase64url, isAllowedEndpoint, type VapidKey
 
 export const VAPID_FILE = "vapid.json";
 export const PUSH_FILE = "push.json";
-/** Subscriptions kept; the oldest goes first. */
+/**
+ * Subscriptions kept in all. A `push.sub` that would go beyond it makes room only by dropping subscriptions of devices
+ * no longer paired (oldest first); when that is not enough it is refused (`"full"`), so no device evicts another
+ * paired device's subscription.
+ */
 export const MAX_SUBSCRIPTIONS = 32;
+/** Subscriptions kept per device; beyond it the device's own oldest go. */
+export const MAX_SUBSCRIPTIONS_PER_DEVICE = 4;
+/**
+ * Why {@link SubscriptionStore.add} kept nothing: the endpoint is held by another paired device (`"owned"`), or the
+ * table is full of paired devices' subscriptions (`"full"`).
+ */
+export type AddRefusal = "owned" | "full";
 /** Longest endpoint URL accepted. */
 export const MAX_ENDPOINT_LENGTH = 2048;
 
@@ -122,22 +133,49 @@ export class SubscriptionStore {
   }
 
   /**
-   * Reads the file once. Entries that are malformed, for another push service, or over the cap are dropped (and
-   * logged); an unreadable file is an error, a malformed one counts as empty.
+   * Reads the file once. Entries that are malformed, for another push service, beyond their device's newest
+   * {@link MAX_SUBSCRIPTIONS_PER_DEVICE} or beyond the newest {@link MAX_SUBSCRIPTIONS} are dropped (and logged); an
+   * unreadable file is an error, a malformed one counts as empty.
    */
   load(): Promise<void> {
     this.#loaded ??= this.#read();
     return this.#loaded;
   }
 
-  /** Adds or replaces (same endpoint) a subscription; the oldest go beyond {@link MAX_SUBSCRIPTIONS}. */
-  async add(subscription: StoredSubscription): Promise<void> {
+  /**
+   * Stores `subscription` as the newest record and resolves with null, touching no other device's paired records:
+   * - a record with the same endpoint is replaced when it is the same device's or one of a device `paired` no longer
+   *   accepts (that device loses the endpoint); one of another paired device refuses the call with `"owned"`;
+   * - the device keeps its newest {@link MAX_SUBSCRIPTIONS_PER_DEVICE} records: its own oldest go;
+   * - beyond {@link MAX_SUBSCRIPTIONS}, records of devices no longer paired go, oldest first; when the list still does
+   *   not fit, the call is refused with `"full"`.
+   *
+   * A refusal leaves the list and the file as they were.
+   */
+  async add(
+    subscription: StoredSubscription,
+    paired: (deviceId: string) => boolean = () => true,
+  ): Promise<AddRefusal | null> {
     await this.load();
-    this.#subscriptions = [
-      ...this.#subscriptions.filter((s) => s.endpoint !== subscription.endpoint),
-      subscription,
-    ].slice(-MAX_SUBSCRIPTIONS);
+    const { endpoint, device } = subscription;
+    if (this.#subscriptions.some((s) => s.endpoint === endpoint && s.device !== device && paired(s.device))) {
+      return "owned";
+    }
+    let next = [...this.#subscriptions.filter((s) => s.endpoint !== endpoint), subscription];
+    const own = next.filter((s) => s.device === device);
+    if (own.length > MAX_SUBSCRIPTIONS_PER_DEVICE) {
+      const stale = new Set(own.slice(0, own.length - MAX_SUBSCRIPTIONS_PER_DEVICE));
+      next = next.filter((s) => !stale.has(s));
+    }
+    // The subscriber's records are bounded by its own share above; only devices no longer paired give way here.
+    for (let i = 0; next.length > MAX_SUBSCRIPTIONS && i < next.length;) {
+      if (next[i].device !== device && !paired(next[i].device)) next.splice(i, 1);
+      else i++;
+    }
+    if (next.length > MAX_SUBSCRIPTIONS) return "full";
+    this.#subscriptions = next;
     await this.#save();
+    return null;
   }
 
   /** Forgets these endpoints (gone at the push service, revoked device, …). */
@@ -188,8 +226,10 @@ export class SubscriptionStore {
         if (subscriptionProblem(entry.endpoint, entry.keys) === null) kept.push(entry);
       }
     }
-    if (kept.length !== list.length) this.#log(`${this.path}: dropped ${list.length - kept.length} unusable entries`);
-    this.#subscriptions = kept.slice(-MAX_SUBSCRIPTIONS);
+    const usable = newestPerDevice(kept).slice(-MAX_SUBSCRIPTIONS);
+    const dropped = list.length - usable.length;
+    if (dropped) this.#log(`${this.path}: dropped ${dropped} unusable entries`);
+    this.#subscriptions = usable;
   }
 
   #save(): Promise<void> {
@@ -207,4 +247,16 @@ export class SubscriptionStore {
     this.#writes = write.catch(() => {});
     return write;
   }
+}
+
+/** `list` (oldest first) with each device's newest {@link MAX_SUBSCRIPTIONS_PER_DEVICE} records only. */
+function newestPerDevice(list: readonly StoredSubscription[]): StoredSubscription[] {
+  const seen = new Map<string, number>();
+  const kept: StoredSubscription[] = [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const count = (seen.get(list[i].device) ?? 0) + 1;
+    seen.set(list[i].device, count);
+    if (count <= MAX_SUBSCRIPTIONS_PER_DEVICE) kept.push(list[i]);
+  }
+  return kept.reverse();
 }

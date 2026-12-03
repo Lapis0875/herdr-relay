@@ -1,7 +1,7 @@
 /**
- * What the launcher commands (`start`, `install-mod`, `doctor`) read the machine through: the environment, the
- * platform, the repository they run from and the programs they run. {@link denoLauncherHost} is this process; tests
- * pass a fake.
+ * What the launcher commands (`start`, `install-mod`, `doctor`, `autostart`) read the machine through: the
+ * environment, the platform, the repository they run from and the programs they run. {@link denoLauncherHost} is this
+ * process; tests pass a fake.
  */
 
 import { fromFileUrl } from "@std/path";
@@ -58,8 +58,11 @@ export const denoLauncherHost: LauncherHost = {
   async runBridge(args, cwd) {
     const child = new Deno.Command("deno", { args, cwd, stdin: "inherit", stdout: "inherit", stderr: "inherit" })
       .spawn();
-    // launchd and `kill` signal the launcher alone: pass SIGTERM on. A terminal's Ctrl-C already reaches the bridge
-    // (same process group), so SIGINT is passed on only without one; the launcher itself waits for the bridge's exit.
+    // launchd and `kill` signal the launcher alone: pass SIGTERM on. `hc kill herdr-relay` (autostart) hangs up the
+    // terminal: SIGHUP, passed on likewise; the listener also keeps the launcher from dying of it before the bridge
+    // exited (the bridge, in the same process group, may get the hangup twice). A terminal's Ctrl-C already reaches
+    // the bridge (same process group), so SIGINT is passed on only without one; the launcher waits for the bridge's
+    // exit.
     const forward = (signal: Deno.Signal) => () => {
       try {
         child.kill(signal);
@@ -69,6 +72,7 @@ export const denoLauncherHost: LauncherHost = {
     };
     const listeners: [Deno.Signal, () => void][] = [
       ["SIGTERM", forward("SIGTERM")],
+      ["SIGHUP", forward("SIGHUP")],
       ["SIGINT", Deno.stdin.isTerminal() ? () => {} : forward("SIGINT")],
     ];
     for (const [signal, listener] of listeners) Deno.addSignalListener(signal, listener);

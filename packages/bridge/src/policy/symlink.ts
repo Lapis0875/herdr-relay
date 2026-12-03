@@ -1,8 +1,8 @@
 /**
- * Load-time symlink audit (DESIGN-v2 §2.2): a mod folder containing a link whose real path leaves the folder's real
+ * Load-time symlink audit (POLICY.md §2.2): a mod folder containing a link whose real path leaves the folder's real
  * path, or a dangling link, does not start. Deno's path permissions do not resolve links (spike [M]), so this audit
  * and Seatbelt (which checks the resolved path in the kernel) close the class. Migrated from the Deno spike's
- * `symlinkAudit` (`docs/spikes/deno.md`); links are never followed during the walk, so cycles cannot occur.
+ * `symlinkAudit`; links are never followed during the walk, so cycles cannot occur.
  */
 
 import { join, relative } from "@std/path";
@@ -37,7 +37,7 @@ export async function symlinkAudit(dir: string): Promise<EscapingLink[]> {
   return found;
 }
 
-/** The block text for a folder the audit refused (DESIGN-v2 §2.2). */
+/** The block text for a folder the audit refused (POLICY.md §2.2). */
 export function symlinkAuditMessage(links: readonly EscapingLink[]): string {
   return `mod folder contains a link outside itself: ${links.map((l) => l.path).join(", ")}`;
 }

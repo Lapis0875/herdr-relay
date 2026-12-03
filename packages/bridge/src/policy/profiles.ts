@@ -1,5 +1,5 @@
 /**
- * Policy profiles (OSS-PLAN §1) as the bridge applies them: loading the built-ins (`packages/bridge/profiles/*.json`)
+ * Policy profiles (PROFILES.md) as the bridge applies them: loading the built-ins (`packages/bridge/profiles/*.json`)
  * and the user's (`<state>/profiles/*.json`), resolving a mod folder to the one profile that governs it (else
  * {@link DEFAULT_PROFILE}), and each folder's read roots under it.
  *
@@ -75,7 +75,7 @@ export function profilePriority(e: ProfileEntry): number {
 }
 
 /**
- * How `net.write` is decided for a folder under `profile` (OSS-PLAN §1, `../herdr/net.ts`): null when the profile does
+ * How `net.write` is decided for a folder under `profile` (PROFILES.md, `../herdr/net.ts`): null when the profile does
  * not enable net (`default`, or no `net.hubPortFrom`); otherwise its `net.writes`, by default
  * {@link DEFAULT_NET_WRITE_MODE}.
  */
@@ -281,10 +281,8 @@ export class FolderPolicies {
     if (cached !== undefined) return cached;
     const profile = this.profileFor(folder);
     const input = this.#input;
-    const p = ReadRoots.resolve(input.appHome, folderRootSpecs(input, folder, profile)).then((roots) => ({
-      profile,
-      roots,
-    }));
+    const specs = folderRootSpecs(input, folder, profile);
+    const p = ReadRoots.resolve(input.appHome, specs, input.denied ?? null).then((roots) => ({ profile, roots }));
     cache.set(folder, p);
     p.catch(() => {
       if (cache.get(folder) === p) cache.delete(folder);

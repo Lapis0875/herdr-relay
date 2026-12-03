@@ -1,5 +1,5 @@
 /**
- * The bridge's request authentication: the transport gate (`gate.ts`) followed by the device check (DESIGN.md §4
+ * The bridge's request authentication: the transport gate (`gate.ts`) followed by the device check (SECURITY.md §2
  * "Device pairing", the second factor). Tailnet requests carry a paired device's cookie; loopback requests act as
  * {@link LOCAL_DEVICE} with the token. Routes pick one level:
  *

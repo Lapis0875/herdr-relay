@@ -1,5 +1,5 @@
 /**
- * Who may reach the bridge (DESIGN.md §4, Shepherdr `auth.ts` semantics). Two ways in, nothing else:
+ * Who may reach the bridge (SECURITY.md §2, Shepherdr `auth.ts` semantics). Two ways in, nothing else:
  *
  * - **Tailnet**, through `tailscale serve`: `Tailscale-User-Login` must be the machine owner's, `Host` the machine's
  *   MagicDNS name, and the connection must come from tailscaled (peer check, run last because it spawns). Writes and

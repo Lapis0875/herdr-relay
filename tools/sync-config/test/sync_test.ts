@@ -23,10 +23,10 @@ async function captureMain(args: string[]): Promise<{ code: number; stdout: stri
 }
 
 Deno.test("dry-run prints exactly the specified yes set and changes neither home", async () => {
-  await withFixture(async (source, target) => {
+  await withFixture(async (source, target, profiles) => {
     const beforeSource = await readTree(source);
     const beforeTarget = await readTree(target);
-    const result = await captureMain(["--source", source, "--target", target]);
+    const result = await captureMain(["--source", source, "--target", target, "--profiles", profiles.dir]);
     assertEquals(result.code, 0, result.stderr);
     assertStringIncludes(result.stdout, "dry run");
     const lines = result.stdout.split("\n");
@@ -38,7 +38,7 @@ Deno.test("dry-run prints exactly the specified yes set and changes neither home
     }
     assertEquals(lines[header], `copy (${copiedPaths.length}):`);
     assertEquals(copyLines, sorted(copiedPaths));
-    assertStringIncludes(result.stdout, "layout:lstack-herdr");
+    assertStringIncludes(result.stdout, "layout:workbench");
     for (
       const forbidden of [
         "shared.json",
@@ -58,12 +58,12 @@ Deno.test("dry-run prints exactly the specified yes set and changes neither home
 });
 
 Deno.test("local apply copies only the yes set and preserves all target-only files", async () => {
-  await withFixture(async (source, target) => {
+  await withFixture(async (source, target, profiles) => {
     const beforeSource = await readTree(source);
-    const plan = await planSync(source);
+    const plan = await planSync(source, { profiles: profiles.set });
     assertEquals(plan.files, sorted(copiedPaths));
-    assertEquals(sorted(plan.keysSections), ["layout:lstack-herdr", "mod:lstack-herdr", "mod:lstack-herdr-cockpit"]);
-    const result = await captureMain(["--source", source, "--target", target, "--apply"]);
+    assertEquals(sorted(plan.keysSections), ["layout:workbench", "mod:workbench", "mod:workbench-board"]);
+    const result = await captureMain(["--source", source, "--target", target, "--profiles", profiles.dir, "--apply"]);
     assertEquals(result.code, 0, result.stderr);
     const expected = { ...targetFiles };
     for (const path of copiedPaths) expected[path] = beforeSource[path];
@@ -79,9 +79,28 @@ Deno.test("local apply copies only the yes set and preserves all target-only fil
   });
 });
 
+Deno.test("--profiles brings the folders a user profile governs with a layout's mod; built-ins alone do not", async () => {
+  await withFixture(async (source, target, profiles) => {
+    assertEquals(
+      profiles.stderr,
+      `sync-config: profiles: ${profiles.dir}/workbench.json: user profile workbench (priority 10) for ` +
+        "workbench, workbench-board",
+    );
+    const builtins = await planSync(source);
+    assertEquals(builtins.mods, ["workbench-board"]);
+    assert(!builtins.files.some((path) => path.startsWith("mods/workbench/")));
+    assertEquals((await planSync(source, { profiles: profiles.set })).mods, ["workbench", "workbench-board"]);
+    const result = await captureMain(["--source", source, "--target", target, "--profiles", profiles.dir]);
+    assertEquals(result.code, 0, result.stderr);
+    assertEquals(result.stderr, profiles.stderr);
+    const lines = result.stdout.split("\n");
+    for (const path of copiedPaths) assert(lines.includes(`  ${path}`), `${path} is not in the copy list`);
+  });
+});
+
 Deno.test("keys merge replaces selected sections and is deterministic and idempotent", async () => {
-  await withFixture(async (source, target) => {
-    const plan = await planSync(source);
+  await withFixture(async (source, target, profiles) => {
+    const plan = await planSync(source, { profiles: profiles.set });
     await applySync(plan, target);
     const first = await Deno.readTextFile(`${target}/keys.json`);
     await applySync(plan, target);
@@ -89,9 +108,9 @@ Deno.test("keys merge replaces selected sections and is deterministic and idempo
     assertEquals(second, first);
     assertEquals(JSON.parse(first), {
       global: { "alt-a": "target-global" },
-      "layout:lstack-herdr": { "alt-z": "source-z", "alt-a": "source-a" },
-      "mod:lstack-herdr": { "alt-m": "source-mod" },
-      "mod:lstack-herdr-cockpit": { "alt-c": "source-cockpit" },
+      "layout:workbench": { "alt-z": "source-z", "alt-a": "source-a" },
+      "mod:workbench": { "alt-m": "source-mod" },
+      "mod:workbench-board": { "alt-c": "source-cockpit" },
       "layout:other": { "alt-o": "target-other" },
       terminal: { "ctrl-c": "target-terminal" },
     });
@@ -106,19 +125,28 @@ Deno.test("keys merge replaces selected sections and is deterministic and idempo
 });
 
 Deno.test("remote dry run prints the exact planned rsync commands without executing them", async () => {
-  await withFixture(async (source, target) => {
+  await withFixture(async (source, target, profiles) => {
     const beforeSource = await readTree(source);
     const beforeTarget = await readTree(target);
     const remote = "person@example.invalid:/tmp/herdr-test";
     assertEquals(parseTarget(remote), { kind: "remote", spec: remote });
-    const plan = await planSync(source);
-    const result = await captureMain(["--source", source, "--target", remote, "--rsh", "ssh -p 2222"]);
+    const plan = await planSync(source, { profiles: profiles.set });
+    const result = await captureMain([
+      "--source",
+      source,
+      "--target",
+      remote,
+      "--profiles",
+      profiles.dir,
+      "--rsh",
+      "ssh -p 2222",
+    ]);
     assertEquals(result.code, 0, result.stderr);
     assertEquals(result.stdout.split("\n").filter((line) => line.startsWith("  rsync ")).map((line) => line.slice(2)), [
       `rsync -rt -e 'ssh -p 2222' --include=/keys.json '--exclude=*' ${remote}/ '<temp>/'`,
       `rsync -rtm --omit-dir-times -e 'ssh -p 2222' --exclude=gpui-kit.d.ts --exclude=jsconfig.json ` +
-      `--include=/layouts/ --include=/layouts/lstack-herdr.json --include=/layouts/lstack-herdr.svg ` +
-      `--include=/mods/ '--include=/mods/lstack-herdr-cockpit/***' '--include=/mods/lstack-herdr/***' ` +
+      `--include=/layouts/ --include=/layouts/workbench.json --include=/layouts/workbench.svg ` +
+      `--include=/mods/ '--include=/mods/workbench-board/***' '--include=/mods/workbench/***' ` +
       `'--exclude=*' ${plan.source}/ ${remote}/`,
       `rsync -t --ignore-times -e 'ssh -p 2222' '<temp>/keys.json' ${remote}/keys.json`,
     ]);
@@ -128,11 +156,11 @@ Deno.test("remote dry run prints the exact planned rsync commands without execut
 });
 
 Deno.test("remote dry run selects explicit rsh over RSYNC_RSH, then defaults to ssh", async () => {
-  await withFixture(async (source) => {
+  await withFixture(async (source, _target, profiles) => {
     const previous = Deno.env.get("RSYNC_RSH");
     try {
       Deno.env.set("RSYNC_RSH", "ssh -p 2022");
-      const args = ["--source", source, "--target", "person@example.invalid:app"];
+      const args = ["--source", source, "--target", "person@example.invalid:app", "--profiles", profiles.dir];
       const fromEnv = await captureMain(args);
       assertEquals(fromEnv.code, 0, fromEnv.stderr);
       assertStringIncludes(fromEnv.stdout, "-e 'ssh -p 2022'");
@@ -172,8 +200,8 @@ Deno.test("--rsh is rejected for local targets in dry run and apply", async () =
 });
 
 Deno.test("remote apply orders exact rsync arguments and sends only changed merged keys", async () => {
-  await withFixture(async (source, target) => {
-    const plan = await planSync(source);
+  await withFixture(async (source, target, profiles) => {
+    const plan = await planSync(source, { profiles: profiles.set });
     const remote = "person@example.invalid:app";
     const calls: string[][] = [];
     let merged = "";
@@ -201,11 +229,11 @@ Deno.test("remote apply orders exact rsync arguments and sends only changed merg
         "--exclude=gpui-kit.d.ts",
         "--exclude=jsconfig.json",
         "--include=/layouts/",
-        "--include=/layouts/lstack-herdr.json",
-        "--include=/layouts/lstack-herdr.svg",
+        "--include=/layouts/workbench.json",
+        "--include=/layouts/workbench.svg",
         "--include=/mods/",
-        "--include=/mods/lstack-herdr-cockpit/***",
-        "--include=/mods/lstack-herdr/***",
+        "--include=/mods/workbench-board/***",
+        "--include=/mods/workbench/***",
         "--exclude=*",
         `${plan.source}/`,
         `${remote}/`,
@@ -231,8 +259,8 @@ Deno.test("remote apply orders exact rsync arguments and sends only changed merg
 });
 
 Deno.test("remote apply skips keys push when missing or unchanged and skips pull without sections", async () => {
-  await withFixture(async (source, target) => {
-    const plan = await planSync(source);
+  await withFixture(async (source, target, profiles) => {
+    const plan = await planSync(source, { profiles: profiles.set });
     const sourceKeys = JSON.parse((await readTree(source))["keys.json"]);
     const matching = JSON.stringify(mergeKeys(JSON.parse(targetFiles["keys.json"]), sourceKeys, plan.keysSections));
     for (const [text, outcome] of [[null, "no-target-keys"], [matching, "unchanged"]] as const) {
@@ -269,8 +297,8 @@ Deno.test("remote apply skips keys push when missing or unchanged and skips pull
 });
 
 Deno.test("remote invalid keys and rsync failures stop before subsequent sends", async () => {
-  await withFixture(async (source, target) => {
-    const plan = await planSync(source);
+  await withFixture(async (source, target, profiles) => {
+    const plan = await planSync(source, { profiles: profiles.set });
     for (const invalid of ["{invalid", "[]", "null"]) {
       let calls = 0;
       await assertRejects(() =>
@@ -319,7 +347,7 @@ Deno.test("remote invalid keys and rsync failures stop before subsequent sends",
 });
 
 Deno.test("remote rsync integration delivers planned files and deterministic keys without deleting PC files", async () => {
-  await withFixture(async (source, target) => {
+  await withFixture(async (source, target, profiles) => {
     const scriptDir = ".tmp/sync-config-remote-shell";
     await Deno.mkdir(scriptDir, { recursive: true });
     const script = `${await Deno.realPath(scriptDir)}/fake-rsh`;
@@ -339,11 +367,11 @@ exec "$@"
       await Deno.chmod(script, 0o700);
       const beforeSource = await readTree(source);
       const beforeTarget = await readTree(target);
-      const plan = await planSync(source);
+      const plan = await planSync(source, { profiles: profiles.set });
       const remote = `person@example.invalid:${await Deno.realPath(target)}`;
       Deno.env.set("TMPDIR", await Deno.realPath(target));
       Deno.env.set("RSYNC_RSH", script);
-      const args = ["--source", source, "--target", remote, "--apply"];
+      const args = ["--source", source, "--target", remote, "--profiles", profiles.dir, "--apply"];
       const first = await captureMain(args);
       assertEquals(first.code, 0, first.stderr);
       assertStringIncludes(first.stdout, "keys.json: merged");
@@ -401,13 +429,13 @@ Deno.test("generic home contains no user layout, mod, keys section or review ite
 });
 
 Deno.test("review items require explicit inclusion and unreferenced mods stay excluded", async () => {
-  await withFixture(async (source, target) => {
+  await withFixture(async (source, target, profiles) => {
     const before = await readTree(source);
-    const plan = await planSync(source);
-    assert(!plan.files.some((path) => path.startsWith("mods/lstack-herdr-other/")));
+    const plan = await planSync(source, { profiles: profiles.set });
+    assert(!plan.files.some((path) => path.startsWith("mods/workbench-other/")));
     const review = ["my-icons/nested/star.svg", "programs.json", "themes/dark.json"];
     for (const path of review) assert(plan.optIn.includes(path), `missing review item ${path}`);
-    const args = ["--source", source, "--target", target, "--apply"];
+    const args = ["--source", source, "--target", target, "--profiles", profiles.dir, "--apply"];
     for (const path of review) args.push("--include", path);
     const result = await captureMain(args);
     assertEquals(result.code, 0, result.stderr);
@@ -418,13 +446,15 @@ Deno.test("review items require explicit inclusion and unreferenced mods stay ex
 });
 
 Deno.test("include refuses excluded state files", async () => {
-  await withFixture(async (source, target) => {
+  await withFixture(async (source, target, profiles) => {
     const before = await readTree(target);
     const result = await captureMain([
       "--source",
       source,
       "--target",
       target,
+      "--profiles",
+      profiles.dir,
       "--include",
       "shared.json",
       "--apply",
@@ -435,9 +465,9 @@ Deno.test("include refuses excluded state files", async () => {
 });
 
 Deno.test("target without keys is not given a partial keys file", async () => {
-  await withFixture(async (source, target) => {
+  await withFixture(async (source, target, profiles) => {
     await Deno.remove(`${target}/keys.json`);
-    const result = await captureMain(["--source", source, "--target", target, "--apply"]);
+    const result = await captureMain(["--source", source, "--target", target, "--profiles", profiles.dir, "--apply"]);
     assertEquals(result.code, 0, result.stderr);
     const files = await readTree(target);
     assert(!Object.hasOwn(files, "keys.json"));
@@ -445,28 +475,36 @@ Deno.test("target without keys is not given a partial keys file", async () => {
 });
 
 Deno.test("apply refuses a symlink inside target instead of writing outside it", async () => {
-  await withFixture(async (source, target) => {
+  await withFixture(async (source, target, profiles) => {
     const beforeSource = await readTree(source);
     await Deno.remove(`${target}/layouts`, { recursive: true });
     const absoluteTarget = await Deno.realPath(target);
     const createLink = await prepareLink(absoluteTarget, `${absoluteTarget}/layouts`, await Deno.realPath(source));
     await createLink();
-    const result = await captureMain(["--source", source, "--target", target, "--apply"]);
+    const result = await captureMain(["--source", source, "--target", target, "--profiles", profiles.dir, "--apply"]);
     assert(result.code !== 0, "a symlink target must be refused");
     assertEquals(await readTree(source), beforeSource);
   });
 });
 
 Deno.test("invalid keys and overlapping homes are rejected without changing source", async () => {
-  await withFixture(async (source, target) => {
+  await withFixture(async (source, target, profiles) => {
     await writeTree(target, { "keys.json": "[invalid json" });
     const beforeSource = await readTree(source);
     const beforeTarget = await readTree(target);
-    const invalid = await captureMain(["--source", source, "--target", target, "--apply"]);
+    const invalid = await captureMain(["--source", source, "--target", target, "--profiles", profiles.dir, "--apply"]);
     assert(invalid.code !== 0, "invalid target keys must be rejected");
     assertEquals(await readTree(source), beforeSource);
     assertEquals(await readTree(target), beforeTarget);
-    const overlap = await captureMain(["--source", source, "--target", `${source}/inside`, "--apply"]);
+    const overlap = await captureMain([
+      "--source",
+      source,
+      "--target",
+      `${source}/inside`,
+      "--profiles",
+      profiles.dir,
+      "--apply",
+    ]);
     assert(overlap.code !== 0, "source and target must not overlap");
     assertEquals(await readTree(source), beforeSource);
   });
@@ -479,7 +517,7 @@ Deno.test("missing source is rejected", async () => {
 });
 
 const usage = "usage: sync-config [--source <appHome>] --target <dir | [user@]host:path> [--include <path>]... " +
-  "[--rsh <remote shell>] [--apply]";
+  "[--profiles <dir>] [--rsh <remote shell>] [--apply]";
 const remoteHint = "use a path without spaces or shell characters (letters, digits and . _ / ~ @ + -)";
 
 Deno.test("unsafe remote target components are refused before any writes", async () => {
@@ -524,13 +562,13 @@ Deno.test("unsafe remote target components are refused before any writes", async
 });
 
 Deno.test("safe remote target paths are accepted in dry runs", async () => {
-  await withFixture(async (source, target) => {
+  await withFixture(async (source, target, profiles) => {
     const beforeSource = await readTree(source);
     const beforeTarget = await readTree(target);
     for (const spec of ["me@pc:~/.config/herdr-app", "me@pc:.config/herdr-app", "pc:/abs/herdr-app+x_y-1@2"]) {
-      const result = await captureMain(["--source", source, "--target", spec]);
+      const result = await captureMain(["--source", source, "--target", spec, "--profiles", profiles.dir]);
       assertEquals(result.code, 0, `${spec}: ${result.stderr}`);
-      assertEquals(result.stderr, "", spec);
+      assertEquals(result.stderr, profiles.stderr, spec);
       assertStringIncludes(result.stdout, spec);
     }
     assertEquals(await readTree(source), beforeSource);
@@ -539,18 +577,18 @@ Deno.test("safe remote target paths are accepted in dry runs", async () => {
 });
 
 Deno.test("unsafe planned filenames are refused remotely but accepted locally", async () => {
-  await withFixture(async (source, target) => {
-    const rel = "mods/lstack-herdr/a b.js";
+  await withFixture(async (source, target, profiles) => {
+    const rel = "mods/workbench/a b.js";
     await Deno.writeTextFile(`${source}/${rel}`, "space in filename\n");
     const beforeSource = await readTree(source);
     const beforeTarget = await readTree(target);
-    const plan = await planSync(source);
+    const plan = await planSync(source, { profiles: profiles.set });
     assert(plan.files.includes(rel));
     const message =
       `${rel}: a file with a space or shell character can't go to a remote target; ${remoteHint}, or sync to a local folder`;
-    const result = await captureMain(["--source", source, "--target", "me@pc:app"]);
-    assertEquals(result, { code: 2, stdout: "", stderr: `sync-config: ${message}\n${usage}` });
-    const local = await captureMain(["--source", source, "--target", target]);
+    const result = await captureMain(["--source", source, "--target", "me@pc:app", "--profiles", profiles.dir]);
+    assertEquals(result, { code: 2, stdout: "", stderr: `${profiles.stderr}\nsync-config: ${message}\n${usage}` });
+    const local = await captureMain(["--source", source, "--target", target, "--profiles", profiles.dir]);
     assertEquals(local.code, 0, local.stderr);
     assertStringIncludes(local.stdout, rel);
     let calls = 0;
@@ -574,15 +612,23 @@ Deno.test("unsafe planned filenames are refused remotely but accepted locally", 
 });
 
 Deno.test("remote apply rejects unsafe planned filenames before creating temporary files", async () => {
-  await withFixture(async (source, target) => {
-    const rel = "mods/lstack-herdr/a b.js";
+  await withFixture(async (source, target, profiles) => {
+    const rel = "mods/workbench/a b.js";
     await Deno.writeTextFile(`${source}/${rel}`, "space in filename\n");
     const beforeSource = await readTree(source);
     const beforeTarget = await readTree(target);
-    const result = await captureMain(["--source", source, "--target", "me@pc:app", "--apply"]);
+    const result = await captureMain([
+      "--source",
+      source,
+      "--target",
+      "me@pc:app",
+      "--profiles",
+      profiles.dir,
+      "--apply",
+    ]);
     const message =
       `${rel}: a file with a space or shell character can't go to a remote target; ${remoteHint}, or sync to a local folder`;
-    assertEquals(result, { code: 2, stdout: "", stderr: `sync-config: ${message}\n${usage}` });
+    assertEquals(result, { code: 2, stdout: "", stderr: `${profiles.stderr}\nsync-config: ${message}\n${usage}` });
     assertEquals(await readTree(source), beforeSource);
     assertEquals(await readTree(target), beforeTarget);
   });

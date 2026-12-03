@@ -1,6 +1,6 @@
 /**
  * Runs one allowed program for a mod: no stdin, stdout/stderr captured up to 4 MiB each (the rest is drained and
- * dropped), killed with SIGKILL at the deadline (DESIGN-v2 §2.3). Programs are spawned by the names the bridge's
+ * dropped), killed with SIGKILL at the deadline (POLICY.md §2.3). Programs are spawned by the names the bridge's
  * `--allow-run` lists (`git`, `hc`, `herdr-app`, `deno`, `cockpit`), so Deno's own run permission is a second check.
  */
 

@@ -1,5 +1,5 @@
 /**
- * One device session (DESIGN.md §3 "Command interception", DESIGN-v2 §2.4 `session` class): its navigator stack, its
+ * One device session (POLICY.md §2.4 `session` class): its navigator stack, its
  * own layout clicks (never written to the Mac), its focus and its peek. The ScreenGraph it serves is `recompose()` of
  * the Mac's layout + the Mac's clicks + its device's layout profile (D12) + this session's clicks, carrying this
  * session's stack. On phone and tablet-portrait a push/sheet route is on the stack exactly when its panel is shown in
@@ -350,7 +350,7 @@ export class Session {
       if (!w) return fail(o, "refused", "Herdr's state is not available yet");
       const error = this.#focus.apply(name, args, w);
       if (error) return fail(o, "refused", error);
-      // Phone: show the pane group's route (DESIGN.md §3); zoom stays where it is.
+      // Phone: show the pane group's route; zoom stays where it is.
       const panes = phone && name !== "pane.zoom" ? routeWithKind(this.#graph, "panes") : undefined;
       if (panes) this.#push(panes, o);
     });
@@ -473,7 +473,7 @@ export class Session {
     this.#stack = this.#stack.slice(0, at);
   }
 
-  /** `layout.select` / `nav select`: phone navigation per DESIGN.md §3. */
+  /** `layout.select` / `nav select`: phone navigation. */
   #select(stackId: string, child: string, o: SessionOutcome): void {
     const node = findNode(this.#tree, stackId);
     if (!node || node.type !== "stack" || !(node.children ?? []).some((c) => c.id === child)) {

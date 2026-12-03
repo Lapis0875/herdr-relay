@@ -1,6 +1,6 @@
 /**
  * Herdr's data shapes as the `herdr` module returns them to mods (`fixtures/herdr-home/herdr.d.ts`, Herdr for
- * gpui-shell 0.7.1). The bridge builds them (DESIGN.md §5.4), pushes them to mod hosts in `HostState` and to devices
+ * gpui-shell 0.7.1). The bridge builds them, pushes them to mod hosts in `HostState` and to devices
  * in `snapshot`.
  */
 
@@ -77,6 +77,7 @@ export const ProgramSchema = define("Program", () =>
   }));
 export type Program = Static<typeof ProgramSchema>;
 
+/** `pane_name` (Herdr 0.1.18: its pane's `pane.rename` name, or null) is optional so a 0.1.16 shape validates. */
 export const AgentInfoSchema = define("AgentInfo", () =>
   object({
     address: string(),
@@ -93,12 +94,41 @@ export const AgentInfoSchema = define("AgentInfo", () =>
     seq: number(),
     pinned: boolean(),
     focused: boolean(),
-  }));
+  }, { pane_name: nullableString() }));
 export type AgentInfo = Static<typeof AgentInfoSchema>;
 
 /**
- * One pane. For a mod pane (`terminal: null`, `mod` set) Herdr sets only pane, mod, tab, title, focused and zoomed,
- * so the terminal-only fields are optional here.
+ * History scroll as Ghostty reports it (`panes()`, Herdr 0.1.16): rows from the top of retained history; `from_bottom`
+ * is 0 at the end.
+ */
+export const PaneScrollSchema = define("PaneScroll", () =>
+  object({
+    total: number({ minimum: 0 }),
+    offset: number({ minimum: 0 }),
+    len: number({ minimum: 0 }),
+    from_bottom: number({ minimum: 0 }),
+  }));
+export type PaneScroll = Static<typeof PaneScrollSchema>;
+
+/** A zero-based terminal cell; rows count from the oldest retained history through the active screen. */
+export const TerminalCellSchema = define(
+  "TerminalCell",
+  () => object({ row: integer({ minimum: 0 }), col: integer({ minimum: 0 }) }),
+);
+export type TerminalCell = Static<typeof TerminalCellSchema>;
+
+/** A view-local terminal selection: inclusive endpoints, `start` the anchor, `end` the moving end (may precede it). */
+export const TerminalSelectionSchema = define(
+  "TerminalSelection",
+  () => object({ start: TerminalCellSchema, end: TerminalCellSchema }),
+);
+export type TerminalSelection = Static<typeof TerminalSelectionSchema>;
+
+/**
+ * One pane. For a mod pane (`terminal: null`, `mod` set) Herdr sets only pane, mod, tab, title, name, focused and
+ * zoomed, so the terminal-only fields are optional here. `scroll` (Herdr 0.1.16) is null for mod panes, the alternate
+ * screen or no attached view; `name` (Herdr 0.1.18) is the `pane.rename` name or null, optional so older shapes
+ * validate. The bridge passes on only the mirror's `scroll` and `name`.
  */
 export const PaneInfoSchema = define("PaneInfo", () =>
   object({
@@ -116,6 +146,8 @@ export const PaneInfoSchema = define("PaneInfo", () =>
     app: nullableString(),
     program: ProgramSchema,
     movable: boolean(),
+    scroll: nullable(PaneScrollSchema),
+    name: nullableString(),
   }));
 export type PaneInfo = Static<typeof PaneInfoSchema>;
 
@@ -123,7 +155,10 @@ export type PaneInfo = Static<typeof PaneInfoSchema>;
 export const TerminalInfoSchema = define("TerminalInfo", () => openObject({ address: string() }));
 export type TerminalInfo = Static<typeof TerminalInfoSchema>;
 
-/** `focused()`. */
+/**
+ * `focused()`. `selection` (Herdr 0.1.16, optional so a 0.1.15 mirror validates) is the selection of the terminal
+ * that receives terminal commands; null on a device, which has no Herdr terminal view.
+ */
 export const FocusedSchema = define("Focused", () =>
   object({
     space: string(),
@@ -133,7 +168,7 @@ export const FocusedSchema = define("Focused", () =>
     shown: nullableString(),
     agent: nullableString(),
     cwd: nullableString(),
-  }));
+  }, { selection: nullable(TerminalSelectionSchema) }));
 export type Focused = Static<typeof FocusedSchema>;
 
 /** One entry of `commands()`. */
@@ -152,7 +187,10 @@ export const KeyBindingInfoSchema = define(
 );
 export type KeyBindingInfo = Static<typeof KeyBindingInfoSchema>;
 
-/** `window()`. */
+/**
+ * `window()`. `visible` (Herdr 0.1.18: whether the platform presents the window) is optional so older shapes validate;
+ * the bridge's `HostState` always says true (a device is looking). Herdr 0.1.18 returns null without a window.
+ */
 export const WindowInfoSchema = define("WindowInfo", () =>
   object({
     platform: enumOf(["linux", "macos", "windows"]),
@@ -161,7 +199,7 @@ export const WindowInfoSchema = define("WindowInfo", () =>
     maximized: boolean(),
     fullscreen: boolean(),
     active: boolean(),
-  }));
+  }, { visible: boolean() }));
 export type WindowInfo = Static<typeof WindowInfoSchema>;
 
 /** One entry of `themes()`. */

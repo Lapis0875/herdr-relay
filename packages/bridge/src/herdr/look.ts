@@ -1,5 +1,5 @@
 /**
- * The look from appHome files (DESIGN.md §5.4: `theme()`, `settings()`, the client fonts of the bridge `hello`): which
+ * The look from appHome files (`theme()`, `settings()`, the client fonts of the bridge `hello`): which
  * theme the shown layout uses, its colour names, and the merged settings. AGENTS.md "The look" rules: a layout's own
  * look wins, settings.json fills what it leaves unset, the theme picker (a click) overrides both.
  *

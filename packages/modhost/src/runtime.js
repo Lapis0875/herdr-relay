@@ -33,7 +33,7 @@ const alsStore = als.getStore.bind(als);
 
 /** Lazy lists record at most this many rows, as a client's first window would show. */
 export const LIST_WINDOW = 50;
-/** At most one render per copy per this many ms (DESIGN-v2 §1.7). */
+/** At most one render per copy per this many ms (PROTOCOL.md §3). */
 export const RENDER_INTERVAL_MS = 16;
 
 /** Live herdr data pushed by the bridge in `boot`/`state`/`shared`; the sync `herdr` getters read it. */
@@ -148,6 +148,10 @@ function guarded(copy, where, origin, fn) {
 // here; `origin` only names the device session the call came from (a forged one can only reduce privileges).
 
 let rpcSeq = 0;
+/**
+ * Requests awaiting their `rpc-result`, by id: `{resolve, reject}`, plus `{copy, cancel}` for one its caller may
+ * withdraw (`cancelableRpc`).
+ */
 const pending = new Map();
 
 function outside(fn) {
@@ -161,8 +165,8 @@ export function rpc(method, args) {
   return rpcAs(store.copy, store.origin, method, args);
 }
 
-/** A request on behalf of an explicit copy (host-initiated work such as persisting `localStorage`). */
-export function rpcAs(copy, origin, method, args) {
+/** Sends one `rpc`: its `id`, and the promise its `rpc-result` settles (rejected at once when it was not sent). */
+function request(copy, origin, method, args) {
   const id = ++rpcSeq;
   const { promise, resolve, reject } = Promise.withResolvers();
   pending.set(id, { resolve, reject });
@@ -172,19 +176,56 @@ export function rpcAs(copy, origin, method, args) {
     pending.delete(id);
     reject(new Error(`${method}: not sent (no control channel, or over the 4 MiB line limit)`));
   }
-  return promise;
+  return { id, promise };
+}
+
+/** A request on behalf of an explicit copy (host-initiated work such as persisting `localStorage`). */
+export function rpcAs(copy, origin, method, args) {
+  return request(copy, origin, method, args).promise;
+}
+
+const noop = () => {};
+
+/**
+ * A request its caller may withdraw (`herdr.watchFolder`'s `FolderWatch`), as `rpc` from the current context:
+ * `{promise, cancel}`. While the request is pending, `cancel()` resolves `promise` with `cancelValue` at once, drops
+ * the request (its late `rpc-result` is ignored) and posts `emit <cancelMethod> [id]` attributed to the call's copy and
+ * origin; afterwards it does nothing. `closeCopy` cancels the copy's pending ones the same way. Outside a copy's host
+ * call, or from a closed copy (whose pending ones were cancelled), `promise` rejects and nothing is sent.
+ */
+export function cancelableRpc(method, args, cancelMethod, cancelValue) {
+  const store = alsStore();
+  if (!store) return { promise: Promise.reject(outside(method)), cancel: noop };
+  const { copy, origin } = store;
+  if (copy.closed) return { promise: Promise.reject(new Error(`${method}() called by a closed copy`)), cancel: noop };
+  const { id, promise } = request(copy, origin, method, args);
+  const cancel = () => {
+    const p = pending.get(id);
+    if (!p) return;
+    pending.delete(id);
+    p.resolve(cancelValue);
+    emitAs(copy, origin, cancelMethod, [id]);
+  };
+  const p = pending.get(id);
+  if (p) Object.assign(p, { copy, cancel });
+  return { promise, cancel };
+}
+
+/** A fire-and-forget effect on behalf of an explicit copy and origin. */
+function emitAs(copy, origin, method, args) {
+  const msg = { t: "emit", copy: copy.id, method, args };
+  if (origin) msg.origin = origin;
+  post(msg);
 }
 
 /** A fire-and-forget effect; the copy and origin come from the current context. */
 export function emit(method, args) {
   const store = alsStore();
   if (!store) throw outside(method);
-  const msg = { t: "emit", copy: store.copy.id, method, args };
-  if (store.origin) msg.origin = store.origin;
-  post(msg);
+  emitAs(store.copy, store.origin, method, args);
 }
 
-/** Resolves or rejects the pending request named by an `rpc-result`. */
+/** Resolves or rejects the pending request named by an `rpc-result`; one already cancelled or settled is ignored. */
 export function settle(msg) {
   const p = pending.get(msg.id);
   if (!p) return;
@@ -284,6 +325,7 @@ export function flushLocalStorage(copy) {
   return copy.persisting ?? copy.persisted ?? Promise.resolve();
 }
 
+/** Stops the copy: its timers, handlers and waiters go; its withdrawable requests (`cancelableRpc`) are cancelled. */
 export function closeCopy(copy) {
   copy.closed = true;
   if (copy.renderTimer !== null) clearT(copy.renderTimer);
@@ -297,6 +339,7 @@ export function closeCopy(copy) {
   copy.root = null;
   copy.pendingKeys = null;
   copy.waiters.length = 0;
+  for (const p of pending.values()) if (p.copy === copy) p.cancel();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -337,10 +380,7 @@ export function makeFocusHandle(copy) {
 
 /** An emit attributed to `copy` with the current context's origin (when it belongs to that copy). */
 export function emitFor(copy, method, args) {
-  const msg = { t: "emit", copy: copy.id, method, args };
-  const origin = inheritedOrigin(copy);
-  if (origin) msg.origin = origin;
-  post(msg);
+  emitAs(copy, inheritedOrigin(copy), method, args);
 }
 
 const CX_UNSUPPORTED = new Set(["phase", "theme", "open_url", "read_from_clipboard", "new"]);
@@ -646,8 +686,8 @@ function dispatchKey(copy, route, press) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Element recorder. Every builder method is accepted and recorded; a few have structural meaning. The output is the
-// protocol `RecordedTree` (PROTOCOL.md, T02 addition 7): refinements in `states`, integer handler ids, factory data
-// under `props`, slots by name, children only elements / `{text}` / `{entity}`.
+// protocol `RecordedTree` (PROTOCOL.md, contract additions of 2026-11-09, item 7): refinements in `states`, integer
+// handler ids, factory data under `props`, slots by name, children only elements / `{text}` / `{entity}`.
 
 /** Proxy → its record. */
 const records = new WeakMap();

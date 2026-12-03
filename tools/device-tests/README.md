@@ -1,6 +1,6 @@
 # Device checks
 
-These are local development checks, not production device setup. Use Node 26, Deno 2.9+, an already-running `deno task start:dev`, and a **scratch** Herdr home and fake core. The bridge must serve the lstack layout with a terminal pane in the active tab, Work selected initially for the iPad, and a working observe attachment that sends a size/paint. The fake core in `packages/bridge/test/fakes/core.ts` is an in-process test helper, not a standalone server; supplying a running bridge backed by a suitable fake core is a prerequisite, not something these scripts start. Do not use a real terminal for this check. Build the web bundle and fonts before starting the bridge (`deno task bundle` and `deno task --cwd packages/web fonts`).
+These are local development checks, not production device setup. Use Node 26, Deno 2.9+, an already-running `deno task start:dev`, and a **scratch** Herdr home and fake core. The bridge must serve the `workbench` layout (`fixtures/layouts/workbench.json`) with a terminal pane in the active tab, Work selected initially for the iPad, and a working observe attachment that sends a size/paint. The fake core in `packages/bridge/test/fakes/core.ts` is an in-process test helper, not a standalone server; supplying a running bridge backed by a suitable fake core is a prerequisite, not something these scripts start. Do not use a real terminal for this check. Build the web bundle and fonts before starting the bridge (`deno task bundle` and `deno task --cwd packages/web fonts`).
 
 ## Playwright
 

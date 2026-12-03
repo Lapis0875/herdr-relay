@@ -1,5 +1,5 @@
 /**
- * Device classes and the recomposition vocabulary of DESIGN.md §3: `recompose(layout, clickState, device) →
+ * Device classes (DEVICES.md) and the recomposition vocabulary: `recompose(layout, clickState, device) →
  * ScreenGraph` (implemented in `recompose.ts`, T04) turns a Herdr layout into routes, bars, screen groups, pane groups
  * and sheets that the client navigator (T15) renders. Screen nodes name layout node ids; the look of each node
  * (radius, border, background, padding, gap) stays in the layout tree the client receives in `hello.layout`.
@@ -37,7 +37,7 @@ export const TABLET_LANDSCAPE_MIN_WIDTH = 1024;
 export const DESKTOP_MIN_WIDTH = 1280;
 
 /**
- * The device class for a viewport in CSS px (DESIGN.md §3): `phone` when the shortest side is < 600, `desktop` when
+ * The device class for a viewport in CSS px (DEVICES.md): `phone` when the shortest side is < 600, `desktop` when
  * the width is ≥ 1280 and the primary pointer is fine (mouse/trackpad), else `tablet-landscape` from width 1024 and
  * `tablet-portrait` below. iPad Split View changes the class live.
  */
@@ -51,7 +51,7 @@ export function classifyDevice(viewport: { w: number; h: number }, finePointer: 
 // Rules R1–R7.
 
 /**
- * DESIGN.md §3 classification rules, applied top-down on node structure (never on ids):
+ * Classification rules, applied top-down on node structure (never on ids):
  * - `R1` bars: a block or row/column with fixed `size.px ≤ 72` along its parent's main axis stays in place.
  * - `R2` side panels: in a row, a non-bar child with fixed px (or min/max) is a panel; leading = left, trailing = right.
  * - `R3` stacks: a stack is a screen group; its direct children are destinations; `active` is shown.

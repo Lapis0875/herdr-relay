@@ -1,5 +1,5 @@
 /**
- * Web Push (DESIGN-v2 T11): VAPID keys in `<state>/vapid.json`, subscriptions in `<state>/push.json`, RFC 8291
+ * Web Push (SECURITY.md §2 "Push"): VAPID keys in `<state>/vapid.json`, subscriptions in `<state>/push.json`, RFC 8291
  * `aes128gcm` with WebCrypto, alerts when a status leaves `working` for `blocked` / `done` / `idle` / `error`,
  * deduplicated by `(address, turn)`, muted while a device is visible, endpoints limited to the three push services;
  * `push.test` sends a device one test notification. Use {@link PushService}.
@@ -32,9 +32,11 @@ export {
 } from "./service.ts";
 export { apnsIdOf, redactDiagnostic, SEGMENT_MIN, type SubscriptionSecrets, TOKEN_MIN } from "./redact.ts";
 export {
+  type AddRefusal,
   ensureVapidKeys,
   MAX_ENDPOINT_LENGTH,
   MAX_SUBSCRIPTIONS,
+  MAX_SUBSCRIPTIONS_PER_DEVICE,
   PUSH_FILE,
   type StoredSubscription,
   subscriptionProblem,

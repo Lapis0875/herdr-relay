@@ -1,5 +1,5 @@
 /**
- * Pairing codes (DESIGN.md §4): `herdr-relay pair` asks the running bridge (loopback token) for a 6-digit code that
+ * Pairing codes (SECURITY.md §2): `herdr-relay pair` asks the running bridge (loopback token) for a 6-digit code that
  * lives only in the bridge's memory for 2 minutes and pairs exactly one device. The scope and name are chosen on the
  * Mac when the code is minted; the device cannot pick its own scope. Five wrong codes in a row void every pending
  * code, so guessing needs a new `pair` on the Mac after each five tries.

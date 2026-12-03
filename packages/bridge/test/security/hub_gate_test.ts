@@ -7,7 +7,7 @@ import { ProfileSet } from "../../src/policy/profiles.ts";
 import type { ResolvedOrigin } from "../../src/views/mod.ts";
 
 const TOKEN = "synthetic-hub-secret-token";
-const COCKPIT = "lstack-herdr-cockpit";
+const COCKPIT = "cockpit";
 const readDevice: ResolvedOrigin = { session: "read-device", scope: "read", connected: true };
 const actDevice: ResolvedOrigin = { session: "act-device", scope: "act", connected: true };
 const downgraded: ResolvedOrigin = { session: "disconnected-device", scope: "read", connected: false };
@@ -325,7 +325,7 @@ Deno.test("cockpit hub write gate through HerdrSource and a fake loopback hub", 
       assert(net.some((record) => record.decision === "intercept" && record.argv.includes("https://example.com/pr/1")));
       const fork = net.find((record) => record.argv.join(" ") === "act agents fork");
       assertEquals(fork?.decision, "refuse");
-      assertEquals(fork?.profile, "lstack-herdr");
+      assertEquals(fork?.profile, "cockpit");
       assertEquals(net.find((record) => record.argv.join(" ") === "act inbox merge")?.session, readDevice.session);
       assertEquals(
         net.find((record) => record.argv.join(" ") === "act routines run")?.reason,

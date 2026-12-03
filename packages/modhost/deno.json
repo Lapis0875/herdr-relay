@@ -6,7 +6,19 @@
     "gpui-base": "./src/shims/gpui-base.js",
     "herdr": "./src/shims/herdr.js",
     "net": "./src/shims/net.js",
-    "buffer": "./src/shims/buffer.js"
+    "buffer": "./src/shims/buffer.js",
+    "crypto": "./src/shims/crypto.js",
+    "path": "./src/shims/path.js",
+    "url": "./src/shims/url.js",
+    "zlib": "./src/shims/zlib.js",
+    "console": "./src/shims/console.js",
+    "os": "./src/shims/os.js",
+    "process": "./src/shims/process.js",
+    "fs/promises": "./src/shims/fs-promises.js",
+    "websocket": "./src/shims/websocket.js",
+    "gpui-component": "./src/shims/gpui-component.js",
+    "gpui-fps": "./src/shims/gpui-fps.js",
+    "gpui-shell": "./src/shims/gpui-shell.js"
   },
   "lock": false,
   "fmt": { "lineWidth": 120 }

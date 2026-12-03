@@ -1,5 +1,5 @@
 /**
- * The release tarball (OSS-PLAN §7.4 `release`, T43; decision O4): packs what a user needs to run herdr-relay from a
+ * The release tarball (`.github/workflows/release.yml`; decision O4): packs what a user needs to run herdr-relay from a
  * folder (docs/INSTALL.md §2b) into `.tmp/release/`:
  *
  *   herdr-relay-<version>.tar.gz          one top folder `herdr-relay-<version>/`

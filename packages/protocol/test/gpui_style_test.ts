@@ -1,6 +1,6 @@
 // The GPUI style parser against the real gpui-kit.d.ts fixtures (read, not copied): every generated no-argument name
 // maps to CSS, nothing outside the generated set is accepted, the 59 argument methods map with the d.ts parameter
-// types (`p("auto")` refused), and the 103 behavioural methods are all classified.
+// types (`p("auto")` refused), and the 105 behavioural methods are all classified.
 
 import { assert, assertEquals } from "@std/assert";
 import {
@@ -13,6 +13,7 @@ import {
   type Style,
   type StyleArgKind,
   styleMethodKind,
+  toElementTree,
 } from "../mod.ts";
 
 const FIXTURE = new URL("../../../fixtures/generic-home/", import.meta.url);
@@ -190,13 +191,29 @@ Deno.test("argument values follow the d.ts length types", () => {
   assert(!parseStyleCall("w_4", [1]).ok, "a generated method with an argument");
 });
 
-Deno.test("the 103 behavioural methods are classified", () => {
+Deno.test("the 105 behavioural methods are classified", () => {
   for (const s of surfaces) {
-    assertEquals(s.behavioural.length, 103, s.file);
+    assertEquals(s.behavioural.length, 105, s.file);
     assertEquals(s.behavioural.slice().sort(), Object.keys(BEHAVIOURAL_METHODS).sort(), s.file);
     for (const n of s.behavioural) assertEquals(styleMethodKind(n), "behaviour", n);
   }
   assertEquals(styleMethodKind("not_a_method"), undefined);
+  assertEquals(BEHAVIOURAL_METHODS.on_pinch, "handler");
+  assertEquals(BEHAVIOURAL_METHODS.drag_paths, "attr");
+});
+
+Deno.test("0.1.16 pinch and drag paths are diagnosed and omitted from device trees", () => {
+  const { tree, diagnostics } = toElementTree({
+    tag: "div",
+    style: [["drag_paths", ["/example"]]],
+    handlers: [{ event: "on_pinch", id: 42 }],
+    children: [],
+  });
+  assertEquals(diagnostics.map((d) => [d.path, d.method]), [
+    ["/style/0", "drag_paths"],
+    ["/handlers/0", "on_pinch"],
+  ]);
+  assertEquals(tree, { k: "el", tag: "div", style: {} });
 });
 
 Deno.test("generated names map to the documented values", () => {

@@ -2,10 +2,10 @@
  * Client ⇄ bridge WebSocket protocol (`/herdr-relay/ws`): JSON text frames discriminated on `t`, plus binary
  * terminal frames `[u32 channel (big-endian)][bytes]` sent only after a `term.size` for that channel.
  *
- * DESIGN.md §5.2 carried forward by DESIGN-v2 §3.4, with:
+ * PROTOCOL.md §1, with:
  * - the `t` discriminator on every text message (PROTOCOL.md, decisions on open items);
  * - bridge `hello` adds `fonts {ui, mono, terminal}` and `hosts [{folder, state, profile?}]` (`profile`: the id of the
- *   policy profile applied to the folder, OSS-PLAN §1);
+ *   policy profile applied to the folder, PROFILES.md);
  * - `toast.action.open` (E11) and the enumerated `ack.error` codes;
  * - additions needed to implement the listed behaviour: `push.sub.id` (the push-service refusal is acked),
  *   `term.size.channel` (maps binary frames to a terminal), `overlay.close` (mods close overlays),
@@ -13,7 +13,7 @@
  * - resume: client `hello.session` (with `since`) names the session to continue, bridge `hello.resumed` says whether
  *   it did; `look` (theme/settings/fonts changed after `hello`), `clipboard` (a mod's `write_to_clipboard`) and `sound`
  *   (a mod's `playSound`, played on the device its call came from);
- * - bridge `hello.compat` (OSS-PLAN §2.3, T46): the running Herdr against the contract herdr-relay pins per version;
+ * - bridge `hello.compat` (COMPATIBILITY.md): the running Herdr against the contract herdr-relay pins per version;
  * - client `layout` (set/reset this device's layout profile) and `ScreenGraph.overridden` (the nodes it resizes);
  * - client `push.test` (one test notification to this device's own push subscriptions, acked with what the push
  *   services answered).
@@ -71,7 +71,9 @@ const nonEmpty = () => string({ minLength: 1 });
 // ---------------------------------------------------------------------------------------------------------------------
 // Shared shapes.
 
-/** W3C Push API `PushSubscription.toJSON()`; the bridge accepts only the three Web Push services of DESIGN-v2 §1.2. */
+/**
+ * W3C Push API `PushSubscription.toJSON()`; the bridge accepts only the three Web Push services of SECURITY.md §1.2.
+ */
 export const PushSubscriptionSchema = define("PushSubscription", () =>
   object({
     endpoint: string({ pattern: "^https://" }),
@@ -86,7 +88,7 @@ export type PushSubscription = Static<typeof PushSubscriptionSchema>;
 export const ScopeSchema = define("Scope", () => enumOf(["read", "act"]));
 export type Scope = Static<typeof ScopeSchema>;
 
-/** Mod host lifecycle (DESIGN-v2 §1.6); `profile` is the policy profile applied to the folder (OSS-PLAN §1). */
+/** Mod host lifecycle (SECURITY.md §1.6); `profile` is the policy profile applied to the folder (PROFILES.md). */
 export const HOST_STATES = ["starting", "running", "restarting", "failed", "stopped"] as const;
 export const HostStatusSchema = define(
   "HostStatus",
@@ -102,7 +104,7 @@ export type HostStatus = Static<typeof HostStatusSchema>;
 export const ACK_ERRORS = ["read-only-device", "structural", "refused", "stale-handler", "host-down"] as const;
 export type AckError = (typeof ACK_ERRORS)[number];
 
-/** The contract surfaces the bridge compares at start against the pins for the running Herdr (OSS-PLAN §2.3). */
+/** The contract surfaces the bridge compares at start against the pins for the running Herdr (COMPATIBILITY.md §3). */
 export const COMPAT_SURFACES = ["herdr.d.ts", "gpui-kit.d.ts", "installed.json", "commands"] as const;
 export type CompatSurface = (typeof COMPAT_SURFACES)[number];
 
@@ -114,7 +116,7 @@ export const CompatDriftSchema = define(
 export type CompatDrift = Static<typeof CompatDriftSchema>;
 
 /**
- * The running Herdr against the versions herdr-relay was tested with (OSS-PLAN §2.3): `herdrVersion` (null: not
+ * The running Herdr against the versions herdr-relay was tested with (COMPATIBILITY.md): `herdrVersion` (null: not
  * known yet), `tested` (a version herdr-relay pins contract files for), `drift` (surfaces that differ from the pins
  * of that version, else of the newest one), `banner` (what the device shows; present when untested or drifted).
  */

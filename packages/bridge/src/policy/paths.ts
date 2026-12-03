@@ -1,10 +1,10 @@
 /**
- * Path containment and real-path helpers shared by the read, exec and symlink policies (DESIGN-v2 §2.1–§2.2).
+ * Path containment and real-path helpers shared by the read, exec and symlink policies (POLICY.md §2.1–§2.2).
  * Every path argument from a mod is checked lexically first and then again after `realPath`; only the real path is
- * trusted. Migrated from the Deno spike's `within` (`docs/spikes/deno.md`).
+ * trusted. Migrated from the Deno spike's `within`.
  */
 
-import { dirname, isAbsolute, join, normalize, relative, resolve, SEPARATOR } from "@std/path";
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, SEPARATOR } from "@std/path";
 
 /** Whether `p` is `root` or inside it. Both must be absolute and normalized (no trailing separator except "/"). */
 export function within(p: string, root: string): boolean {
@@ -45,6 +45,27 @@ export async function resolveReal(p: string): Promise<{ real: string; exists: bo
     tail.push(cur.slice(parent === SEPARATOR ? 1 : parent.length + 1));
     cur = parent;
   }
+}
+
+/**
+ * Whether `e` is Deno refusing a path the bridge's own permissions close (its `--deny-read` list, or outside its
+ * `--allow-read`), or the OS refusing it.
+ */
+export function isPermissionError(e: unknown): boolean {
+  return e instanceof Deno.errors.NotCapable || e instanceof Deno.errors.PermissionDenied;
+}
+
+/**
+ * The paths that name the absolute path `p` in a kernel deny rule, found without touching `p` itself (the bridge's own
+ * `--deny-read` closes its deny list to it): `p`, and the real path of its parent ({@link resolveReal}) joined with its
+ * name; `p` alone when the parent cannot be resolved. A `p` that is itself a link is not followed.
+ */
+export async function denyPaths(p: string): Promise<string[]> {
+  const abs = normalize(p);
+  const parent = dirname(abs);
+  if (parent === abs) return [abs];
+  const viaParent = await resolveReal(parent).then(({ real }) => join(real, basename(abs)), () => abs);
+  return viaParent === abs ? [abs] : [abs, viaParent];
 }
 
 /** `p` relative to `root` with `/` separators, or null when `p` is not inside `root`. */

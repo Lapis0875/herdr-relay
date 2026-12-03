@@ -62,7 +62,7 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "pattern": "^(?!(?:.*/)?\\.\\.?(?:/|$))(?:(?:[^/*{}\\\\\\x00]|\\{folder\\})+/)*(?:\\*\\*|(?:[^/{}\\\\\\x00]|\\{folder\\})+)$",
+                "pattern": "^(?!(?:[\\s\\S]*/)?\\.\\.?(?:/|$))(?:(?:[^/*{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029]|\\{folder\\})+/)*(?:\\*\\*|(?:[^/{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029]|\\{folder\\})+)$",
                 "maxLength": 512
               }
             },
@@ -74,7 +74,7 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "pattern": "^(?!(?:.*/)?\\.\\.?(?:/|$))(?:~|\\$cockpit\\.(?:cache|home))?/(?:(?:[^/*{}\\\\\\x00]|\\{folder\\})+/)*(?:\\*\\*|(?:[^/{}\\\\\\x00]|\\{folder\\})+)$",
+                "pattern": "^(?!(?:[\\s\\S]*/)?\\.\\.?(?:/|$))(?:~|\\$cockpit\\.(?:cache|home))?/(?:(?:[^/*{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029]|\\{folder\\})+/)*(?:\\*\\*|(?:[^/{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029]|\\{folder\\})+)$",
                 "maxLength": 1024
               }
             }
@@ -90,7 +90,7 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "pattern": "^(?!(?:.*/)?\\.\\.?(?:/|$))(?:(?:[^/*{}\\\\\\x00]|\\{folder\\})+/)*(?:\\*\\*|(?:[^/{}\\\\\\x00]|\\{folder\\})+)$",
+                "pattern": "^(?!(?:[\\s\\S]*/)?\\.\\.?(?:/|$))(?:(?:[^/*{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029]|\\{folder\\})+/)*(?:\\*\\*|(?:[^/{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029]|\\{folder\\})+)$",
                 "maxLength": 512
               }
             },
@@ -98,14 +98,14 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "pattern": "^(?!(?:.*/)?\\.\\.?(?:/|$))(?:~|\\$cockpit\\.(?:cache|home))?/(?:(?:[^/*{}\\\\\\x00]|\\{folder\\})+/)*(?:\\*\\*|(?:[^/{}\\\\\\x00]|\\{folder\\})+)$",
+                "pattern": "^(?!(?:[\\s\\S]*/)?\\.\\.?(?:/|$))(?:~|\\$cockpit\\.(?:cache|home))?/(?:(?:[^/*{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029]|\\{folder\\})+/)*(?:\\*\\*|(?:[^/{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029]|\\{folder\\})+)$",
                 "maxLength": 1024
               }
             }
           },
           "required": [],
           "additionalProperties": false,
-          "description": "what this profile's runners write (only code-defined runners write); listed, not granted"
+          "description": "what this profile's scripts write; listed, not granted (a declared script's allow.write grants)"
         },
         "exec": {
           "type": "object",
@@ -145,15 +145,12 @@
         "scripts": {
           "type": "object",
           "additionalProperties": {
-            "enum": [
-              "lh-scan",
-              "sync"
-            ]
+            "$ref": "#/$defs/ScriptSpec"
           },
           "propertyNames": {
-            "pattern": "^(?!(?:.*/)?\\.\\.?(?:/|$))mods/[A-Za-z0-9][A-Za-z0-9._-]*/(?:[^/*{}\\\\\\x00]+/)*[^/*{}\\\\\\x00]+$"
+            "pattern": "^(?!(?:[\\s\\S]*/)?\\.\\.?(?:/|$))mods/[A-Za-z0-9][A-Za-z0-9._-]*/(?:[^/*{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029]+/)*[^/*{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029]+$"
           },
-          "description": "script path relative to <appHome> → runner (E1 lh-scan, E2 sync)"
+          "description": "script path relative to <appHome> → its declaration: run (E1) or refuse (E2)"
         },
         "shLiterals": {
           "type": "object",
@@ -204,6 +201,93 @@
         "folders"
       ],
       "additionalProperties": false
+    },
+    "ScriptRefusal": {
+      "type": "object",
+      "properties": {
+        "refuse": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "the reason every request for the script is refused with"
+        }
+      },
+      "required": [
+        "refuse"
+      ],
+      "additionalProperties": false,
+      "description": "rule E2: never runs; every request gets the reason"
+    },
+    "ScriptRunSpec": {
+      "type": "object",
+      "properties": {
+        "subcommands": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+          },
+          "minItems": 1,
+          "maxItems": 32,
+          "description": "the first argument must be one of these (each listed once)"
+        },
+        "maxArgs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8,
+          "description": "arguments allowed after the subcommand, none starting with -; default 0"
+        },
+        "allow": {
+          "type": "object",
+          "properties": {
+            "read": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(?!(?:[\\s\\S]*/)?\\.\\.?(?:/|$))~/(?:\\*\\*|(?:[^/*{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029,]+/)*[^/*{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029,]+(?:/\\*\\*)?)$",
+                "maxLength": 1024
+              },
+              "description": "~/** (all of $HOME), ~/<path> or ~/<path>/**; the script itself is always readable"
+            },
+            "write": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^~/\\.cache/(?!\\.\\.?/)[^/*{}\\\\\\x00-\\x1f\\x7f\\u2028\\u2029,]+/\\*\\*$",
+                "maxLength": 256
+              },
+              "description": "~/.cache/<name>/**; must resolve inside ~/.cache, outside the app home and <state>"
+            },
+            "run": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "ps"
+                ]
+              },
+              "description": "programs by name; each runs from one absolute path"
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "description": "what the scoped deno run may do; default nothing (network, FFI and -A never)"
+        }
+      },
+      "required": [
+        "subcommands"
+      ],
+      "additionalProperties": false,
+      "description": "rule E1: runs as a scoped deno run built from this declaration"
+    },
+    "ScriptSpec": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ScriptRunSpec"
+        },
+        {
+          "$ref": "#/$defs/ScriptRefusal"
+        }
+      ]
     }
   }
 }

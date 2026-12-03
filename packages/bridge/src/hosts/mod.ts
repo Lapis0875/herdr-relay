@@ -1,5 +1,5 @@
 /**
- * Mod hosts (DESIGN-v2 §1): the supervisor that runs one sandboxed `deno run` per mod folder, its control channel,
+ * Mod hosts (SECURITY.md §1): the supervisor that runs one sandboxed `deno run` per mod folder, its control channel,
  * the sandbox provider interface with its Seatbelt provider, and `localStorage` persistence.
  */
 

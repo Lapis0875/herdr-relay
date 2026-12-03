@@ -1,5 +1,5 @@
 /**
- * Draws one ScreenNode tree (DESIGN.md §3): splits and bars as flex boxes sized by the layout (`px` fixed, `weight`
+ * Draws one ScreenNode tree: splits and bars as flex boxes sized by the layout (`px` fixed, `weight`
  * shared, rails collapsed), blocks as view slots (`renderView`), R7 terminals as terminal slots, R3 groups with their
  * navigation control (phone `segments`: a bottom bar for the outermost group of a route, a compact segmented
  * control above nested ones, "More" for the overflow; `tabs`: drawn by the layout's own mods), R6 pane groups as a

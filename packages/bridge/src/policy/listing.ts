@@ -1,5 +1,5 @@
 /**
- * Native replacement for the `files` mod's directory literal (DESIGN-v2 §2.3 E14), so no shell runs:
+ * Native replacement for the `files` mod's directory literal (POLICY.md §2.3 E14), so no shell runs:
  *
  *   n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*\/};
  *   [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\0%s\0" "$kind" "$name";

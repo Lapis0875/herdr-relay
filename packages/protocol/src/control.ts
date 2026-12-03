@@ -1,5 +1,5 @@
 /**
- * Bridge ⇄ mod host control channel (DESIGN-v2 §1.5): token-authenticated NDJSON over TCP `127.0.0.1:<ctlPort>`, one
+ * Bridge ⇄ mod host control channel (PROTOCOL.md §2): token-authenticated NDJSON over TCP `127.0.0.1:<ctlPort>`, one
  * JSON object per `\n`-terminated UTF-8 line, discriminated on `t`. The mod host is plain JS and does not import this
  * module; its tests validate against `schema/control-*.schema.json` or these validators.
  *
@@ -154,7 +154,10 @@ export type HostState = Static<typeof HostStateSchema>;
 export const OriginSchema = define("Origin", () => object({ session: string({ minLength: 1 }) }));
 export type Origin = Static<typeof OriginSchema>;
 
-/** `herdr` functions a host forwards fire-and-forget. */
+/**
+ * `herdr` functions a host forwards fire-and-forget. `watchFolder.cancel [id]`: a `FolderWatch`'s `cancel()` (Herdr
+ * 0.1.16), `id` the pending `watchFolder` rpc's on this connection.
+ */
 export const EMIT_METHODS = [
   "run",
   "notify",
@@ -166,6 +169,7 @@ export const EMIT_METHODS = [
   "write_to_clipboard",
   "net.close",
   "focus",
+  "watchFolder.cancel",
 ] as const;
 export type EmitMethod = (typeof EMIT_METHODS)[number];
 

@@ -1,5 +1,5 @@
 /**
- * Origin tokens (DESIGN-v2 §1.5 trust rule, SECURITY S19). A host learns where a call comes from only through the
+ * Origin tokens (PROTOCOL.md §2 trust rule, SECURITY S19). A host learns where a call comes from only through the
  * `origin` of the `event`/`command` it was handed, and passes it back on the `emit`/`rpc` that handling leads to. The
  * bridge never hands out a raw session id: every delivery carries a fresh random token, bound to the device session and
  * the socket it was delivered for, the mod folder and the host generation it was delivered to, and valid for

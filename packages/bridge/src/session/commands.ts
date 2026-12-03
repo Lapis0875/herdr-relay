@@ -1,5 +1,5 @@
 /**
- * `run()` command classes (DESIGN-v2 §2.4, D3) from `../policy/commands.json`: `session` (applied to the device's own
+ * `run()` command classes (POLICY.md §2.4, D3) from `../policy/commands.json`: `session` (applied to the device's own
  * session), `mod` (`<loaded folder>.<command>` → that folder's copies' `nextCommand()`), `structural` (refused on
  * devices, with a toast), `passthrough` (`herdr-app do`, E9, `act` scope only). Deny by default: a name in none of
  * them is `unknown`, refused and logged by the caller.
@@ -78,7 +78,7 @@ export function classifyCommand(name: string, modFolders: Iterable<string> = [])
 /**
  * A keys.json action or `run()` name with its arguments. Herdr's `name:value` shorthand fills the command's first
  * argument with the literal string `value` (AGENTS.md "Keys": `tab.select:1`, `pane.split:right`); explicit `args`
- * win. A mod action keeps its colon (`lstack-herdr-cockpit.show:inbox` is delivered whole to `nextCommand()`).
+ * win. A mod action keeps its colon (`workbench-board.show:inbox` is delivered whole to `nextCommand()`).
  * `commands` is Herdr's live `commands()` list (argument order).
  */
 export function parseAction(

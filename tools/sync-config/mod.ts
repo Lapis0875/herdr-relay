@@ -1,15 +1,16 @@
 /**
- * `sync-config` (DESIGN-v2 T13, D9; docs/DESKTOP.md): the Mac → PC part of the desktop path. Plans which files of a
+ * `sync-config` (D9; docs/DESKTOP.md): the Mac → PC part of the desktop path. Plans which files of a
  * Herdr app home another machine needs to show the same personal layouts, and with `--apply` copies them into a
  * local folder, or sends them to `[user@]host:path` with rsync over SSH and merges the target's keys.json (rsync runs
  * only; {@link remoteSteps}). It never writes the source and writes nothing without `--apply`: a dry run prints the
  * plan and, for a remote target, the exact rsync lines `--apply` runs.
  *
- * What is synced (docs/DESKTOP.md "What sync-config copies"; DESIGN §2 generalised):
+ * What is synced (docs/DESKTOP.md "What sync-config copies"):
  * - every user layout: `layouts/<L>.json` whose `layout:<L>` is not shipped, plus the preview its root names;
  * - the mods those layouts reference (`mod`, a string `header`, `terminal_menu`; never inside `props`) that are not
- *   shipped, with the other folders of the built-in policy profile governing such a mod (a generated fork brings its
- *   source), minus the files Herdr writes into mod folders itself ({@link APP_WRITTEN});
+ *   shipped, with the other folders of the policy profile governing such a mod (a generated fork brings its source;
+ *   the command line reads the built-in profiles and the user's, `--profiles`), minus the files Herdr writes into mod
+ *   folders itself ({@link APP_WRITTEN});
  * - the themes those layouts name, unless byte-identical to the shipped default;
  * - the `keys.json` sections `layout:<L>` and `mod:<M>` of what is synced, merged section by section (the target's
  *   other sections stay).
@@ -20,11 +21,16 @@
  *
  *   deno run --allow-read --allow-env=HOME,HERDR_APP_HOME,RSYNC_RSH [--allow-write=<dir>] \
  *     [--allow-run=rsync --allow-write=$TMPDIR] tools/sync-config/mod.ts [--source <appHome>] \
- *     --target <dir | [user@]host:path> [--include <path>]... [--rsh <remote shell>] [--apply]
+ *     --target <dir | [user@]host:path> [--include <path>]... [--profiles <dir>] [--rsh <remote shell>] [--apply]
+ *
+ * `--profiles <dir>`: the user's policy profiles, loaded as the bridge loads them (a file that is not 0600, not the
+ * folder owner's, too large or invalid is reported and ignored); default `<state>/profiles` =
+ * `$HOME/.herdr/herdr-relay/profiles`, none when it does not exist.
  */
 
 import { basename, dirname, isAbsolute, join, resolve, SEPARATOR } from "@std/path";
 import { CONTRACT_PINS, type ContractPins } from "../../packages/bridge/src/compat/pins.ts";
+import { stateDirOf } from "../../packages/bridge/src/config.ts";
 import { ProfileSet } from "../../packages/bridge/src/policy/profiles.ts";
 import manifest from "../../fixtures/generic-home/MANIFEST.json" with { type: "json" };
 
@@ -40,7 +46,7 @@ const WILDCARD = /[*?[\\]/;
 /** Pinned sha256 of the shipped default files (`programs.json`, `themes/*.json`, …) by app-home path. */
 export const SHIPPED_DEFAULTS: Readonly<Record<string, string>> = manifest.files;
 
-/** The built-in profile lookup {@link planSync} needs: the folders governed together with a folder. */
+/** The profile lookup {@link planSync} needs: the folders governed together with a folder. */
 export interface FolderProfiles {
   profileFor(folder: string): { readonly folders: readonly string[] };
 }
@@ -50,7 +56,7 @@ export interface PlanOptions {
   pins?: ContractPins;
   /** sha256 of shipped default files by path; default {@link SHIPPED_DEFAULTS}. */
   shippedDefaults?: Readonly<Record<string, string>>;
-  /** Default: the bridge's built-in profiles (`packages/bridge/profiles`). */
+  /** Default: the bridge's built-in profiles only (`packages/bridge/profiles`); the command line adds the user's. */
   profiles?: FolderProfiles;
   /** Review-by-hand paths to copy too (each must be in the plan's `optIn` list). */
   include?: readonly string[];
@@ -626,20 +632,21 @@ export function formatReport(
 }
 
 const USAGE = "usage: sync-config [--source <appHome>] --target <dir | [user@]host:path> [--include <path>]... " +
-  "[--rsh <remote shell>] [--apply]";
+  "[--profiles <dir>] [--rsh <remote shell>] [--apply]";
 
 interface Args {
   source: string | null;
   target: string;
   include: string[];
+  profiles: string | null;
   rsh: string | null;
   apply: boolean;
 }
 
-const VALUE_FLAGS = ["--source", "--target", "--include", "--rsh"];
+const VALUE_FLAGS = ["--source", "--target", "--include", "--profiles", "--rsh"];
 
 function parseArgs(args: readonly string[]): Args | "help" {
-  const out: Args = { source: null, target: "", include: [], rsh: null, apply: false };
+  const out: Args = { source: null, target: "", include: [], profiles: null, rsh: null, apply: false };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === "--help" || arg === "-h") return "help";
@@ -654,6 +661,7 @@ function parseArgs(args: readonly string[]): Args | "help" {
     if (!value) throw new UsageError(`${flag} needs a value`);
     if (flag === "--source") out.source = value;
     else if (flag === "--target") out.target = value;
+    else if (flag === "--profiles") out.profiles = value;
     else if (flag === "--rsh") out.rsh = value;
     else out.include.push(value);
   }
@@ -673,6 +681,12 @@ function defaultSource(): string {
   return join(home, ".config", "herdr-app");
 }
 
+/** `<state>/profiles` (`$HOME/.herdr/herdr-relay/profiles`, as the bridge reads it), or null without a `HOME`. */
+function defaultProfilesDir(): string | null {
+  const home = Deno.env.get("HOME");
+  return home ? join(stateDirOf(home), "profiles") : null;
+}
+
 /** The command line; returns the exit code (0 done, 1 error, 2 usage). */
 export async function main(args: readonly string[]): Promise<number> {
   try {
@@ -683,7 +697,11 @@ export async function main(args: readonly string[]): Promise<number> {
     }
     const target = parseTarget(parsed.target);
     if (parsed.rsh !== null && target.kind === "local") throw new UsageError("--rsh is for a remote target");
-    const plan = await planSync(parsed.source ?? defaultSource(), { include: parsed.include });
+    const profiles = await ProfileSet.load({
+      userDir: parsed.profiles ?? defaultProfilesDir(),
+      log: (line) => console.error(`sync-config: profiles: ${line}`),
+    });
+    const plan = await planSync(parsed.source ?? defaultSource(), { include: parsed.include, profiles });
     if (target.kind === "remote") {
       // Before anything else is read, created or run.
       checkRemotePlan(plan, target.spec);

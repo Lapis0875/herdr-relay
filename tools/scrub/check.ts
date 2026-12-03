@@ -1,5 +1,6 @@
 /**
- * Publishing scrub check (OSS-PLAN §7.2): fails when a file that would be published carries a personal or secret token.
+ * Publishing scrub check (CONTRIBUTING.md "Checks"): fails when a file that would be published carries a personal or
+ * secret token.
  *
  *   deno run --allow-run=git --allow-read=. tools/scrub/check.ts [--root <dir>]
  *
@@ -37,6 +38,27 @@ export interface Finding {
 /** The author's identifiers. Exported so the tests can plant real ones without spelling them out. */
 export const IDENTITIES = ["lapis0875", "minjun"] as const;
 
+/**
+ * The author's private mod setup: its name and its scripts' file-name prefix, assembled from fragments so that no
+ * file, this one included, spells them out. Exported so the tests can plant them the same way.
+ */
+export const PRIVATE_SETUP = ["l" + "stack", "l" + "h-"] as const;
+
+/**
+ * The internal documents removed before publishing (file names, or the names their citations used): neither the files
+ * nor citations of them come back.
+ */
+export const INTERNAL_DOCS = [
+  "DESIGN-v2",
+  "OSS-PLAN",
+  "PROBES-T00",
+  "EVIDENCE-M1-M3",
+  "AMENDMENTS-c1",
+  "DESIGN.md",
+  "DECISIONS.md",
+  "docs/spikes",
+] as const;
+
 /** Placeholder home folders the docs, samples and fixtures may use (`/Users/<name>`). */
 export const PLACEHOLDER_USERS = ["sam", "example", "x", "Shared"] as const;
 
@@ -73,6 +95,19 @@ export const CONTENT_RULES: readonly Rule[] = [
   },
   { id: "author-host", pattern: new RegExp(IDENTITIES[1], "gi"), why: "the author's Mac host name" },
   {
+    id: "private-setup",
+    pattern: new RegExp(`${PRIVATE_SETUP[0]}|(?<![A-Za-z0-9])${PRIVATE_SETUP[1]}`, "gi"),
+    why: "the author's private mod setup (a personal profile under <state>/profiles keeps it working)",
+  },
+  {
+    id: "internal-docs",
+    pattern: new RegExp(
+      `(?<![\\w.-])(?:${INTERNAL_DOCS.map((d) => d.replaceAll(".", "\\.")).join("|")})(?![\\w])`,
+      "g",
+    ),
+    why: "a removed internal document: cite the published docs (POLICY, SECURITY, PROTOCOL, …) instead",
+  },
+  {
     id: "tailnet-host",
     pattern: /\btail[0-9a-f]+\.ts\.net\b/gi,
     why: "a real tailnet DNS name (write <mac>.<tailnet>.ts.net)",
@@ -108,7 +143,6 @@ export const CONTENT_RULES: readonly Rule[] = [
 export const PATH_RULES: readonly Rule[] = [
   { id: "private-fixture", pattern: /^fixtures\/private\//g, why: "personal fixtures stay untracked (decision O7)" },
   { id: "hub-json", pattern: /(?:^|\/)hub\.json$/g, why: "cockpit hub state: port and token" },
-  { id: "lstack-sync", pattern: /(?:^|\/)\.lstack-sync\.json$/g, why: "the lstack fork's sync state" },
 ];
 
 /** This file spells out the identifiers it looks for, so its text is not checked (its path still is). */

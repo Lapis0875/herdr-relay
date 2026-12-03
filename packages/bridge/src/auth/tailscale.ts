@@ -1,11 +1,11 @@
 /**
- * The tailnet side (DESIGN.md §4 "Network/identity", D7), after Shepherdr's `tailscale.ts`: the machine owner's
+ * The tailnet side (SECURITY.md §2 "Network/identity", D7), after Shepherdr's `tailscale.ts`: the machine owner's
  * login and MagicDNS name from `tailscale status --json`, and publishing `127.0.0.1:<port>` at
  * `https://<dns>/herdr-relay` with `tailscale serve --bg --set-path /herdr-relay <port>`. Never Funnel: the helper
  * refuses while Funnel is on anywhere on this node, and undoes its own share if Funnel shows up for it afterwards.
  *
  * Every call goes through a {@link TailscaleRun} so tests can stub the CLI; the real one runs the platform's Tailscale
- * CLI (`../platform.ts`, G7) with `TAILSCALE_BE_CLI=1` (what `~/.local/bin/tailscale` sets for the macOS app binary;
+ * CLI (`../platform.ts`) with `TAILSCALE_BE_CLI=1` (what `~/.local/bin/tailscale` sets for the macOS app binary;
  * without it that binary launches the app; other CLIs ignore it).
  */
 

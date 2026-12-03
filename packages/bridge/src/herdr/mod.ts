@@ -1,5 +1,5 @@
 /**
- * The `herdr` implementation (DESIGN-v2 §4 T09): {@link HerdrSource} is the view manager's `HerdrData` on this Mac's
+ * The `herdr` implementation: {@link HerdrSource} is the view manager's `HerdrData` on this Mac's
  * herdr-core, appHome files and (when installed) the mirror mod's snapshot.
  */
 
@@ -35,6 +35,9 @@ export {
   KNOWN_AGENTS_TTL_MS,
   type MirrorSnapshot,
   notSupportedRemotely,
+  SHARED_FOLDER_MAX_BYTES,
+  SHARED_FOLDER_MAX_KEYS,
+  SHARED_OVERLAY_MAX_BYTES,
   SHARED_OVERLAY_MAX_KEYS,
   SHARED_VALUE_MAX_BYTES,
   STATE_THROTTLE_MS,

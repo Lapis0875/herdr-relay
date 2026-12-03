@@ -1,1 +1,1 @@
-{ "t": "command", "copy": "lstack-herdr-cockpit:show", "command": "lstack-herdr-cockpit.show" }
+{ "t": "command", "copy": "workbench-board:show", "command": "workbench-board.show" }

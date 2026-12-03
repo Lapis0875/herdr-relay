@@ -1,4 +1,4 @@
-/** Device sessions: `run()` classes (DESIGN-v2 §2.4), navigator + layout interception and focus (DESIGN.md §3). */
+/** Device sessions: `run()` classes (POLICY.md §2.4), navigator + layout interception and focus. */
 
 export { type Classification, classifyCommand, parseAction } from "./commands.ts";
 export {

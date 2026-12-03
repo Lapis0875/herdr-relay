@@ -1,5 +1,5 @@
 /**
- * The host platform seam (OSS-PLAN §1 G7, G10–G12, G14, §3; DECISIONS O2): what differs between the computers the
+ * The host platform seam (PLATFORMS.md; decision O2): what differs between the computers the
  * bridge runs on. macOS is the v1 platform. Linux is described too (openers, deny list, peer check, Tailscale CLI) but
  * has no mod-host sandbox provider until bubblewrap (T39), so `loadConfig` refuses it unless
  * `HERDR_RELAY_DEV=insecure-no-sandbox`. Any other OS (Windows) is a {@link ConfigError}.
@@ -32,10 +32,10 @@ export interface Platform {
   /** Its name in device-visible refusals and log lines. */
   label: string;
   openers: PlatformOpeners;
-  /** The Tailscale CLI to run (G7, {@link resolveTailscaleBin}). */
+  /** The Tailscale CLI to run (PLATFORMS.md §3, {@link resolveTailscaleBin}). */
   tailscaleBin: string;
   /**
-   * The bridge's `--deny-read` entries relative to `$HOME` (G10): credentials and browser data where this OS keeps
+   * The bridge's `--deny-read` entries relative to `$HOME`: credentials and browser data where this OS keeps
    * them. `$HOME` stays the outer read bound.
    */
   denyReadUnderHome: readonly string[];
@@ -86,7 +86,7 @@ export const TAILSCALE_BIN_ENV = "HERDR_RELAY_TAILSCALE_BIN";
 export const TAILSCALE_APP_CLI = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
 
 /**
- * The Tailscale CLI (G7): `HERDR_RELAY_TAILSCALE_BIN`, else on macOS the app bundle in `/Applications`, then in
+ * The Tailscale CLI: `HERDR_RELAY_TAILSCALE_BIN`, else on macOS the app bundle in `/Applications`, then in
  * `~/Applications`, else `tailscale` on `PATH` (Linux, the Homebrew formula), else the bare name. A candidate counts
  * when it is a file, or, where this process may not look, when its `--allow-run` names exactly that path: the
  * launcher resolves with read access and grants only the path it found, so the bridge arrives at the same one.

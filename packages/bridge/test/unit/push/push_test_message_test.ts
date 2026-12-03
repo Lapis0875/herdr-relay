@@ -2,6 +2,7 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import type { BridgeMessage } from "@herdr-relay/protocol";
 import type { SessionConnection } from "../../../src/server/mod.ts";
 import { PushService } from "../../../src/push/service.ts";
+import { MAX_SUBSCRIPTIONS, MAX_SUBSCRIPTIONS_PER_DEVICE } from "../../../src/push/store.ts";
 import { encryptPayload } from "../../../src/push/webpush.ts";
 
 const keys = {
@@ -203,5 +204,166 @@ Deno.test("oversized alert payload is refused without contacting the push servic
     );
     assertEquals(sent, []);
     assert(logs.some((line) => line.includes("bytes; not sent")));
+  });
+});
+
+// A device's push.sub may add or replace only that device's own records.
+Deno.test(
+  "push.sub from a read device does not evict another device's subscription through the shared cap",
+  async () => {
+    await withDir(async (dir) => {
+      const victimMessages: BridgeMessage[] = [];
+      const victim = connection("victim", victimMessages);
+      const reader = connection("reader", [], "read");
+      const service = new PushService({
+        stateDir: dir,
+        subject: () => "mailto:contact@example.com",
+        log: () => {},
+        fetch: () => Promise.resolve(new Response(null, { status: 201 })),
+      });
+      await service.message(victim, { t: "push.sub", id: 1, subscription: { endpoint: endpoint("victim"), keys } });
+      for (let i = 0; i < MAX_SUBSCRIPTIONS; i++) {
+        await service.message(reader, {
+          t: "push.sub",
+          id: 100 + i,
+          subscription: { endpoint: endpoint(`r${i}`), keys },
+        });
+      }
+      await service.message(victim, { t: "push.test", id: 2 });
+      assertEquals(
+        { victimStored: service.store.list.some((s) => s.device === "victim"), test: victimMessages.at(-1) },
+        { victimStored: true, test: { t: "ack", id: 2, ok: true, message: "sent to 1 subscription (201)" } },
+      );
+      assertEquals(
+        service.store.list.filter((s) => s.device === "reader").map((s) => s.endpoint),
+        Array.from(
+          { length: MAX_SUBSCRIPTIONS_PER_DEVICE },
+          (_, i) => endpoint(`r${MAX_SUBSCRIPTIONS - MAX_SUBSCRIPTIONS_PER_DEVICE + i}`),
+        ),
+      );
+    });
+  },
+);
+
+Deno.test(
+  "push.sub naming another device's endpoint does not take over that device's subscription",
+  async () => {
+    await withDir(async (dir) => {
+      const victim = connection("victim", []);
+      const readerMessages: BridgeMessage[] = [];
+      const reader = connection("reader", readerMessages, "read");
+      const service = new PushService({
+        stateDir: dir,
+        subject: () => "mailto:contact@example.com",
+        log: () => {},
+        fetch: () => Promise.resolve(new Response(null, { status: 201 })),
+      });
+      await service.message(victim, { t: "push.sub", id: 1, subscription: { endpoint: endpoint("victim"), keys } });
+      await service.message(reader, { t: "push.sub", id: 2, subscription: { endpoint: endpoint("victim"), keys } });
+      assertEquals(
+        service.store.list.filter((s) => s.endpoint === endpoint("victim")).map((s) => s.device),
+        ["victim"],
+      );
+      assertEquals(readerMessages, [{
+        t: "ack",
+        id: 2,
+        ok: false,
+        error: "refused",
+        message: "this subscription belongs to another device",
+      }]);
+    });
+  },
+);
+
+Deno.test("push.sub can take over an unpaired device's endpoint", async () => {
+  await withDir(async (dir) => {
+    const service = new PushService({
+      stateDir: dir,
+      subject: () => "mailto:contact@example.com",
+      log: () => {},
+      devicePaired: (id) => id !== "old",
+    });
+    await service.store.add({ endpoint: endpoint("takeover"), keys, device: "old", at: 1 });
+    const messages: BridgeMessage[] = [];
+    await service.message(connection("new", messages), {
+      t: "push.sub",
+      id: 1,
+      subscription: { endpoint: endpoint("takeover"), keys },
+    });
+    assertEquals(messages, [{ t: "ack", id: 1, ok: true }]);
+    assertEquals(service.store.list.map((s) => [s.endpoint, s.device]), [[endpoint("takeover"), "new"]]);
+  });
+});
+
+Deno.test("push.sub replaces a device's own endpoint", async () => {
+  await withDir(async (dir) => {
+    const service = new PushService({ stateDir: dir, subject: () => "mailto:contact@example.com", log: () => {} });
+    const messages: BridgeMessage[] = [];
+    const device = connection("device", messages);
+    for (const id of [1, 2]) {
+      await service.message(device, { t: "push.sub", id, subscription: { endpoint: endpoint("same"), keys } });
+    }
+    assertEquals(messages, [{ t: "ack", id: 1, ok: true }, { t: "ack", id: 2, ok: true }]);
+    assertEquals(service.store.list.map((s) => [s.endpoint, s.device]), [[endpoint("same"), "device"]]);
+  });
+});
+
+Deno.test("push.sub refuses a full paired table and reclaims unpaired entries", async () => {
+  await withDir(async (dir) => {
+    let unpaired = "";
+    const service = new PushService({
+      stateDir: dir,
+      subject: () => "mailto:contact@example.com",
+      log: () => {},
+      devicePaired: (id) => id !== unpaired,
+    });
+    for (let d = 0; d < 8; d++) {
+      const device = connection(`d${d}`, []);
+      for (let i = 0; i < MAX_SUBSCRIPTIONS_PER_DEVICE; i++) {
+        await service.message(device, {
+          t: "push.sub",
+          id: i,
+          subscription: { endpoint: endpoint(`d${d}-${i}`), keys },
+        });
+      }
+    }
+    assertEquals(service.store.list.length, MAX_SUBSCRIPTIONS);
+    const before = [...service.store.list];
+    const fileBefore = await Deno.readTextFile(service.store.path);
+    const messages: BridgeMessage[] = [];
+    const ninth = connection("ninth", messages);
+    await service.message(ninth, { t: "push.sub", id: 1, subscription: { endpoint: endpoint("ninth"), keys } });
+    assertEquals(messages, [{
+      t: "ack",
+      id: 1,
+      ok: false,
+      error: "refused",
+      message: "too many push subscriptions on this Mac",
+    }]);
+    assertEquals(service.store.list, before);
+    assertEquals(await Deno.readTextFile(service.store.path), fileBefore);
+    unpaired = "d0";
+    await service.message(ninth, { t: "push.sub", id: 2, subscription: { endpoint: endpoint("ninth"), keys } });
+    assertEquals(messages.at(-1), { t: "ack", id: 2, ok: true });
+    assertEquals(
+      service.store.list.filter((s) => s.device !== "d0" && s.device !== "ninth"),
+      before.filter((s) => s.device !== "d0"),
+    );
+    assertEquals(service.store.list.filter((s) => s.device === "ninth").map((s) => s.endpoint), [endpoint("ninth")]);
+  });
+});
+
+Deno.test("loading subscriptions retains the newest per device", async () => {
+  await withDir(async (dir) => {
+    const subscriptions = Array.from({ length: 6 }, (_, i) => ({
+      endpoint: endpoint(`load-${i}`),
+      keys,
+      device: "device",
+      at: i,
+    }));
+    await Deno.writeTextFile(`${dir}/push.json`, JSON.stringify({ v: 1, subscriptions }));
+    const service = new PushService({ stateDir: dir, subject: () => "mailto:contact@example.com", log: () => {} });
+    await service.store.load();
+    assertEquals(service.store.list, subscriptions.slice(-MAX_SUBSCRIPTIONS_PER_DEVICE));
   });
 });

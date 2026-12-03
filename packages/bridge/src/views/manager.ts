@@ -1,5 +1,5 @@
 /**
- * The view manager (DESIGN-v2 §1.7, §4 T08): device sessions and the mod copies they show.
+ * The view manager (PROTOCOL.md §3): device sessions and the mod copies they show.
  *
  * Copies (`./copies.ts`): a mod block starts once a session shows it and stays while the Mac's layout keeps it; pane
  * headers follow the panes of the tab a session shows; overlays come from `openOverlay` and `mod.open`. The host
@@ -27,7 +27,7 @@
  * `clipboard` to the device of its origin (without one, the lead's); a mod's `playSound(path)` as `sound` to the
  * device of its origin only (without one, or downgraded, to none), once {@link HerdrData.sound} allowed the file.
  *
- * `run()`: a mod's `run` emit and a device `command` are decided by the device's {@link Session} (DESIGN-v2 §2.4):
+ * `run()`: a mod's `run` emit and a device `command` are decided by the device's {@link Session} (POLICY.md §2.4):
  * session commands change that session (navigator, layout clicks, focus, peek, overlays); `<folder>.<command>` reaches
  * the `nextCommand()` of that folder's copies on the device's screen; passthrough goes to {@link HerdrData.passthrough};
  * refusals are acked (commands) or toasted (mod runs). A `run` without an origin (init, render, a timer no device

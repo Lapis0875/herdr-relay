@@ -44,7 +44,7 @@ import {
   type CoreTerminal,
 } from "./types.ts";
 
-/** Per-call answer deadline unless the caller gives one (herdr-core's own default, DESIGN.md §4). */
+/** Per-call answer deadline unless the caller gives one (herdr-core's own default, SECURITY.md §2). */
 export const DEFAULT_CALL_TIMEOUT_MS = 15_000;
 /** Calls in flight per connection. */
 export const MAX_PENDING_CALLS = 256;

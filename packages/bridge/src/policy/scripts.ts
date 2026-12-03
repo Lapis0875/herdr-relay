@@ -1,52 +1,37 @@
 /**
- * Scoped `deno run` profiles for exec'd scripts (DESIGN-v2 §2.5) and their spawner. Known scripts are keyed by path
- * relative to the real appHome; the profile (Deno flags + environment) is what is pinned, not the script's bytes.
- * Every runner has `--no-prompt --no-config --no-remote --no-npm --no-lock`, a cleared environment and
- * `DENO_DIR=<run>/deno-dir/scripts`. Node is never used.
+ * Scoped `deno run` profiles for exec'd scripts (POLICY.md §2.5) and their spawner. A script a folder's policy profile
+ * declares (rule E1) runs with the flags {@link declaredScriptRun} builds from its declaration, under the kernel
+ * sandbox (`../hosts/sandbox.ts`: Seatbelt, SECURITY.md §1.3) the policy prepares from the same declaration; the
+ * bridge's own `fetch-picture.ts` (E15) with {@link pictureRun}. What is pinned is the profile (Deno flags +
+ * environment, and for a declared script the Seatbelt rules), not the script's bytes. Every run has `--no-prompt
+ * --no-config --no-remote --no-npm --no-lock`, a cleared environment and `DENO_DIR=<run>/deno-dir/scripts`; a declared
+ * script never gets network, FFI or `-A`, and never runs unconfined. Node is never used.
  *
- * Measured deviations from the §2.5 table (T05, Deno 2.9.8), recorded here so the profile stays the single truth:
- * - `lh-scan`: `node:child_process.execFileSync("ps")` reads the whole environment and resolves `ps` through `PATH`,
- *   so the profile grants `--allow-env` (unscoped; the environment is cleared to HOME, NO_COLOR, PATH=/bin and
- *   DENO_DIR) instead of `--allow-env=HOME`. With `--allow-env=HOME` the script still exits 0 but `ps` is refused and
- *   roots without a session never resolve.
- * - `lh-scan`: the script's own real path is added to `--allow-read` (it is outside `$HOME` when appHome is).
- * - `sync`: `$HOME/.cache/lstack-herdr` is readable and writable (sync.mjs stages the new fork there and renames it in;
- *   a rename needs read and write on both ends). `--check` runs completely under this profile. A real run still
- *   stops at sync.mjs's atomic writes, whose temp siblings (`layouts/.lstack-herdr.json.lstack-<pid>`,
- *   `.keys.json.lstack-<pid>` in appHome itself) are outside the pinned write set; covering them means write access to
- *   `<appHome>/layouts` and `<appHome>`. That only matters if U2 becomes "allow" (pending user confirmation).
+ * Measured (T05, Deno 2.9.8), recorded here so the builder stays the single truth:
+ * - `node:child_process.execFileSync("ps")` reads the whole environment and resolves `ps` through `PATH`, so a
+ *   declaration that runs a program gets `--allow-env` (unscoped; the environment is cleared to HOME, NO_COLOR,
+ *   PATH = the programs' folders, and DENO_DIR) instead of `--allow-env=HOME`. With `--allow-env=HOME` such a script
+ *   still exits 0, but its program is refused.
+ * - The script's own real path is added to `--allow-read` (it is outside `$HOME` when appHome is).
  * - `picture`: the destination file is readable (`[ -s "$1" ]` needs a stat).
  */
 
-import { dirname, join } from "@std/path";
-import type { ScriptRunner } from "@herdr-relay/protocol";
+import { dirname, fromFileUrl, join } from "@std/path";
+import type { ScriptRunProgram, ScriptRunSpec } from "@herdr-relay/protocol";
+import type { SandboxRun, ScriptLaunch } from "../hosts/sandbox.ts";
 import { hostPlatform, type Platform } from "../platform.ts";
-import type { ExecResult } from "./decision.ts";
+import { type ExecResult, refuse } from "./decision.ts";
+import { denyPaths, within } from "./paths.ts";
 import { resolveAllowedCommand, runCapped } from "./spawn.ts";
 
-export type ScriptProfile = ScriptRunner | "picture";
+export type ScriptProfile = "declared" | "picture";
+
+/** The one absolute path each program a declaration may run (`allow.run`) runs from. */
+export const SCRIPT_RUN_PATHS: Readonly<Record<ScriptRunProgram, string>> = { ps: "/bin/ps" };
 
 /**
- * The lstack mods' scripts by real path relative to the real appHome (a folder's policy profile names its own in
- * `scripts`; `profiles/lstack-herdr.json` pins these, and a context without profiles uses them). DESIGN-v2 §2.5 names
- * `mods/lstack-herdr/lh-scan.mjs`; that folder's copy actually lives at `components/lh-scan.mjs` (fixture).
- */
-export const KNOWN_SCRIPTS: Readonly<Record<string, ScriptRunner>> = {
-  "mods/lstack-herdr-cockpit/lh-scan.mjs": "lh-scan",
-  "mods/lstack-herdr/components/lh-scan.mjs": "lh-scan",
-  "mods/lstack-herdr/sync.mjs": "sync",
-};
-
-/** `lh-scan.mjs` subcommands (its CLI dispatch). A `Set`: a mod's string must not match `constructor` and the like. */
-export const LH_SCAN_SUBCOMMANDS: ReadonlySet<string> = new Set(["tree", "detail", "run", "call", "transcript"]);
-/** Arguments allowed after the subcommand. */
-export const LH_SCAN_MAX_ARGS = 3;
-/** `sync.mjs` options a device may pass (`--home` would point it at another tree). */
-export const SYNC_OPTIONS: ReadonlySet<string> = new Set(["--json", "--check"]);
-
-/**
- * The bridge's `--deny-read` list, relative to `$HOME` (DESIGN-v2 §1.2): the platform's credential and browser-data
- * paths (`../platform.ts`, G10) and the device list's backup. `lh-scan` adds `<state>`.
+ * The bridge's `--deny-read` list, relative to `$HOME` (SECURITY.md §1.2): the platform's credential and browser-data
+ * paths (`../platform.ts`) and the device list's backup. A declared script also gets `<state>`.
  */
 export function bridgeDenyReadUnderHome(platform: Platform = hostPlatform()): string[] {
   return [...platform.denyReadUnderHome, ".herdr/herdr-relay/devices.json.bak"];
@@ -56,8 +41,7 @@ export const SCRIPT_COMMON_FLAGS = ["--no-prompt", "--no-config", "--no-remote",
 
 /** Deadlines per profile (ms). */
 export const SCRIPT_TIMEOUT_MS: Readonly<Record<ScriptProfile, number>> = {
-  "lh-scan": 30_000,
-  sync: 60_000,
+  declared: 30_000,
   picture: 25_000,
 };
 
@@ -90,56 +74,182 @@ export interface ScopedRun {
   env: Record<string, string>;
   cwd: string;
   timeoutMs: number;
+  /** A declared script's kernel confinement (required for `declared`: {@link runScoped} never runs one without). */
+  confine?: ScriptConfinement;
+}
+
+/**
+ * What a declared script's run is confined by: the sandbox prepared for this bridge run and the paths its profile
+ * opens and closes, real except the deny list's (`ScriptLaunch.secrets`; `DENO_DIR` and the deno argv are added at
+ * spawn time).
+ */
+export interface ScriptConfinement {
+  sandbox: SandboxRun;
+  launch: Omit<ScriptLaunch, "denoDir" | "denoArgs">;
 }
 
 export function scriptsDenoDir(run: string): string {
   return join(run, "deno-dir", "scripts");
 }
 
-/** `lh-scan.mjs <sub> <≤3 args>` (rule E1). `script` is the known script's real path. */
-export function lhScanRun(paths: RunnerPaths, script: string, args: readonly string[]): ScopedRun {
-  const deny = [...bridgeDenyReadUnderHome().map((p) => join(paths.home, p)), paths.state];
-  return {
-    profile: "lh-scan",
-    script,
-    args: [...args],
-    flags: [
-      `--allow-read=${paths.home},${script}`,
-      `--deny-read=${deny.join(",")}`,
-      `--allow-write=${join(paths.home, ".cache/lstack-herdr")}`,
-      "--allow-env",
-      "--allow-sys=homedir",
-      "--allow-run=/bin/ps",
-    ],
-    env: { HOME: paths.home, NO_COLOR: "1", PATH: "/bin", DENO_DIR: scriptsDenoDir(paths.run) },
-    cwd: dirname(script),
-    timeoutMs: SCRIPT_TIMEOUT_MS["lh-scan"],
-  };
+/** How long a resolved deny list serves before the next use resolves it again. */
+export const DENY_TARGETS_MAX_AGE_MS = 60_000;
+/** How long a failed resolution stands before the next use tries again. */
+export const DENY_TARGETS_RETRY_MS = 5_000;
+/** Deadline of one `scripts/deny-targets.ts` run. */
+export const DENY_TARGETS_TIMEOUT_MS = 5_000;
+
+const DENY_TARGETS_SCRIPT = fromFileUrl(new URL("../../scripts/deny-targets.ts", import.meta.url));
+/** An absolute path a `--deny-read` list and a Seatbelt filter can hold: no `,` (Deno's separator), no control. */
+// deno-lint-ignore no-control-regex
+const DENY_TARGET = /^\/[^,\x00-\x1f\x7f]*$/;
+
+/**
+ * Every path the bridge's deny list under the real `home` can be reached by: each entry as is, through its parent's
+ * real path ({@link denyPaths}), and at its own real path (`~/.ssh` a link to `~/dotfiles/ssh`). A declared script's
+ * confinement closes them in both layers; the read policy refuses a mod's read under any of them. The bridge may not
+ * resolve an entry itself, as its own `--deny-read` closes those paths to it, so a bridge-authored child does:
+ * `scripts/deny-targets.ts` under the `deno` the bridge may run, with `--allow-read` of exactly the entries, a cleared
+ * environment, `DENO_DIR=<run>/deno-dir/deny-targets` and a {@link DENY_TARGETS_TIMEOUT_MS} deadline; it resolves
+ * names and reads no contents. A result serves for {@link DENY_TARGETS_MAX_AGE_MS}. A run that fails, times out or
+ * prints anything else yields null for {@link DENY_TARGETS_RETRY_MS}: declared scripts and every mod read are refused
+ * until a run succeeds.
+ */
+export class DenyListTargets {
+  readonly #entries: readonly string[];
+  readonly #denoDir: string;
+  #resolved: { at: number; paths: readonly string[] | null } | null = null;
+  #pending: Promise<readonly string[] | null> | null = null;
+
+  constructor(paths: Pick<RunnerPaths, "home" | "run">) {
+    this.#entries = bridgeDenyReadUnderHome().map((p) => join(paths.home, p));
+    this.#denoDir = join(paths.run, "deno-dir", "deny-targets");
+  }
+
+  /** Every path of the deny list, each once; null when the entries' real paths could not be resolved. */
+  async current(): Promise<readonly string[] | null> {
+    const resolved = this.#resolved;
+    const maxAge = resolved?.paths === null ? DENY_TARGETS_RETRY_MS : DENY_TARGETS_MAX_AGE_MS;
+    if (resolved !== null && Date.now() - resolved.at < maxAge) return resolved.paths;
+    this.#pending ??= this.#resolve().finally(() => {
+      this.#pending = null;
+    });
+    return await this.#pending;
+  }
+
+  async #resolve(): Promise<readonly string[] | null> {
+    const at = Date.now();
+    let paths: readonly string[] | null = null;
+    // Every failure (deno not runnable, the deadline, an unexpected reply) is null: the callers refuse.
+    try {
+      if (this.#entries.every((p) => DENY_TARGET.test(p))) {
+        await Deno.mkdir(this.#denoDir, { recursive: true, mode: 0o700 });
+        const out = await runCapped({
+          command: resolveAllowedCommand("deno"),
+          args: [
+            "run",
+            ...SCRIPT_COMMON_FLAGS,
+            `--allow-read=${this.#entries.join(",")}`,
+            DENY_TARGETS_SCRIPT,
+            ...this.#entries,
+          ],
+          env: { DENO_DIR: this.#denoDir, NO_COLOR: "1" },
+          clearEnv: true,
+          timeoutMs: DENY_TARGETS_TIMEOUT_MS,
+        });
+        const targets = out.code === 0 ? denyTargetsOf(out.stdout, this.#entries) : null;
+        if (targets !== null) {
+          const viaParents = (await Promise.all(this.#entries.map(denyPaths))).flat();
+          const all = [...new Set([...viaParents, ...targets])];
+          if (all.every((p) => DENY_TARGET.test(p))) paths = all;
+        }
+      }
+    } catch {
+      paths = null;
+    }
+    this.#resolved = { at, paths };
+    return paths;
+  }
 }
 
-/** `sync.mjs [--check] [--json]` (rule E2, only when U2 allows it). */
-export function syncRun(paths: RunnerPaths, script: string, args: readonly string[]): ScopedRun {
-  const staging = join(paths.home, ".cache/lstack-herdr");
-  const writable = [
-    join(paths.appHome, "mods/lstack-herdr-cockpit"),
-    join(paths.appHome, "layouts/lstack-herdr.json"),
-    join(paths.appHome, "layouts/lstack-herdr.svg"),
-    join(paths.appHome, "keys.json"),
-    staging,
-  ];
+/** The real paths `deny-targets.ts` printed for `entries`, each once; null unless every entry has a usable answer. */
+function denyTargetsOf(stdout: string, entries: readonly string[]): string[] | null {
+  const reply: unknown = JSON.parse(stdout);
+  if (typeof reply !== "object" || reply === null || Array.isArray(reply)) return null;
+  const targets = new Set<string>();
+  for (const entry of entries) {
+    const target = Object.hasOwn(reply, entry) ? (reply as Record<string, unknown>)[entry] : undefined;
+    if (target === null) continue;
+    if (typeof target !== "string" || !DENY_TARGET.test(target)) return null;
+    targets.add(target);
+  }
+  return [...targets];
+}
+
+const denyListTargetsByRun = new Map<string, DenyListTargets>();
+
+/** This process's {@link DenyListTargets} for `paths.home` and `paths.run`: primed by the bridge at start. */
+export function denyListTargets(paths: Pick<RunnerPaths, "home" | "run">): DenyListTargets {
+  const key = `${paths.home}\0${paths.run}`;
+  let targets = denyListTargetsByRun.get(key);
+  if (targets === undefined) {
+    targets = new DenyListTargets(paths);
+    denyListTargetsByRun.set(key, targets);
+  }
+  return targets;
+}
+
+/**
+ * The path a declaration's `~/**`, `~/<path>` or `~/<path>/**` (`allow.read`, `allow.write`) names under `home`:
+ * `home` itself, or the file or folder (Deno grants a folder with everything under it). Refused (E1) unless it stays
+ * under `home` once normalized and holds no control character (the schema already rejects both).
+ */
+export function scriptPathUnderHome(home: string, pattern: string): string {
+  const rel = pattern.replace(/^~\//, "").replace(/(?:^|\/)\*\*$/, "");
+  const path = rel === "" ? home : join(home, rel);
+  // deno-lint-ignore no-control-regex
+  if (!pattern.startsWith("~/") || /[\x00-\x1f\x7f\u2028\u2029]/.test(pattern) || !within(path, home)) {
+    refuse("E1", `${JSON.stringify(pattern)} is not a path under ~`);
+  }
+  return path;
+}
+
+/**
+ * `<script> <subcommand> <args>` (rule E1) under its declaration: reads the declared `~/` paths and the script itself
+ * (never the bridge's deny list, at any of its paths `denied` gives ({@link DenyListTargets}), or `<state>`), writes
+ * the declared `~/.cache/<name>` folders (the policy has checked where they resolve), runs the declared programs by
+ * absolute path. `script` is the declared script's real path.
+ */
+export function declaredScriptRun(
+  paths: RunnerPaths,
+  script: string,
+  spec: ScriptRunSpec,
+  args: readonly string[],
+  denied: readonly string[],
+): ScopedRun {
+  const allow = spec.allow ?? {};
+  const reads = (allow.read ?? []).map((p) => scriptPathUnderHome(paths.home, p));
+  const writes = (allow.write ?? []).map((p) => scriptPathUnderHome(paths.home, p));
+  const programs = [...new Set(allow.run ?? [])].map((p) => SCRIPT_RUN_PATHS[p]);
+  const lexical = bridgeDenyReadUnderHome().map((p) => join(paths.home, p));
+  const deny = [...new Set([...lexical, ...denied, paths.state])];
+  const flags = [`--allow-read=${[...reads, script].join(",")}`, `--deny-read=${deny.join(",")}`];
+  if (writes.length > 0) flags.push(`--allow-write=${writes.join(",")}`);
+  flags.push(programs.length > 0 ? "--allow-env" : "--allow-env=HOME", "--allow-sys=homedir");
+  const env: Record<string, string> = { HOME: paths.home, NO_COLOR: "1" };
+  if (programs.length > 0) {
+    flags.push(`--allow-run=${programs.join(",")}`);
+    env.PATH = [...new Set(programs.map((p) => dirname(p)))].join(":");
+  }
+  env.DENO_DIR = scriptsDenoDir(paths.run);
   return {
-    profile: "sync",
+    profile: "declared",
     script,
     args: [...args],
-    flags: [
-      `--allow-read=${paths.appHome},${staging}`,
-      `--allow-write=${writable.join(",")}`,
-      "--allow-env=HOME",
-      "--allow-sys=homedir",
-    ],
-    env: { HOME: paths.home, NO_COLOR: "1", DENO_DIR: scriptsDenoDir(paths.run) },
+    flags,
+    env,
     cwd: dirname(script),
-    timeoutMs: SCRIPT_TIMEOUT_MS.sync,
+    timeoutMs: SCRIPT_TIMEOUT_MS.declared,
   };
 }
 
@@ -182,13 +292,24 @@ export function scopedArgv(run: ScopedRun): string[] {
 /**
  * Spawns a scoped run as the `deno` the bridge's `--allow-run=deno` resolved (by absolute path, because the runner's
  * own `PATH` would otherwise be used to find it; `Deno.execPath()` may name the Cellar path, which does not match)
- * with a cleared environment. `timeoutMs` (a mod's own, already capped) can only shorten the profile's deadline.
+ * with a cleared environment; a declared script as that deno under its sandbox (`sandbox-exec`, by the absolute path
+ * the bridge's `--allow-run=sandbox-exec` resolved), and never without one. `timeoutMs` (a mod's own, already capped)
+ * can only shorten the profile's deadline.
  */
 export async function runScoped(run: ScopedRun, timeoutMs = run.timeoutMs): Promise<ExecResult> {
   await Deno.mkdir(run.env.DENO_DIR, { recursive: true, mode: 0o700 });
+  let command = resolveAllowedCommand("deno");
+  let args = scopedArgv(run);
+  if (run.profile === "declared") {
+    if (run.confine === undefined) throw new Error("herdr-relay: a declared script runs only under the sandbox");
+    const denoDir = await Deno.realPath(run.env.DENO_DIR);
+    const confined = run.confine.sandbox.script({ ...run.confine.launch, denoDir, denoArgs: args });
+    command = resolveAllowedCommand(confined.command);
+    args = confined.args;
+  }
   return runCapped({
-    command: resolveAllowedCommand("deno"),
-    args: scopedArgv(run),
+    command,
+    args,
     cwd: run.cwd,
     env: run.env,
     clearEnv: true,

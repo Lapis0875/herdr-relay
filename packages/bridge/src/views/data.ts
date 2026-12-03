@@ -1,5 +1,5 @@
 /**
- * What the view manager needs from the `herdr` implementation (DESIGN-v2 §4 T09, DESIGN.md §5.4): the Mac's live data,
+ * What the view manager needs from the `herdr` implementation: the Mac's live data,
  * the layout it shows, and the handling of every mod call that is not a view's own. T09 implements {@link HerdrData};
  * the view manager owns sessions, copies, trees, handler ids, overlays, toasts and `run()` routing.
  *
@@ -116,7 +116,9 @@ export interface HerdrData {
   sessionClosed(session: string): void;
   /** Where `mod`'s overlays may open (its policy profile's `overlay`); absent: every mod opens on devices. */
   overlayFor?(mod: string): OverlayPlacement;
-  /** `hello.compat`: the running Herdr against the contract pins (OSS-PLAN §2.3); absent: `hello` goes without it. */
+  /**
+   * `hello.compat`: the running Herdr against the contract pins (COMPATIBILITY.md); absent: `hello` goes without it.
+   */
   compat?(): HelloCompat | undefined;
   /**
    * A mod's `playSound(path)` from a connected device session: the `sound.src` to send that device (the file passed

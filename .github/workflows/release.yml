@@ -1,9 +1,9 @@
-# Release (docs/OSS-PLAN.md §7.4 `release`, T43; decision O4). On a `v<version>` tag: fonts, device app bundle, the
+# Release (docs/INSTALL.md §2b; decision O4). On a `v<version>` tag: fonts, device app bundle, the
 # tarball and its sha256 (tools/release/build.ts; the tag must name CHANGELOG.md's version), then a GitHub release
 # with both files and the version's CHANGELOG section as its text. `deno task release:dry` runs the same build
 # locally without a tag and uploads nothing.
 #
-# Not run here: `herdr-app check mods/herdr-relay-mirror` (needs the Herdr app; Main-side before tagging).
+# Not run here: `herdr-app check mods/herdr-relay-mirror` (needs the Herdr app; run it on the Mac before tagging).
 
 name: release
 

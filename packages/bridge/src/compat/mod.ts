@@ -1,4 +1,4 @@
-/** Version and drift detection (OSS-PLAN §2.3, T46): contract pins, the start-time check, `hello.compat`, doctor. */
+/** Version and drift detection (COMPATIBILITY.md): contract pins, the start-time check, `hello.compat`, doctor. */
 
 export {
   type CommandsCapture,

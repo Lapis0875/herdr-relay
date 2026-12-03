@@ -4,7 +4,7 @@
   "seq": 1,
   "session": "s-9f2c",
   "layout": {
-    "name": "lstack-herdr",
+    "name": "workbench",
     "tree": {
       "id": "root",
       "type": "row",
@@ -32,7 +32,7 @@
   },
   "screens": {
     "v": 1,
-    "layout": "lstack-herdr",
+    "layout": "workbench",
     "class": "tablet-landscape",
     "routes": [
       {
@@ -83,7 +83,7 @@
   "scope": "act",
   "hosts": [
     { "folder": "workspace-chrome", "state": "running", "profile": "herdr-shipped" },
-    { "folder": "lstack-herdr-cockpit", "state": "starting", "profile": "lstack-herdr" },
+    { "folder": "workbench-board", "state": "starting", "profile": "workbench" },
     {
       "folder": "changes",
       "state": "failed",

@@ -1,7 +1,7 @@
 /**
- * Bridge-side policy (DESIGN-v2 §2): read roots and realpath checks, the load-time symlink audit, the exec allowlist
+ * Bridge-side policy (POLICY.md §2): read roots and realpath checks, the load-time symlink audit, the exec allowlist
  * E1–E16 with its scoped runners, the policy profiles that decide which rows and roots each mod folder gets
- * (OSS-PLAN §1), and the decision log. `run()` command classes live in `commands.json` (session code).
+ * (PROFILES.md), and the decision log. `run()` command classes live in `commands.json` (session code).
  */
 
 export * from "./decision.ts";

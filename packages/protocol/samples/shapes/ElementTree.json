@@ -256,7 +256,7 @@
     {
       "k": "view",
       "style": {},
-      "view": "lstack-herdr-cockpit:queue#2"
+      "view": "workbench-board:queue#2"
     }
   ]
 }

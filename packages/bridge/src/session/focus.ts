@@ -60,7 +60,7 @@ export class SessionFocus {
   /** A terminal focused through a layout terminal block rather than a pane (`pane.focus {terminal}` without a pane). */
   #block: string | null = null;
 
-  /** This device's `focused()`: Herdr's shape, resolved against the Mac's state. */
+  /** This device's `focused()`: Herdr's shape, resolved against the Mac's state; no `selection` (no terminal view). */
   current(w: SessionWorld): Focused | null {
     const space = this.#spaceOf(w);
     if (!space) return null;
@@ -78,6 +78,7 @@ export class SessionFocus {
       shown: pane && w.focused?.pane === pane.pane ? w.focused.shown : null,
       agent,
       cwd: pane?.cwd ?? null,
+      selection: null,
     };
   }
 

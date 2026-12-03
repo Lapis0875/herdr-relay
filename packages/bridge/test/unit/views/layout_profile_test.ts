@@ -10,7 +10,7 @@ import type { HerdrChange, HerdrData } from "../../../src/views/data.ts";
 import { ViewManager } from "../../../src/views/manager.ts";
 import { fixtureState } from "../../fixtures/state.ts";
 
-const tree: LayoutNode = JSON.parse(Deno.readTextFileSync("fixtures/layouts/lstack-herdr.json"));
+const tree: LayoutNode = JSON.parse(Deno.readTextFileSync("fixtures/layouts/workbench.json"));
 class Conn implements SessionConnection {
   readonly via = "local" as const;
   readonly bufferedAmount = 0;
@@ -38,7 +38,7 @@ async function harness(store = LayoutProfileStore.memory(), layoutTree: LayoutNo
   const state = fixtureState("fixtures/generic-home", ".tmp", "main");
   let listener: ((change: HerdrChange) => void) | undefined;
   const data: HerdrData = {
-    layout: () => ({ layout: { name: "lstack-herdr", tree: layoutTree }, clicks: null }),
+    layout: () => ({ layout: { name: "workbench", tree: layoutTree }, clicks: null }),
     world: () => ({ spaces: state.spaces, panes: state.panes, agents: state.agents, focused: state.focused }),
     commands: () => state.commands,
     hostState: (folder) => ({ ...state, folder }),
@@ -123,12 +123,12 @@ Deno.test("read device may set profile; other sessions receive screens; invalid 
     await open(other);
     await manager.message(a, { t: "layout", id: 1, action: "set", changes: [{ node: "sidebar", size: { px: 360 } }] });
     assertEquals(a.ack(1).ok, true);
-    assertEquals(store.section("same", "lstack-herdr", "desktop"), { sidebar: { px: 360 } });
+    assertEquals(store.section("same", "workbench", "desktop"), { sidebar: { px: 360 } });
     await delay(30);
     for (const conn of [a, b]) {
       assert(conn.messages.some((m) => m.t === "patch" && m.screens?.overridden?.includes("sidebar")), conn.id);
     }
-    assertEquals(store.section("other", "lstack-herdr", "desktop"), {});
+    assertEquals(store.section("other", "workbench", "desktop"), {});
     await manager.message(a, { t: "layout", id: 2, action: "set", changes: [{ node: "brand", size: { px: 100 } }] });
     await manager.message(a, {
       t: "layout",
@@ -142,7 +142,7 @@ Deno.test("read device may set profile; other sessions receive screens; invalid 
       assertEquals(a.ack(id).ok, false);
       assertEquals(a.ack(id).error, "refused");
     }
-    assertEquals(store.section("same", "lstack-herdr", "desktop"), { sidebar: { px: 360 } });
+    assertEquals(store.section("same", "workbench", "desktop"), { sidebar: { px: 360 } });
   } finally {
     manager.stop();
   }
@@ -175,8 +175,8 @@ Deno.test("mod resize uses authenticated event origin only; phone and transient 
   const a = new Conn("origin", "device-a", "act");
   const b = new Conn("other", "device-b", "act");
   const phone = new Conn("phone", "device-phone", "act");
-  const host = { folder: "lstack-herdr-cockpit", generation: 1 };
-  const copy = "lstack-herdr-cockpit:home-board";
+  const host = { folder: "workbench-board", generation: 1 };
+  const copy = "workbench-board:home-board";
   try {
     await open(a);
     await open(b);
@@ -220,13 +220,13 @@ Deno.test("mod resize uses authenticated event origin only; phone and transient 
         ...(origin ? { origin } : {}),
       });
     emit("sidebar", 420, token);
-    assertEquals(store.section("device-a", "lstack-herdr", "desktop"), { sidebar: { px: 420 } });
-    assertEquals(store.section("device-b", "lstack-herdr", "desktop"), {});
+    assertEquals(store.section("device-a", "workbench", "desktop"), { sidebar: { px: 420 } });
+    assertEquals(store.section("device-b", "workbench", "desktop"), {});
     emit("sidebar", 440);
     emit("sidebar", 450, { session: "origin" });
-    assertEquals(store.section("device-a", "lstack-herdr", "desktop"), { sidebar: { px: 420 } });
+    assertEquals(store.section("device-a", "workbench", "desktop"), { sidebar: { px: 420 } });
     emit("brand", 60, token);
-    assertEquals(store.section("device-a", "lstack-herdr", "desktop"), { sidebar: { px: 420 } });
+    assertEquals(store.section("device-a", "workbench", "desktop"), { sidebar: { px: 420 } });
     const originTree = manager.session(a.id)?.layout.tree;
     const otherTree = manager.session(b.id)?.layout.tree;
     assert(originTree && otherTree);
@@ -234,7 +234,7 @@ Deno.test("mod resize uses authenticated event origin only; phone and transient 
     assertEquals(otherTree.children?.[0].children?.find((n) => n.id === "brand")?.size, { px: 46 });
     const phoneToken = await click(phone, 2);
     emit("sidebar", 400, phoneToken);
-    assertEquals(store.section("device-phone", "lstack-herdr", "phone"), {});
+    assertEquals(store.section("device-phone", "workbench", "phone"), {});
   } finally {
     manager.stop();
   }
@@ -254,10 +254,10 @@ Deno.test("revocation ends sessions but a confirmed sweep deletes the persisted 
     manager.revokeDevice("device-a");
     await store.flush();
     assert((await Deno.stat(store.pathOf("device-a")!)).isFile);
-    assertEquals(store.section("device-a", "lstack-herdr", "desktop"), { sidebar: { px: 360 } });
+    assertEquals(store.section("device-a", "workbench", "desktop"), { sidebar: { px: 360 } });
     manager.retainDevices((id) => id === "local");
     await store.flush();
-    assertEquals(store.section("device-a", "lstack-herdr", "desktop"), {});
+    assertEquals(store.section("device-a", "workbench", "desktop"), {});
     try {
       await Deno.stat(store.pathOf("device-a")!);
       throw new Error("profile file remains");
@@ -275,8 +275,8 @@ Deno.test("a malformed devices list does not sweep saved profiles", async () => 
   await Deno.mkdir(".tmp", { recursive: true });
   const dir = await Deno.makeTempDir({ dir: ".tmp" });
   const profiles = await LayoutProfileStore.open(dir, () => {});
-  profiles.device("paired").put("lstack-herdr", "desktop", { sidebar: { px: 360 } });
-  profiles.device("local").put("lstack-herdr", "desktop", { sidebar: { px: 320 } });
+  profiles.device("paired").put("workbench", "desktop", { sidebar: { px: 360 } });
+  profiles.device("local").put("workbench", "desktop", { sidebar: { px: 320 } });
   await profiles.flush();
   const devices = new DeviceStore(dir);
   await Deno.writeTextFile(devices.path, "not valid JSON");
@@ -294,8 +294,8 @@ Deno.test("a malformed devices list does not sweep saved profiles", async () => 
   try {
     await delay(2300);
     assert(devices.error !== null);
-    assertEquals(profiles.section("paired", "lstack-herdr", "desktop"), { sidebar: { px: 360 } });
-    assertEquals(profiles.section("local", "lstack-herdr", "desktop"), { sidebar: { px: 320 } });
+    assertEquals(profiles.section("paired", "workbench", "desktop"), { sidebar: { px: 360 } });
+    assertEquals(profiles.section("local", "workbench", "desktop"), { sidebar: { px: 320 } });
   } finally {
     await server.shutdown();
     manager.stop();
@@ -327,7 +327,7 @@ Deno.test("weight pair is one rate-limited change and produces one screens patch
     assertEquals(conn.ack(20).ok, true);
     await delay(30);
     assertEquals(conn.messages.filter((m) => m.t === "patch" && m.screens).length, 1);
-    const before = store.section("pair", "lstack-herdr", "desktop");
+    const before = store.section("pair", "workbench", "desktop");
     assertEquals(before.spaces, { weight: 2 });
     assertEquals(before.agents, { weight: 3 });
     await manager.message(conn, {
@@ -341,7 +341,7 @@ Deno.test("weight pair is one rate-limited change and produces one screens patch
     });
     assertEquals(conn.ack(21).ok, false);
     assertStringIncludes(conn.ack(21).message ?? "", "over 20 layout changes per second");
-    assertEquals(store.section("pair", "lstack-herdr", "desktop"), before);
+    assertEquals(store.section("pair", "workbench", "desktop"), before);
   } finally {
     manager.stop();
   }
@@ -361,12 +361,12 @@ Deno.test("multi-change duplicate, wrong kind and cap refusals leave the whole p
     for (let i = 0; i < bad.length; i++) {
       await manager.message(conn, { t: "layout", id: i + 1, action: "set", changes: bad[i] });
       assertEquals(conn.ack(i + 1).ok, false);
-      assertEquals(store.section("atomic", "lstack-herdr", "desktop"), {});
+      assertEquals(store.section("atomic", "workbench", "desktop"), {});
     }
     const filler = "x".repeat(65440);
-    store.put("atomic", "lstack-herdr", "desktop", { [filler]: { px: 1 } });
+    store.put("atomic", "workbench", "desktop", { [filler]: { px: 1 } });
     manager.session(conn.id)!.reloadProfile();
-    const before = store.section("atomic", "lstack-herdr", "desktop");
+    const before = store.section("atomic", "workbench", "desktop");
     await manager.message(conn, {
       t: "layout",
       id: 3,
@@ -377,7 +377,7 @@ Deno.test("multi-change duplicate, wrong kind and cap refusals leave the whole p
       ],
     });
     assertEquals(conn.ack(3).ok, false);
-    assertEquals(store.section("atomic", "lstack-herdr", "desktop"), before);
+    assertEquals(store.section("atomic", "workbench", "desktop"), before);
   } finally {
     manager.stop();
   }
@@ -395,7 +395,7 @@ Deno.test("same-name layout edits send screens with current resize metadata", as
     await delay(30);
     const patch = conn.messages.find((m) => m.t === "patch" && m.screens);
     assert(patch && patch.t === "patch" && patch.screens);
-    assertEquals(patch.screens.layout, "lstack-herdr");
+    assertEquals(patch.screens.layout, "workbench");
     assertStringIncludes(JSON.stringify(patch.screens), '"resize":{"kind":"weight","collapsible":false}');
   } finally {
     manager.stop();
@@ -409,7 +409,7 @@ Deno.test("tailnet session ends on unreadable device list but profile survives u
   const paired = (await devices.add("tablet", "read")).device;
   const validDevices = await Deno.readTextFile(devices.path);
   const store = await LayoutProfileStore.open(dir, () => {});
-  store.put(paired.id, "lstack-herdr", "desktop", { sidebar: { px: 360 } });
+  store.put(paired.id, "workbench", "desktop", { sidebar: { px: 360 } });
   await store.flush();
   const { manager } = await harness(store);
   const portListener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
@@ -476,7 +476,7 @@ Deno.test("tailnet session ends on unreadable device list but profile survives u
     await delay(2300);
     assert(devices.error !== null);
     assertEquals(manager.session(sessionId), undefined);
-    assertEquals(store.section(paired.id, "lstack-herdr", "desktop"), { sidebar: { px: 360 } });
+    assertEquals(store.section(paired.id, "workbench", "desktop"), { sidebar: { px: 360 } });
     assert((await Deno.stat(store.pathOf(paired.id)!)).isFile);
     await Deno.writeTextFile(devices.path, validDevices);
     await delay(2300);
@@ -485,7 +485,7 @@ Deno.test("tailnet session ends on unreadable device list but profile survives u
     await devices.revoke(paired.id);
     await delay(2300);
     await store.flush();
-    assertEquals(store.section(paired.id, "lstack-herdr", "desktop"), {});
+    assertEquals(store.section(paired.id, "workbench", "desktop"), {});
     try {
       await Deno.stat(store.pathOf(paired.id)!);
       throw new Error("profile remains");

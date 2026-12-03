@@ -1,6 +1,6 @@
 /**
  * Policy outcomes shared by the read, exec and symlink policies: the refusal error, the exec result shape mods
- * receive, and the decision log (`<state>/log/policy.ndjson`, DESIGN-v2 §2: every decision `{folder, method, argv,
+ * receive, and the decision log (`<state>/log/policy.ndjson`, POLICY.md §2: every decision `{folder, method, argv,
  * decision}` plus the folder's policy profile, ring of 10 MiB). Rule ids are the protocol's `PolicyRule` so tests and
  * docs share them.
  */
@@ -33,7 +33,7 @@ export interface ExecResult {
 /** Exit code of a refused exec: "command cannot execute". Mods already handle non-zero codes. */
 export const REFUSED_EXIT_CODE = 126;
 
-/** The result a refused exec resolves with (DESIGN-v2 §2.3). */
+/** The result a refused exec resolves with (POLICY.md §2.3). */
 export function refusedResult(reason: string): ExecResult {
   return { code: REFUSED_EXIT_CODE, stdout: "", stderr: `herdr-relay: ${reason}` };
 }
@@ -50,7 +50,7 @@ export interface DecisionInput {
   rule: PolicyRule;
   reason?: string;
   session?: string;
-  /** The policy profile applied to `folder` (OSS-PLAN §1). */
+  /** The policy profile applied to `folder` (PROFILES.md). */
   profile?: string;
 }
 

@@ -3,10 +3,10 @@ import type { ClickState, CommandInfo, DeviceClass, LayoutNode } from "@herdr-re
 import type { SessionWorld } from "../../../src/session/focus.ts";
 import { Session } from "../../../src/session/session.ts";
 
-const tree: LayoutNode = JSON.parse(Deno.readTextFileSync("fixtures/layouts/lstack-herdr.json"));
-const clicks: ClickState = JSON.parse(Deno.readTextFileSync("fixtures/layouts/.state/lstack-herdr.json"));
+const tree: LayoutNode = JSON.parse(Deno.readTextFileSync("fixtures/layouts/workbench.json"));
+const clicks: ClickState = JSON.parse(Deno.readTextFileSync("fixtures/layouts/.state/workbench.json"));
 const commands: CommandInfo[] = JSON.parse(Deno.readTextFileSync("fixtures/herdr-app-commands.json"));
-const ctx = { modFolders: ["lstack-herdr-cockpit"], commands };
+const ctx = { modFolders: ["workbench-board"], commands };
 const tab = (id: string, index: number, active: boolean) => ({
   id,
   index,
@@ -47,7 +47,7 @@ function setup(device: DeviceClass) {
     id: device,
     scope: "act",
     device,
-    layout: { name: "lstack-herdr", tree },
+    layout: { name: "workbench", tree },
     clicks,
     world: () => world,
   });

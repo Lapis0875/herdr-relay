@@ -1,5 +1,5 @@
 /**
- * `<state>/environment.json` (OSS-PLAN §5 upgrade path, T44): the operating system and the `deno` the bridge last
+ * `<state>/environment.json` (docs/INSTALL.md §8): the operating system and the `deno` the bridge last
  * started with. The Seatbelt profile was derived for one macOS and one Deno (`src/hosts/seatbelt.template.sb`
  * header); when either changed since the last start, `herdr-relay start` prompts to re-run the derivation check and
  * `doctor` reports it. `start` rewrites the file every run; one with a higher `v` (a newer herdr-relay) is left alone.

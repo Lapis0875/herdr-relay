@@ -22,7 +22,7 @@ const overlays: Record<string, JsonObject> = {
   "machine-add": {},
 };
 
-/** Measured render-time calls from OSS-PLAN §2.1. Any new shape requires review. */
+/** Measured render-time calls of the shipped mods. Any new shape requires review. */
 function documentedCall(folder: string, method: string, args: JsonValue[]): boolean {
   if (method === "hc") {
     return ["spaces", "picker", "win98", "machine-add"].includes(folder) &&
@@ -117,7 +117,8 @@ async function compareOrUpdateGolden(path: string, actual: unknown, update: bool
   assertEquals(actual, expected, `Golden mismatch: ${path}`);
 }
 
-async function renderLayout(name: string, appHome = "fixtures/generic-home", privateRun = false) {
+async function renderLayout(name: string, appHome = "fixtures/generic-home", privateFolders?: string[]) {
+  const privateRun = privateFolders !== undefined;
   await Deno.mkdir(".tmp", { recursive: true });
   const run = await Deno.makeTempDir({ dir: resolve(".tmp"), prefix: `views-${name}-` });
   const state = fixtureState(appHome, ".tmp/fixture-home", name, "fixtures/generic-home");
@@ -130,17 +131,18 @@ async function renderLayout(name: string, appHome = "fixtures/generic-home", pri
     if (folder === "win98") props.role = "window";
     specs.set(`${folder}:pane:p1`, { props, placement: null });
   }
-  if (privateRun) {
-    // The private cockpit requires its own hub protocol and data; no synthetic success is claimed.
-    for (const copy of specs.keys()) if (copy.startsWith("lstack-herdr-cockpit:")) specs.delete(copy);
-    console.log("private cockpit copies skipped: no faithful fixture hub is available");
+  if (privateFolders) {
+    for (const copy of specs.keys()) {
+      if (privateFolders.some((folder) => copy.startsWith(`${folder}:`))) specs.delete(copy);
+    }
+    console.log("private fixture copies skipped: no faithful fixture hub is available");
   }
-  if (name === "main" && !privateRun) {
+  if (privateRun === false && name === "main") {
     for (const [folder, props] of Object.entries(overlays)) {
       specs.set(`${folder}:overlay:fixture`, { props: { ...props, overlay: "fixture" }, placement: null });
     }
   }
-  if (name === "win98" && !privateRun) {
+  if (privateRun === false && name === "win98") {
     for (const role of ["menu", "dialog", "mines", "sol"]) {
       const props = { role, overlay: `fixture-${role}`, ...(role === "dialog" ? { kind: "network" } : {}) };
       specs.set(`win98:overlay:fixture-${role}`, { props, placement: null });
@@ -287,7 +289,10 @@ for (const name of ["main", "terminals", "win98"]) {
   });
 }
 
-privateFixture("Seatbelt renders private lstack layout", (home) => renderLayout("lstack-herdr", home, true));
+privateFixture(
+  "Seatbelt renders private layout",
+  (home, config) => renderLayout(config.layout, home, config.skipFolders),
+);
 
 // Git writes, machine changes, URL opening and remote worktree forms need interaction.
 // Their allow/refusal variants are covered by the T49 policy tests, not these initial renders.

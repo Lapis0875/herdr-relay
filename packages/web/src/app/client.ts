@@ -1,7 +1,7 @@
 /**
  * The device's connection to the bridge (PROTOCOL.md §1): `GET api/hello` decides pairing vs app; each socket starts
  * with a one-time ticket (`GET api/ticket`), sends `hello {since}` and applies the bridge's `t`-messages, validated
- * with `@herdr-relay/protocol`, to the store. Reconnects back off 1 → 2 → 5 → 10 → 30 s (DESIGN.md §4) and resume
+ * with `@herdr-relay/protocol`, to the store. Reconnects back off 1 → 2 → 5 → 10 → 30 s (SECURITY.md §2) and resume
  * from the last `seq`; while the socket is down the last data stays on screen, marked stale, and is cached in
  * IndexedDB for the next launch. Requests carry ids; their acks resolve the returned promise or time out at 15 s.
  */
@@ -29,9 +29,9 @@ import { type AppState, getState, type LiveState, pushToast, setState, shownGrap
 import { playSound } from "./sound.ts";
 import { applyTheme } from "./theme.ts";
 
-/** Reconnect delays (DESIGN.md §4); the last one repeats. */
+/** Reconnect delays (SECURITY.md §2); the last one repeats. */
 export const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000] as const;
-/** A request without an ack by then is reported (DESIGN.md §4: 15 s, the core's default). */
+/** A request without an ack by then is reported (SECURITY.md §2: 15 s, the core's default). */
 export const ACK_TIMEOUT_MS = 15_000;
 /** A socket that has not received the bridge's `hello` by then is dropped and retried. */
 export const HELLO_TIMEOUT_MS = 15_000;

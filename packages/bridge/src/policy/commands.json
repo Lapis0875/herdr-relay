@@ -1,9 +1,9 @@
 {
   "$comment": [
-    "run() command classes (DESIGN-v2 §2.4, D3). Seed: fixtures/herdr-app-commands.json (herdr-app commands, Herdr app 0.1.13, 71 names).",
+    "run() command classes (POLICY.md §2.4, D3). Seed: fixtures/herdr-app-commands.json (herdr-app commands, Herdr app 0.1.13, 71 names).",
     "Loaded and checked by packages/bridge/src/session/commands.ts: a name in two classes is an error; a name in none (and not a loaded mod's `<folder>.<command>`) is refused and logged.",
     "session: applied to the device's own session (navigator, layout clicks, focus, overlays); never sent to the Mac. Herdr: 'Selection, focus, zoom and settled state belong to this screen only'.",
-    "structural: refused on devices with a toast; the value names the refusal text in `refusals`. Covers D3 structure plus commands that act on the Mac's own window, dialogs, clipboard or app lifecycle (DESIGN-v2 lists app.quit and window.* here).",
+    "structural: refused on devices with a toast; the value names the refusal text in `refusals`. Covers D3 structure plus commands that act on the Mac's own window, dialogs, clipboard or app lifecycle (POLICY.md §2.4 lists app.quit and window.* here).",
     "passthrough: `herdr-app do <name> <json>` (E9), act scope only; `fill` lists optional arguments the session fills from its own focus so the command acts on what the device shows, not on the Mac's focus.",
     "mod: dynamic, not listed: `<loaded mod folder>.<command>` delivers `<command>` to that folder's copies' nextCommand(); read scope refused."
   ],
@@ -58,6 +58,10 @@
     "terminal.paste": "mac-window",
     "terminal.paste_image": "mac-window",
     "terminal.search": "mac-window",
+    "terminal.select": "mac-window",
+    "terminal.adjust_selection": "mac-window",
+    "terminal.clear_selection": "mac-window",
+    "terminal.select_all": "mac-window",
     "app.help": "mac-window",
     "app.welcome": "mac-window",
     "app.whats_new": "mac-window",

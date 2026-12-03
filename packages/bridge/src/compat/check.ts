@@ -1,5 +1,5 @@
 /**
- * Version and drift detection (OSS-PLAN §2.3, T46). At start the bridge observes the running Herdr's contract
+ * Version and drift detection (COMPATIBILITY.md). At start the bridge observes the running Herdr's contract
  * surfaces, reading its app home only: `herdr.d.ts`, the newest `gpui-kit.d.ts` among the shipped mods' folders,
  * `installed.json` (Herdr's hash of every shipped file), and what `herdr-app commands` lists. {@link compatReport}
  * compares them with the pins of the running version, else of the newest pinned one (`./pins.ts`). The outcome goes

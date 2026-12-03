@@ -2,9 +2,9 @@
  * Element trees.
  *
  * - `RecordedTree` — what a mod host records for one render of one copy (control `tree` message): the element calls in
- *   order, as the gpui-kit/gpui-base shims saw them (DESIGN-v2 §1.5, spike shape kept).
+ *   order, as the gpui-kit/gpui-base shims saw them (PROTOCOL.md §2, spike shape kept).
  * - `ElementTree` — what a device renders (`view.tree`, `patch` ops): CSS styles, refinement states, native motion,
- *   handler ids, widgets (DESIGN.md §5.2 node + `k:"error"`).
+ *   handler ids, widgets (PROTOCOL.md §1 node + `k:"error"`).
  * - `toElementTree()` — the conversion, using the GPUI style parser (`gpui-style.ts`).
  */
 
@@ -374,7 +374,7 @@ const _elementNodeMatches: Same<Static<typeof elementNodeBody>, ElementNode> = t
 
 export const ElementTreeSchema = ElementNodeSchema;
 
-/** The node a block shows when it cannot render (DESIGN-v2 §1.6: `{k:"error", folder, reason}`). */
+/** The node a block shows when it cannot render (SECURITY.md §1.6: `{k:"error", folder, reason}`). */
 export function errorNode(reason: string, folder?: string): ErrorNode {
   return folder === undefined ? { k: "error", style: {}, reason } : { k: "error", style: {}, reason, folder };
 }
@@ -592,6 +592,11 @@ class Converter {
           return;
         }
         case "attr": {
+          // A native file drag source (Herdr 0.1.16): its Mac file paths never go to a device.
+          if (name === "drag_paths") {
+            this.note(at, name, "a Mac file drag source; not sent to devices");
+            return;
+          }
           const value = args.length === 0 ? true : args.length === 1 ? args[0] : args;
           if (name === "track_scroll" && typeof value === "object" && value !== null && !Array.isArray(value)) {
             // A scroll handle with a request: the handle id stays an attr, the request becomes `scrollTo`.
@@ -640,7 +645,8 @@ class Converter {
       const key = Object.hasOwn(HANDLER_KEYS, h.event) ? HANDLER_KEYS[h.event] : undefined;
       const first = h.args?.[0];
       if (key === undefined) {
-        this.note(at, h.event, "not a gpui-kit event handler");
+        const known = Object.hasOwn(BEHAVIOURAL_METHODS, h.event) && BEHAVIOURAL_METHODS[h.event] === "handler";
+        this.note(at, h.event, known ? "a gpui-kit event devices do not report" : "not a gpui-kit event handler");
       } else if (key === "mousedown" || key === "mouseup") {
         const button = BUTTONS.find((b) => b === first);
         if (button === undefined) this.note(at, h.event, `expects a mouse button, got ${JSON.stringify(first)}`);

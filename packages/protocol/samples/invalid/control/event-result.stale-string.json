@@ -1,6 +1,6 @@
 {
   "t": "event-result",
-  "copy": "lstack-herdr-cockpit:activity",
+  "copy": "workbench-board:activity",
   "handler": 7,
   "ok": false,
   "stale": "render 11 is not current",

@@ -1,5 +1,5 @@
 /**
- * Web Push subscription (D11, DESIGN.md §4 "Push"): the service worker (`sw.js`, scope `/herdr-relay/`) holds the
+ * Web Push subscription (D11, SECURITY.md §2 "Push"): the service worker (`sw.js`, scope `/herdr-relay/`) holds the
  * subscription, the bridge's VAPID key comes from `GET push/key` (T11) and the subscription goes to the bridge as
  * `push.sub` over the socket — again after every `hello`, so a bridge restart or a rotated subscription is picked up.
  * `push.test` asks the bridge for one notification to this device's subscriptions. iPhone and iPad deliver Web Push

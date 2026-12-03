@@ -1,5 +1,5 @@
 /**
- * Terminal relay (DESIGN-v2 T11, PROTOCOL.md §1): device sockets ⇄ herdr-core terminal streams over the T03
+ * Terminal relay (PROTOCOL.md §1): device sockets ⇄ herdr-core terminal streams over the T03
  * {@link CoreClient}. Modelled on Shepherdr `service/terminal.ts`.
  *
  * - `term.open {terminal, mode}` attaches **observe** at the terminal's own size, announces
@@ -12,8 +12,8 @@
  * - `mode:"type"` (an `act` device) lets the device's binary frames on that channel type into the terminal. Typing
  *   uses a separate `type` attach at the terminal's own size, opened on the first keystroke and closed after
  *   {@link TYPE_IDLE_MS} without one, on any size change, and before typing at a size it no longer has. A type
- *   attach whose size turns out stale (the terminal changed size between `terminal.get` and the attach,
- *   AMENDMENTS-c1 §T03) is closed before a byte is typed and retried at the new size.
+ *   attach whose size turns out stale (the terminal changed size between `terminal.get` and the attach) is closed
+ *   before a byte is typed and retried at the new size.
  * - Backpressure: a terminal whose next frame would push the socket's queued bytes past {@link MAX_BUFFERED_BYTES}
  *   (1 MiB) is detached (its stream closed); once the socket drained to {@link RESUME_BUFFERED_BYTES} it re-attaches
  *   with a fresh `term.size` and paint. Terminal bytes are never dropped from the middle of a stream.

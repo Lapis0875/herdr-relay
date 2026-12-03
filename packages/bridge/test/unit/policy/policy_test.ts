@@ -1,13 +1,18 @@
 import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
+import type { PolicyProfile } from "@herdr-relay/protocol";
+import { seatbeltSandbox } from "../../../src/hosts/seatbelt.ts";
 import {
   decideExec,
   decideHerdrAppDo,
   type ExecRequest,
+  FolderPolicies,
   type PolicyContext,
+  policyContext,
   policyExec,
   policyReadTextFile,
   PolicyRefusal,
+  ProfileSet,
   ReadRoots,
   resolveAsset,
   resolveDirUnderRoots,
@@ -29,8 +34,8 @@ async function fixture(fn: (ctx: PolicyContext, dir: string) => void | Promise<v
     const app = join(root, "app");
     for (
       const path of [
-        "mods/lstack-herdr-cockpit",
-        "mods/lstack-herdr/components",
+        "mods/workbench-board",
+        "mods/workbench/tools",
         "data/cockpit/show",
         "repo/.git",
         "icons",
@@ -40,9 +45,9 @@ async function fixture(fn: (ctx: PolicyContext, dir: string) => void | Promise<v
     }
     for (
       const path of [
-        "mods/lstack-herdr-cockpit/lh-scan.mjs",
-        "mods/lstack-herdr/components/lh-scan.mjs",
-        "mods/lstack-herdr/sync.mjs",
+        "mods/workbench-board/scan.mjs",
+        "mods/workbench/tools/scan.mjs",
+        "mods/workbench/sync.mjs",
         "input.png",
         "icons/a.svg",
       ]
@@ -53,7 +58,7 @@ async function fixture(fn: (ctx: PolicyContext, dir: string) => void | Promise<v
     const ctx: PolicyContext = {
       roots,
       paths: { home: root, appHome: app, state: join(root, "state"), run: join(root, "run"), repo: root },
-      loadedFolders: new Set(["lstack-herdr", "lstack-herdr-cockpit"]),
+      loadedFolders: new Set(["workbench", "workbench-board"]),
       cockpit: null,
       env: { PATH: "/bin" },
       log: () => {},
@@ -74,35 +79,94 @@ async function refused(ctx: PolicyContext, command: string, argv: string[], extr
   assertEquals((await plan(ctx, command, argv, extra)).kind, "refuse", `${command} ${argv.join(" ")}`);
 }
 
-Deno.test("E1 known loaded scans, arguments and scope of folders", () =>
-  fixture(async (ctx) => {
-    for (const script of ["mods/lstack-herdr-cockpit/lh-scan.mjs", "mods/lstack-herdr/components/lh-scan.mjs"]) {
+/**
+ * The scripts `fixture` makes, declared for their two folders (E1 run forms, an E2 refuse form). A valid profile
+ * enables the row of each form it declares, so a disabled E1 or E2 never reaches classification.
+ */
+const SCRIPTS_PROFILE: PolicyProfile = {
+  id: "scripts",
+  folders: ["workbench", "workbench-board"],
+  reads: { appHome: ["**"] },
+  exec: { rows: ["E1", "E2"] },
+  scripts: {
+    "mods/workbench-board/scan.mjs": { subcommands: ["tree", "detail"], maxArgs: 3 },
+    "mods/workbench/tools/scan.mjs": { subcommands: ["tree"], maxArgs: 3 },
+    "mods/workbench/sync.mjs": { refuse: "Run Sync on the Mac" },
+  },
+};
+
+/** `ctx` deciding through {@link SCRIPTS_PROFILE} as the folders' only (user) profile. */
+function withProfile(ctx: PolicyContext): PolicyContext {
+  const profiles = new ProfileSet([{ profile: SCRIPTS_PROFILE, source: "user", file: "policy_test.ts" }], () => {});
+  const { home, appHome } = ctx.paths;
+  return policyContext(ctx, new FolderPolicies(profiles, { home, appHome, spaceFolders: [], cockpit: null }));
+}
+
+Deno.test("E1 declared scripts of loaded folders, subcommands, arguments and folder scope", () =>
+  fixture(async (base) => {
+    const ctx = withProfile({
+      ...base,
+      scriptSandbox: await seatbeltSandbox("/usr/bin/true").prepare(join(base.paths.home, "run")),
+    });
+    for (const folder of ["workbench-board", "workbench"]) {
+      const script = folder === "workbench" ? "mods/workbench/tools/scan.mjs" : "mods/workbench-board/scan.mjs";
       const path = join(ctx.paths.appHome, script);
-      const p = await plan(ctx, "node", [path, "tree", "a", "b", "c"]);
+      const own = { folder };
+      const p = await plan(ctx, "node", [path, "tree", "a", "b", "c"], own);
       assertEquals(p.kind, "script");
-      if (p.kind === "script") assertEquals(p.run.profile, "lh-scan");
-      await refused(ctx, "node", [path, "tree", "-x"]);
-      await refused(ctx, "node", [path, "tree", "a", "b", "c", "d"]);
-      await refused({ ...ctx, loadedFolders: new Set() }, "node", [path, "tree"]);
+      if (p.kind === "script") {
+        assertEquals(p.rule, "E1");
+        assertEquals(p.run.profile, "declared");
+        assertEquals(p.run.script, path);
+        assertEquals(p.run.args, ["tree", "a", "b", "c"]);
+      }
+      for (
+        const args of [["tree", "-x"], ["tree", "a", "b", "c", "d"], ["purge"], ["constructor"], []]
+      ) {
+        const r = await plan(ctx, "node", [path, ...args], own);
+        assertEquals(r.kind === "refuse" && r.rule, "E1", args.join(" "));
+      }
+      const unloaded = await plan({ ...ctx, loadedFolders: new Set() }, "node", [path, "tree"], own);
+      assertEquals(unloaded.kind === "refuse" && unloaded.rule, "E3");
+      const other = folder === "workbench" ? "workbench-board" : "workbench";
+      const foreign = await plan(ctx, "node", [path, "tree"], { folder: other });
+      assertEquals(foreign.kind === "refuse" && foreign.rule, "E3", `${other} running ${script}`);
     }
   }));
-Deno.test("E2 sync defaults to refusal and requires act even when enabled", () =>
-  fixture(async (ctx) => {
-    const args = [join(ctx.paths.appHome, "mods/lstack-herdr/sync.mjs"), "--json"];
-    await refused(ctx, "node", args);
-    const enabled = { ...ctx, decisions: { ...USER_DECISIONS, syncFromDevices: true } };
-    assertEquals((await plan(enabled, "node", args)).kind, "sync");
-    await refused(enabled, "node", args, { scope: "read" });
-    await refused(enabled, "node", [args[0], "--home=/tmp"]);
-  }));
-Deno.test("E3 node flags and foreign scripts are refused", () =>
-  fixture(async (ctx) => {
+Deno.test("E2 a refuse-form script is refused with its reason for every scope and argument", () =>
+  fixture(async (base) => {
+    const ctx = withProfile(base);
+    const sync = join(ctx.paths.appHome, "mods/workbench/sync.mjs");
     for (
-      const args of [["-e", "1"], ["--loader", "x"], ["/tmp/foreign.js"], [
-        join(ctx.paths.appHome, "mods/other/lh-scan.mjs"),
-        "tree",
-      ]]
-    ) await refused(ctx, "node", args);
+      const [args, scope] of [[["--json"], "act"], [["--json"], "read"], [["--home=/tmp"], "act"], [[], "act"]] as const
+    ) {
+      assertEquals(await plan(ctx, "node", [sync, ...args], { folder: "workbench", scope }), {
+        kind: "refuse",
+        rule: "E2",
+        reason: "Run Sync on the Mac",
+      });
+    }
+    // Without a profile no script is declared.
+    const none = await plan(base, "node", [sync, "--json"], { folder: "workbench" });
+    assertEquals(none.kind === "refuse" && none.rule, "E3");
+  }));
+Deno.test("E3 node flags, undeclared and foreign scripts are refused", () =>
+  fixture(async (base) => {
+    const ctx = withProfile(base);
+    for (
+      const args of [
+        ["-e", "1"],
+        ["--loader", "x"],
+        ["/tmp/foreign.js"],
+        [join(ctx.paths.appHome, "mods/other/scan.mjs"), "tree"],
+        [join(ctx.paths.appHome, "mods/workbench/main.js"), "tree"],
+      ]
+    ) {
+      for (const c of [base, ctx]) {
+        const r = await plan(c, "node", args, { folder: "workbench" });
+        assertEquals(r.kind === "refuse" && r.rule, "E3", args.join(" "));
+      }
+    }
   }));
 Deno.test("E4 git read controls and dangerous options", () =>
   fixture(async (ctx) => {

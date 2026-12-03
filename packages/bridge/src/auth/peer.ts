@@ -3,7 +3,7 @@
  * opened by tailscaled — root (Linux, the standalone macOS build's system extension) or this user (the App Store
  * build's `IPNExtension`) — because another account on the computer could reach 127.0.0.1 and send the header itself.
  * Only the exact connection counts: caller `127.0.0.1:<port>` → `127.0.0.1:<service>`, ESTABLISHED; none or several
- * owners mean "not believed". The platform picks the strategy (`../platform.ts`, G11).
+ * owners mean "not believed". The platform picks the strategy (`../platform.ts`).
  *
  * `netstat-lsof` (macOS). Two sources, because macOS 27 hides the TCP socket table (`netstat`'s sysctl) from processes
  * started under a non-platform binary such as deno — measured: `netstat -anv -p tcp` prints nothing when run from deno,

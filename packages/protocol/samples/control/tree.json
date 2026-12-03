@@ -238,7 +238,7 @@
         }
       },
       {
-        "entity": "lstack-herdr-cockpit:queue#2"
+        "entity": "workbench-board:queue#2"
       }
     ]
   }

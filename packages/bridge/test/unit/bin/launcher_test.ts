@@ -1,11 +1,13 @@
-import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { cli } from "../../../bin/herdr-relay.ts";
 import { doctor } from "../../../bin/doctor.ts";
 import { type LauncherHost, REPO } from "../../../bin/host.ts";
 import { bridgeArgs } from "../../../bin/start.ts";
+import { autostartLogOf, autostartRunArgs, launcherOf } from "../../../bin/autostart.ts";
 import { resolvePlatform } from "../../../src/platform.ts";
 import type { TailscaleRun } from "../../../src/auth/tailscale.ts";
+import { autostartConfig } from "../../../../../mods/herdr-relay-mirror/autostart.js";
 
 const home = "/Users/example";
 const tmp = "/private/tmp/example/";
@@ -253,6 +255,175 @@ Deno.test("start reports environment changes and records the new environment", a
     assertEquals(recorded.osVersion, "26.4 (25E1)");
     assertEquals(recorded.deno.version, "2.9.7");
     assert((await run(["start"], state, host({ HOME: root, TMPDIR: "/tmp" }))).err === "");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("start lease appends only the bridge lease argument", async () => {
+  const root = await temp();
+  try {
+    const h = host({ HOME: root, TMPDIR: tmp });
+    const calls: string[][] = [];
+    h.runBridge = (args) => {
+      calls.push(args);
+      return Promise.resolve(0);
+    };
+    const plain = await run(["start", "--print-flags"], root, h);
+    const leased = await run(["start", "--lease", "--print-flags"], root, h);
+    assertEquals(leased.out, `${plain.out} --lease`);
+    assertEquals(leased.code, 0);
+    assertEquals((await run(["start"], root, h)).code, 0);
+    assertEquals((await run(["start", "--lease"], root, h)).code, 0);
+    assertEquals(calls[1], [...calls[0], "--lease"]);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("autostart on and off preserve newer records and require PATH", async () => {
+  const root = await temp();
+  try {
+    const state = join(root, "state"), file = join(state, "autostart.json");
+    const h = host({ HOME: root, PATH: "/fake/bin:/usr/bin" });
+    assertEquals((await run(["autostart", "on"], state, h)).code, 0);
+    const first = await Deno.readTextFile(file);
+    assertEquals(JSON.parse(first), { v: 1, launcher: launcherOf(REPO), path: "/fake/bin:/usr/bin" });
+    assertEquals(autostartConfig(first), { launcher: launcherOf(REPO), path: "/fake/bin:/usr/bin" });
+    assertEquals((await Deno.stat(file)).mode! & 0o777, 0o600);
+    assertEquals((await run(["autostart", "on"], state, h)).code, 0);
+    assertEquals(await Deno.readTextFile(file), first);
+    const newer = '{"v":2,"future":true}\n';
+    await Deno.writeTextFile(file, newer);
+    assertEquals((await run(["autostart", "on"], state, h)).code, 1);
+    assertEquals(await Deno.readTextFile(file), newer);
+    for (const path of [undefined, ""]) {
+      const values: Record<string, string> = { HOME: root };
+      if (path !== undefined) values.PATH = path;
+      assertEquals((await run(["autostart", "on"], state, host(values))).code, 2);
+      assertEquals(await Deno.readTextFile(file), newer);
+    }
+    assertEquals((await run(["autostart", "off"], state, h)).code, 0);
+    await assertRejects(() => Deno.stat(file), Deno.errors.NotFound);
+    assertEquals((await run(["autostart", "off"], state, h)).code, 0);
+    assertEquals((await run(["autostart"], state, h)).code, 2);
+    assertEquals((await run(["autostart", "bogus"], state, h)).code, 2);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("autostart run uses hc once or resolves name collision with one retry", async () => {
+  const root = await temp();
+  try {
+    const state = join(root, "state"), h = host({ HOME: root, PATH: "/fake/bin" });
+    const calls: { command: string; args: string[]; cwd?: string }[] = [];
+    let replies: { code: number; stdout: string; stderr: string }[] = [];
+    h.exec = (command, args, cwd) => {
+      calls.push({ command, args, cwd });
+      return Promise.resolve(replies.shift()!);
+    };
+    assertEquals((await run(["autostart", "run"], state, h)).code, 0);
+    assertEquals(calls, []);
+    assertEquals((await run(["autostart", "on"], state, h)).code, 0);
+    const args = autostartRunArgs(launcherOf(REPO), autostartLogOf(root));
+    assertEquals(args, [
+      "run",
+      "--bg",
+      "--json",
+      "--no-parent",
+      "--rm",
+      "--name",
+      "herdr-relay",
+      "--",
+      "/bin/sh",
+      "-c",
+      'echo "--- herdr-relay autostart $(date) ---" >>"$2"; exec /bin/sh "$1" start --lease >>"$2" 2>&1',
+      "herdr-relay",
+      launcherOf(REPO),
+      join(root, "Library/Logs/herdr-relay.log"),
+    ]);
+    const ok = { code: 0, stdout: "", stderr: "" };
+    const taken = { code: 1, stdout: "", stderr: "name_taken" };
+    replies = [ok];
+    assertEquals((await run(["autostart", "run"], state, h)).code, 0);
+    assertEquals(calls.splice(0), [{ command: "hc", args, cwd: REPO }]);
+    const get = ["get", "herdr-relay", "--json"];
+    const rm = ["rm", "t9"];
+    const live = { code: 0, stdout: '{"state":"live"}', stderr: "" };
+    const finished = { code: 0, stdout: '{"state":"exited","address":"t9"}', stderr: "" };
+    const check = async (
+      responses: typeof replies,
+      expectedCode: number,
+      sequence: string[][],
+    ) => {
+      replies = responses;
+      assertEquals((await run(["autostart", "run"], state, h)).code, expectedCode);
+      const actual = calls.splice(0);
+      assertEquals(actual, sequence.map((argv) => ({ command: "hc", args: argv, cwd: REPO })));
+      assertEquals(actual.some((call) => call.args[0] === "kill"), false);
+      assertEquals(replies, []);
+    };
+    await check([taken, live], 0, [args, get]);
+    for (
+      const response of [
+        { code: 1, stdout: "", stderr: "not found" },
+        { code: 0, stdout: "not JSON", stderr: "" },
+        { code: 0, stdout: '{"address":"t9"}', stderr: "" },
+        { code: 0, stdout: '{"state":"exited"}', stderr: "" },
+        { code: 0, stdout: '{"state":"exited","address":""}', stderr: "" },
+        { code: 0, stdout: '{"state":"exited","address":"-option"}', stderr: "" },
+        { code: 0, stdout: '{"state":"exited","address":"bad address"}', stderr: "" },
+      ]
+    ) {
+      await check([taken, response], 1, [args, get]);
+    }
+    const rmGone = { code: 3, stdout: "", stderr: "not_found" };
+    await check([taken, finished, rmGone, ok], 0, [args, get, rm, args]);
+    await check([taken, finished, ok, taken, live], 0, [args, get, rm, args, get]);
+    await check([taken, finished, ok, taken, finished], 1, [args, get, rm, args, get]);
+    replies = [{ code: 1, stdout: "", stderr: "failure" }];
+    assertEquals((await run(["autostart", "run"], state, h)).code, 1);
+    h.exec = () => Promise.reject(new Error("cannot execute"));
+    assertEquals((await run(["autostart", "run"], state, h)).code, 1);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("doctor reports autostart off, current, foreign, and invalid records", async () => {
+  const root = await temp();
+  try {
+    const state = join(root, "state");
+    await Deno.mkdir(state);
+    const h = host({ HOME: root, PATH: "/usr/bin" });
+    const check = async () => {
+      const lines: string[] = [];
+      await doctor({
+        host: h,
+        stateDir: state,
+        port: 7781,
+        tailscale: noTailscale,
+        out: (s) => lines.push(s),
+        compat: () => Promise.resolve([]),
+        fetch: () => Promise.resolve(Response.json({ state: "fresh", relayMod: "0.2.0", outdated: false })),
+      });
+      return lines.join("\n");
+    };
+    assertMatch(await check(), /^info\s+autostart: off/m);
+    assertEquals((await run(["autostart", "on"], state, h)).code, 0);
+    assertMatch(await check(), /^warn\s+autostart: on .*not running/m);
+    await Deno.writeTextFile(join(state, "mirror-endpoint.json"), JSON.stringify({ port: 7781, pid: 1 }));
+    await Deno.writeTextFile(join(state, "token"), "a".repeat(48));
+    assertMatch(await check(), /^ok\s+autostart: on/m);
+    const file = join(state, "autostart.json");
+    await Deno.writeTextFile(
+      file,
+      JSON.stringify({ v: 1, launcher: "/other/packages/bridge/bin/herdr-relay", path: "/bin" }),
+    );
+    assertMatch(await check(), /^warn\s+autostart:.*names \/other/m);
+    await Deno.writeTextFile(file, JSON.stringify({ v: 1, launcher: launcherOf(REPO) }));
+    assertMatch(await check(), /^warn\s+autostart:.*autostart on/m);
   } finally {
     await Deno.remove(root, { recursive: true });
   }

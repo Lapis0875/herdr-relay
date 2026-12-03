@@ -1,5 +1,5 @@
 /**
- * `main.ts --self-test` (DESIGN-v2 §5.3 S32): run with the bridge's production flags, it attempts what the bridge must
+ * `main.ts --self-test` (SECURITY.md §3 S32): run with the bridge's production flags, it attempts what the bridge must
  * never be able to do and prints one JSON line per probe on stdout, `{"probe", "blocked", "error"}`; the exit code is 0
  * only when every probe was blocked.
  *

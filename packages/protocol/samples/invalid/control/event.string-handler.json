@@ -1,6 +1,6 @@
 {
   "t": "event",
-  "copy": "lstack-herdr-cockpit:activity",
+  "copy": "workbench-board:activity",
   "handler": "h1",
   "args": [],
   "origin": { "session": "s-9f2c" }

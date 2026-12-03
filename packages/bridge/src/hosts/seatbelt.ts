@@ -1,18 +1,20 @@
 /**
- * Seatbelt, the macOS mod-host sandbox provider ({@link seatbeltSandbox}, `./sandbox.ts`; DESIGN-v2 §1.3): one
- * deny-by-default profile per mod folder, generated from `seatbelt.template.sb` into `<run>/seatbelt/<folder>.sb`. Every
- * path is a real path. The deno runtime closure (its binary, the non-system dylibs it loads and the links on the way) is
- * measured once per bridge run by `scripts/deno-runtime.ts`, run under the same `deno` the hosts use, because the
+ * Seatbelt, the macOS sandbox provider ({@link seatbeltSandbox}, `./sandbox.ts`; SECURITY.md §1.3): one
+ * deny-by-default profile per mod folder, generated from `seatbelt.template.sb` into `<run>/seatbelt/<folder>.sb`, and
+ * one per run of a declared script (rule E1), generated from `seatbelt-script.template.sb` and passed inline. Every
+ * path is a real path. The deno runtime closure (its binary, the non-system dylibs it loads and the links on the way)
+ * is measured once per bridge run by `scripts/deno-runtime.ts`, run under the same `deno` the hosts use, because the
  * bridge's own `--allow-read` does not cover the deno install.
  *
  * A host then runs as `sandbox-exec -f <profile> <runtime.exec> run <§1.2 mod-host flags>` with its working directory
- * set to the mod folder (spawned by the name `sandbox-exec`, the bridge's `--allow-run` entry).
+ * set to the mod folder, a declared script as `sandbox-exec -p <profile> <runtime.exec> run <scoped flags> <script>`
+ * (spawned by the name `sandbox-exec`, the bridge's `--allow-run` entry).
  */
 
 import { dirname, fromFileUrl, join } from "@std/path";
 import { within } from "../policy/paths.ts";
 import { resolveAllowedCommand } from "../policy/spawn.ts";
-import type { Sandbox } from "./sandbox.ts";
+import type { Sandbox, ScriptLaunch } from "./sandbox.ts";
 
 /** The subdirectory of `<run>` holding the profiles. */
 const PROFILE_DIR = "seatbelt";
@@ -47,6 +49,7 @@ export interface SeatbeltInput {
 }
 
 const TEMPLATE_URL = new URL("./seatbelt.template.sb", import.meta.url);
+const SCRIPT_TEMPLATE_URL = new URL("./seatbelt-script.template.sb", import.meta.url);
 const RUNTIME_SCRIPT = new URL("../../scripts/deno-runtime.ts", import.meta.url);
 
 /** An SBPL string literal; paths with control characters are refused rather than escaped. */
@@ -58,8 +61,37 @@ function quote(path: string): string {
   return `"${path.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
 }
 
-const filters = (kind: "literal" | "subpath", paths: Iterable<string>) =>
-  [...new Set(paths)].sort().map((p) => `(${kind} ${quote(p)})`).join(" ");
+/** SBPL filters for `paths`; throws when there are none (a rule without a filter applies to every path). */
+function filters(kind: "literal" | "subpath", paths: Iterable<string>): string {
+  const list = [...new Set(paths)].sort();
+  if (list.length === 0) throw new Error(`seatbelt: a rule would have no ${kind} filter`);
+  return list.map((p) => `(${kind} ${quote(p)})`).join(" ");
+}
+
+/** Rules that apply without a filter on purpose: the default and forking (which has no path to filter by). */
+const FILTERLESS: Readonly<Record<string, readonly string[]>> = { allow: ["process-fork"], deny: ["default"] };
+
+/**
+ * Fills every double-braced placeholder of `template`; throws when one has no value, or when the result has an
+ * `allow`/`deny` rule without a filter beyond {@link FILTERLESS} (`(allow file-read-metadata)` allows every path).
+ */
+function fill(template: string, values: Readonly<Record<string, string>>): string {
+  const profile = template.replace(/\{\{([A-Z_]+)\}\}/g, (m, name: string) => {
+    if (!Object.hasOwn(values, name)) throw new Error(`seatbelt: template placeholder ${m} has no value`);
+    return values[name];
+  });
+  const rules = profile.split("\n").filter((line) => !line.trimStart().startsWith(";")).join("\n");
+  for (const [rule, action, operations] of rules.matchAll(/\((allow|deny)((?:\s+[\w*-]+)+)\s*\)/g)) {
+    if (operations.trim().split(/\s+/).some((op) => !FILTERLESS[action].includes(op))) {
+      throw new Error(`seatbelt: ${rule} has no filter`);
+    }
+  }
+  return profile;
+}
+
+/** `(allow <operations> <filters>)`, or a comment when there is nothing to allow: a rule without a filter allows all. */
+const allowRule = (operations: string, kind: "literal" | "subpath", paths: readonly string[]) =>
+  paths.length === 0 ? ";; (none)" : `(allow ${operations} ${filters(kind, paths)})`;
 
 /** The profile text for one host. Throws when the template has a placeholder this generator does not fill. */
 export function seatbeltProfile(template: string, input: SeatbeltInput): string {
@@ -70,17 +102,51 @@ export function seatbeltProfile(template: string, input: SeatbeltInput): string 
     throw new Error("seatbelt: the host's working directory must be inside the mod folder or the modhost package");
   }
   const { runtime } = input;
-  const values: Record<string, string> = {
+  return fill(template, {
     DENO_EXEC: filters("literal", [runtime.exec, runtime.real]),
     DENO_FILES: filters("literal", runtime.files),
-    DENO_LINKS: filters("literal", runtime.links),
+    DENO_LINK_RULES: allowRule("file-read-metadata", "literal", runtime.links),
     READ_TREES: filters("subpath", [input.modhost, input.folder]),
     DENO_DIR: filters("subpath", [input.denoDir]),
     CTL: `"localhost:${input.ctlPort}"`,
-  };
-  return template.replace(/\{\{([A-Z_]+)\}\}/g, (m, name: string) => {
-    if (!(name in values)) throw new Error(`seatbelt: template placeholder ${m} has no value`);
-    return values[name];
+  });
+}
+
+/**
+ * The profile text for one run of a declared script (`seatbelt-script.template.sb`). Throws when the template has a
+ * placeholder this generator does not fill, or a path is not absolute or holds a control character.
+ */
+export function scriptSeatbeltProfile(
+  template: string,
+  runtime: DenoRuntime,
+  launch: Omit<ScriptLaunch, "denoArgs">,
+): string {
+  if (launch.appHome.length === 0 || launch.secrets.length === 0) {
+    throw new Error("seatbelt: a declared script's profile needs the app home and the secrets to close");
+  }
+  const ancestors = new Set<string>();
+  for (const p of [...launch.reads, ...launch.writes, ...launch.programs, launch.folder, launch.denoDir]) {
+    for (let dir = dirname(p);; dir = dirname(dir)) {
+      ancestors.add(dir);
+      if (dir === "/") break;
+    }
+  }
+  return fill(template, {
+    DENO_EXEC: filters("literal", [runtime.exec, runtime.real]),
+    DENO_FILES: filters("literal", runtime.files),
+    DENO_LINK_RULES: allowRule("file-read-metadata", "literal", runtime.links),
+    DENO_DIR: filters("subpath", [launch.denoDir]),
+    READ_RULES: allowRule("file-read*", "subpath", launch.reads),
+    WRITE_RULES: allowRule("file-read* file-write*", "subpath", launch.writes),
+    RUN_RULES: launch.programs.length === 0 ? ";; (none)" : [
+      "(allow process-fork)",
+      `(allow process-exec (with no-sandbox) ${filters("literal", launch.programs)})`,
+      `(allow file-read-metadata ${filters("literal", launch.programs)})`,
+    ].join("\n"),
+    APP_HOME: filters("subpath", launch.appHome),
+    FOLDER: filters("subpath", [launch.folder]),
+    ANCESTORS: filters("literal", ancestors),
+    SECRETS: filters("subpath", launch.secrets),
   });
 }
 
@@ -88,11 +154,15 @@ export async function loadSeatbeltTemplate(): Promise<string> {
   return await Deno.readTextFile(TEMPLATE_URL);
 }
 
+export async function loadScriptSeatbeltTemplate(): Promise<string> {
+  return await Deno.readTextFile(SCRIPT_TEMPLATE_URL);
+}
+
 /** Runs of `scripts/deno-runtime.ts` before giving up (Homebrew needs 6: bin → Cellar → dylib dirs → their links). */
 const PROBE_MAX_ROUNDS = 24;
 
 /**
- * The directory of the bridge's own deno's real path (`Deno.realPath(Deno.execPath())`, OSS-PLAN G8), when the bridge
+ * The directory of the bridge's own deno's real path (`Deno.realPath(Deno.execPath())`), when the bridge
  * may resolve it: e.g. `~/.deno/bin` (official installer) or a mise/asdf install under `$HOME`. A Homebrew deno lies
  * outside the bridge's `--allow-read`, so the probe then starts from the spawned binary's own directory alone.
  */
@@ -182,7 +252,7 @@ export async function writeSeatbeltProfile(run: string, name: string, profile: s
 /**
  * The Seatbelt provider. `trueBin` (the platform's, `/usr/bin/true`) is what {@link Sandbox.available} runs under an
  * allow-all profile to tell whether `sandbox-exec` works here. `prepare` measures the deno runtime and loads the
- * template once per bridge run; each host then gets its own profile.
+ * templates once per bridge run; each host and each declared script's run then gets its own profile.
  */
 export function seatbeltSandbox(trueBin: string): Sandbox {
   return {
@@ -205,7 +275,7 @@ export function seatbeltSandbox(trueBin: string): Sandbox {
     },
     async prepare(run) {
       const runtime = await probeDenoRuntime();
-      const template = await loadSeatbeltTemplate();
+      const [template, scriptTemplate] = await Promise.all([loadSeatbeltTemplate(), loadScriptSeatbeltTemplate()]);
       return {
         subdir: PROFILE_DIR,
         async command(host) {
@@ -219,6 +289,11 @@ export function seatbeltSandbox(trueBin: string): Sandbox {
           });
           const path = await writeSeatbeltProfile(run, host.name, profile);
           return { command: "sandbox-exec", args: ["-f", path, runtime.exec, ...host.denoArgs] };
+        },
+        script(launch) {
+          const { denoArgs, ...paths } = launch;
+          const profile = scriptSeatbeltProfile(scriptTemplate, runtime, paths);
+          return { command: "sandbox-exec", args: ["-p", profile, runtime.exec, ...denoArgs] };
         },
       };
     },

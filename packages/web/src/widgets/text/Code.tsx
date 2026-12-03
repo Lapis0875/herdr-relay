@@ -1,5 +1,5 @@
 /**
- * `Editor.new(EditorState)` on a device: read-only code (DESIGN.md §6, editing from a device is out of scope, D2/D3).
+ * `Editor.new(EditorState)` on a device: read-only code (editing from a device is out of scope, D2/D3).
  * The state's options apply: `language` (highlight.js), `line_numbers` (default on), `soft_wrap` (default off),
  * `font_family`, `font_size`, and `syntax` colours by semantic name (default: the theme's ANSI colours). Text can be
  * selected and copied.

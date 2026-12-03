@@ -640,3 +640,154 @@ export function assertValid<T>(schema: Schema<T>, value: unknown): T {
   if (!r.ok) throw new ProtocolError(r.errors);
   return r.value;
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Pruning: the tolerant read of data a newer producer (Herdr) shaped.
+
+/**
+ * `value` without the properties that an object schema with `additionalProperties: false` does not declare, at any
+ * depth reached through `properties`, `additionalProperties`, `items`, `prefixItems`, `$ref`, `anyOf` and `oneOf`.
+ * For `anyOf`/`oneOf`, `value` is pruned against each branch and the first branch whose pruned value validates wins;
+ * when none does, `value` comes back unchanged (validating it then reports the mismatch). `dropped` holds the JSON
+ * Pointers of the removed properties in document order.
+ *
+ * `resolve` looks up a `$defs` entry by its name (the part of `$ref` after `#/$defs/`), as {@link validateJson}'s
+ * resolver does, so `definition` serves both. `value` is never changed: a pruned part is a copy, the rest is shared.
+ */
+export function pruneToSchema(
+  schema: JsonObject,
+  value: JsonValue,
+  resolve: (ref: string) => JsonObject | undefined,
+): { value: JsonValue; dropped: string[] } {
+  const dropped: string[] = [];
+  return { value: new Pruner(resolve).prune(schema, value, "", dropped), dropped };
+}
+
+class Pruner {
+  /** Resolved `$defs` entries by name (`definition` builds a new object per call). */
+  readonly #targets = new Map<string, JsonObject>();
+  /** By `$defs` name: whether that definition reaches a closed object schema. */
+  readonly #closesRef = new Map<string, boolean>();
+  /** The same for inline schemas (stable objects: they come from {@link #targets} or the caller's schema). */
+  readonly #closes = new WeakMap<JsonObject, boolean>();
+
+  constructor(private readonly resolve: DefinitionResolver) {}
+
+  prune(schema: JsonObject, value: JsonValue, path: string, dropped: string[]): JsonValue {
+    // Open data (`JsonValue`, `Shared`, layout content) has nothing to remove: skip it without trying branches.
+    if (!this.#closesSchema(schema)) return value;
+    let out = value;
+    if (typeof schema.$ref === "string") out = this.prune(this.#target(schema.$ref), out, path, dropped);
+    const branches = schema.anyOf ?? schema.oneOf;
+    if (Array.isArray(branches)) out = this.#pruneBranches(branches, out, path, dropped);
+    if (Array.isArray(out) && (schema.items !== undefined || schema.prefixItems !== undefined)) {
+      return this.#pruneArray(schema, out, path, dropped);
+    }
+    if (isObject(out) && (schema.properties !== undefined || schema.additionalProperties !== undefined)) {
+      return this.#pruneObject(schema, out as JsonObject, path, dropped);
+    }
+    return out;
+  }
+
+  #pruneBranches(branches: JsonValue[], value: JsonValue, path: string, dropped: string[]): JsonValue {
+    for (const b of branches) {
+      if (!isObject(b)) continue;
+      const branch = b as JsonObject;
+      const own: string[] = [];
+      const pruned = this.prune(branch, value, path, own);
+      if (validateJson(branch, pruned, this.resolve).length === 0) {
+        dropped.push(...own);
+        return pruned;
+      }
+    }
+    return value;
+  }
+
+  #pruneArray(schema: JsonObject, value: JsonValue[], path: string, dropped: string[]): JsonValue {
+    const prefix = Array.isArray(schema.prefixItems) ? schema.prefixItems : [];
+    const items = isObject(schema.items) ? schema.items as JsonObject : undefined;
+    let copy: JsonValue[] | undefined;
+    for (let i = 0; i < value.length; i++) {
+      const s = i < prefix.length ? prefix[i] : items;
+      if (!isObject(s)) continue;
+      const pruned = this.prune(s as JsonObject, value[i], jsonPointer(path, i), dropped);
+      if (pruned !== value[i]) (copy ??= value.slice())[i] = pruned;
+    }
+    return copy ?? value;
+  }
+
+  #pruneObject(schema: JsonObject, value: JsonObject, path: string, dropped: string[]): JsonValue {
+    const props: JsonObject = isObject(schema.properties) ? schema.properties as JsonObject : {};
+    const closed = schema.additionalProperties === false;
+    const extra = isObject(schema.additionalProperties) ? schema.additionalProperties as JsonObject : undefined;
+    let copy: JsonObject | undefined;
+    for (const [k, v] of Object.entries(value)) {
+      const at = jsonPointer(path, k);
+      const s = Object.hasOwn(props, k) ? props[k] : extra;
+      if (s === undefined && closed) {
+        dropped.push(at);
+        delete (copy ??= { ...value })[k];
+      } else if (isObject(s)) {
+        const pruned = this.prune(s as JsonObject, v, at, dropped);
+        // `defineProperty`: a `__proto__` key stays an own property.
+        if (pruned !== v) {
+          Object.defineProperty(copy ??= { ...value }, k, {
+            value: pruned,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+        }
+      }
+    }
+    return copy ?? value;
+  }
+
+  #target(ref: string): JsonObject {
+    if (!ref.startsWith(REF_PREFIX)) throw new Error(`unsupported $ref "${ref}"`);
+    const name = ref.slice(REF_PREFIX.length);
+    let def = this.#targets.get(name);
+    if (def === undefined) {
+      def = this.resolve(name);
+      if (def === undefined) throw new Error(`unresolved $ref "${ref}"`);
+      this.#targets.set(name, def);
+    }
+    return def;
+  }
+
+  /** Whether pruning against `schema` can remove anything: it reaches an `additionalProperties: false` object. */
+  #closesSchema(schema: JsonObject): boolean {
+    let closes = this.#closes.get(schema);
+    if (closes === undefined) {
+      closes = this.#reaches(schema, new Set());
+      this.#closes.set(schema, closes);
+    }
+    return closes;
+  }
+
+  /** A depth-first walk; only the walk of the first definition reached is complete enough to be remembered by name. */
+  #reaches(schema: JsonObject, seen: Set<string>): boolean {
+    if (schema.additionalProperties === false) return true;
+    if (typeof schema.$ref === "string") {
+      const name = schema.$ref.slice(REF_PREFIX.length);
+      const known = this.#closesRef.get(name);
+      if (known === true) return true;
+      if (known === undefined && !seen.has(name)) {
+        const first = seen.size === 0;
+        seen.add(name);
+        const reached = this.#reaches(this.#target(schema.$ref), seen);
+        if (first) this.#closesRef.set(name, reached);
+        if (reached) return true;
+      }
+    }
+    const subs: JsonValue[] = [
+      schema.items ?? null,
+      schema.additionalProperties ?? null,
+      ...(isObject(schema.properties) ? Object.values(schema.properties as JsonObject) : []),
+      ...(Array.isArray(schema.prefixItems) ? schema.prefixItems : []),
+      ...(Array.isArray(schema.anyOf) ? schema.anyOf : []),
+      ...(Array.isArray(schema.oneOf) ? schema.oneOf : []),
+    ];
+    return subs.some((s) => isObject(s) && this.#reaches(s as JsonObject, seen));
+  }
+}

@@ -1,20 +1,22 @@
-// Synthetic fixture: no files from the real Herdr home or the private lstack fork.
+import { ProfileSet } from "../../../packages/bridge/src/policy/profiles.ts";
+
+// Synthetic fixture: no files from the real Herdr home or from a private setup.
 export const sourceFiles: Record<string, string> = {
-  "layouts/lstack-herdr.svg": "<svg>source</svg>\n",
-  "layouts/.state/lstack-herdr.json": '{"active":"source"}\n',
-  "mods/lstack-herdr/main.js": "source main\n",
-  "mods/lstack-herdr/components/nested.js": "source nested\n",
-  "mods/lstack-herdr/.lstack-sync.json": '{"version":1}\n',
-  "mods/lstack-herdr/gpui-kit.d.ts": "excluded declaration\n",
-  "mods/lstack-herdr/components/jsconfig.json": "excluded config\n",
-  "mods/lstack-herdr-cockpit/main.js": "cockpit source\n",
-  "mods/lstack-herdr-cockpit/nested/gpui-kit.d.ts": "excluded declaration\n",
-  "mods/lstack-herdr-cockpit/jsconfig.json": "excluded config\n",
+  "layouts/workbench.svg": "<svg>source</svg>\n",
+  "layouts/.state/workbench.json": '{"active":"source"}\n',
+  "mods/workbench/main.js": "source main\n",
+  "mods/workbench/components/nested.js": "source nested\n",
+  "mods/workbench/.build-stamp.json": '{"version":1}\n',
+  "mods/workbench/gpui-kit.d.ts": "excluded declaration\n",
+  "mods/workbench/components/jsconfig.json": "excluded config\n",
+  "mods/workbench-board/main.js": "cockpit source\n",
+  "mods/workbench-board/nested/gpui-kit.d.ts": "excluded declaration\n",
+  "mods/workbench-board/jsconfig.json": "excluded config\n",
   "mods/tabs/main.js": "shipped tabs\n",
   "mods/files/main.js": "shipped files\n",
   "mods/changes/main.js": "shipped changes\n",
   "mods/workspace-chrome/main.js": "shipped chrome\n",
-  "mods/lstack-herdr-other/main.js": "not an included mod\n",
+  "mods/workbench-other/main.js": "not an included mod\n",
   "themes/dark.json": '{"theme":"dark"}\n',
   "themes/light.json": '{"theme":"light"}\n',
   "themes/not-json.txt": "not a theme\n",
@@ -23,10 +25,10 @@ export const sourceFiles: Record<string, string> = {
   "my-icons/nested/star.svg": "<svg>star</svg>\n",
   "keys.json": JSON.stringify(
     {
-      "mod:lstack-herdr": { "alt-m": "source-mod" },
-      "mod:lstack-herdr-cockpit": { "alt-c": "source-cockpit" },
+      "mod:workbench": { "alt-m": "source-mod" },
+      "mod:workbench-board": { "alt-c": "source-cockpit" },
       global: { "alt-a": "source-global" },
-      "layout:lstack-herdr": { "alt-z": "source-z", "alt-a": "source-a" },
+      "layout:workbench": { "alt-z": "source-z", "alt-a": "source-a" },
       "layout:other": { "alt-o": "source-other" },
     },
     null,
@@ -42,13 +44,13 @@ export const sourceFiles: Record<string, string> = {
 };
 
 export const targetFiles: Record<string, string> = {
-  "layouts/lstack-herdr.json": '{"layout":"old"}\n',
+  "layouts/workbench.json": '{"layout":"old"}\n',
   "mods/tabs/main.js": "target shipped tabs\n",
   "keys.json": JSON.stringify(
     {
       global: { "alt-a": "target-global" },
-      "layout:lstack-herdr": { "alt-old": "old" },
-      "mod:lstack-herdr": { "alt-old": "target-mod" },
+      "layout:workbench": { "alt-old": "old" },
+      "mod:workbench": { "alt-old": "target-mod" },
       "layout:other": { "alt-o": "target-other" },
       terminal: { "ctrl-c": "target-terminal" },
     },
@@ -66,12 +68,12 @@ export const targetFiles: Record<string, string> = {
 };
 
 export const copiedPaths = [
-  "layouts/lstack-herdr.json",
-  "layouts/lstack-herdr.svg",
-  "mods/lstack-herdr/main.js",
-  "mods/lstack-herdr/components/nested.js",
-  "mods/lstack-herdr/.lstack-sync.json",
-  "mods/lstack-herdr-cockpit/main.js",
+  "layouts/workbench.json",
+  "layouts/workbench.svg",
+  "mods/workbench/main.js",
+  "mods/workbench/components/nested.js",
+  "mods/workbench/.build-stamp.json",
+  "mods/workbench-board/main.js",
 ];
 
 export async function writeTree(root: string, files: Record<string, string>): Promise<void> {
@@ -100,19 +102,40 @@ export async function readTree(root: string): Promise<Record<string, string>> {
   return result;
 }
 
-export async function withFixture(fn: (source: string, target: string) => Promise<void>): Promise<void> {
+/**
+ * The user profile the fixture's sync reads (`--profiles`): the layout's board mod is synced with the source folder it
+ * is generated from. No built-in profile names either folder.
+ */
+export const userProfile = { id: "workbench", folders: ["workbench", "workbench-board"] };
+
+/** The fixture's `--profiles` folder, its {@link ProfileSet} and what loading it prints on the command line. */
+export interface FixtureProfiles {
+  dir: string;
+  set: ProfileSet;
+  /** The `sync-config: profiles: …` lines `main` writes to stderr for `dir`. */
+  stderr: string;
+}
+
+export async function withFixture(
+  fn: (source: string, target: string, profiles: FixtureProfiles) => Promise<void>,
+): Promise<void> {
   await Deno.mkdir(".tmp", { recursive: true });
   const root = await Deno.makeTempDir({ dir: ".tmp", prefix: "sync-config-" });
   try {
     const source = `${root}/source`;
     const target = `${root}/target`;
+    const dir = `${root}/profiles`;
     await writeTree(source, await readTree("fixtures/generic-home"));
     await writeTree(source, sourceFiles);
     await writeTree(source, {
-      "layouts/lstack-herdr.json": await Deno.readTextFile("fixtures/layouts/lstack-herdr.json"),
+      "layouts/workbench.json": await Deno.readTextFile("fixtures/layouts/workbench.json"),
     });
     await writeTree(target, targetFiles);
-    await fn(source, target);
+    await Deno.mkdir(dir, { mode: 0o700 });
+    await Deno.writeTextFile(`${dir}/workbench.json`, JSON.stringify(userProfile), { mode: 0o600 });
+    const lines: string[] = [];
+    const set = await ProfileSet.load({ userDir: dir, log: (line) => lines.push(`sync-config: profiles: ${line}`) });
+    await fn(source, target, { dir, set, stderr: lines.join("\n") });
   } finally {
     await Deno.remove(root, { recursive: true });
   }

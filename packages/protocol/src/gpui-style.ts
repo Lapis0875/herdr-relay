@@ -1,13 +1,14 @@
 /**
  * GPUI style-method parser: maps the `NativeElement` methods of gpui-kit (gpui-shell 0.7.1, `gpui-kit.d.ts`) to CSS.
  *
- * The d.ts declares 3,308 element methods (DESIGN.md §1.1):
+ * The d.ts declares 3,308 element methods (PROTOCOL.md "Protocol package"):
  * - 3,146 generated no-argument style methods (`w_4`, `border_b_2`, `items_center`, …) — parsed by rule from the
  *   Tailwind-style scales below, not looked up in a 3,146-row table (`parseStyleName`);
  * - 59 style methods that take one argument (`bg("#fff")`, `p(8)`, `w("50%")`, …) — `parseArgStyle`, which enforces
  *   the d.ts length types (`p("auto")` and `rounded("50%")` are refused, as the runtime refuses them);
- * - 103 behavioural methods (children, slots, handlers, state refinements, motion, scrolling, accessibility, dock
- *   commands) — classified in `BEHAVIOURAL_METHODS`; `tree.ts` turns them into `ElementNode` fields.
+ * - 105 behavioural methods (children, slots, handlers, state refinements, motion, scrolling, accessibility, dock
+ *   commands, drag sources) — classified in `BEHAVIOURAL_METHODS`; `tree.ts` turns them into `ElementNode` fields or
+ *   drops the ones devices do not get (`on_pinch`, `drag_paths`) with a diagnostic.
  *
  * Output is a `Style`: camelCase CSS longhand properties (React style-object keys; shorthands are expanded so
  * re-renders never mix a shorthand with its longhands) plus two `--herdr-*` custom properties for GPUI features CSS
@@ -460,7 +461,8 @@ export function parseStyleCall(name: string, args: readonly unknown[]): StyleRes
  * What a non-style `NativeElement` method is, for `tree.ts`:
  * `tree` (children / ids / combinators, evaluated by the host), `slot` (a named child element), `handler` (an event
  * listener → `on`), `refine` (a style refinement → `states`), `anim` (native motion → `anim`), `scroll` (overflow
- * scrolling → `style` + `attrs.scrollbar`), `attr` (everything else → `attrs`).
+ * scrolling → `style` + `attrs.scrollbar`), `attr` (everything else → `attrs`). Two of them never reach a device:
+ * the `on_pinch` handler (no `Handlers` key) and the `drag_paths` attr (Mac file paths), both dropped with a diagnostic.
  */
 export type BehaviourKind = "tree" | "slot" | "handler" | "refine" | "anim" | "scroll" | "attr";
 
@@ -491,6 +493,7 @@ const BEHAVIOURS: Record<BehaviourKind, readonly string[]> = {
     "on_mouse_down_out",
     "on_drop",
     "on_scroll_wheel",
+    "on_pinch",
     "on_action",
     "on_item_click",
     "on_item_secondary_click",
@@ -557,6 +560,7 @@ const BEHAVIOURS: Record<BehaviourKind, readonly string[]> = {
     "close_panel",
     "toggle_zoom",
     "drag_tab",
+    "drag_paths",
     "drop_tab",
     "toggle_dock",
     "resize_dock",
@@ -564,7 +568,7 @@ const BEHAVIOURS: Record<BehaviourKind, readonly string[]> = {
   ],
 };
 
-/** The 103 behavioural `NativeElement` methods and what each is. */
+/** The 105 behavioural `NativeElement` methods and what each is. */
 export const BEHAVIOURAL_METHODS: Readonly<Record<string, BehaviourKind>> = Object.freeze(
   Object.fromEntries<BehaviourKind>(
     (Object.entries(BEHAVIOURS) as [BehaviourKind, readonly string[]][]).flatMap(([kind, names]) =>

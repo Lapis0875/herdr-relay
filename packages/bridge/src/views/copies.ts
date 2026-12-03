@@ -1,5 +1,5 @@
 /**
- * Which mod copies exist (DESIGN-v2 §1.7, AGENTS.md "A copy starts the first time it shows, then stays alive while its
+ * Which mod copies exist (PROTOCOL.md §3, AGENTS.md "A copy starts the first time it shows, then stays alive while its
  * block is in the layout, shown or not"):
  *
  * - block copies `<folder>:<blockId>`: every mod block and floating entry of the Mac's layout is a candidate

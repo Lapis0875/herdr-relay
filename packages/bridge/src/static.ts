@@ -1,5 +1,5 @@
 /**
- * Mod assets for devices (DESIGN-v2 §2.1, DESIGN.md §1.3 gap 6): `GET /herdr-relay/assets/<path relative to
+ * Mod assets for devices (POLICY.md §2.1): `GET /herdr-relay/assets/<path relative to
  * appHome>` serves what `svg("mods/<name>/icons/x.svg")` and `image(…)` name, and the sound files a `sound` message
  * points at (`playSound`). The path rules are the read policy's `resolveAsset`: allowlist
  * `mods/**\/*.svg|png|jpg|webp` and `mods/**\/*.mp3|wav|ogg` (audio/mpeg, audio/wav, audio/ogg), `frame/<name>/**`

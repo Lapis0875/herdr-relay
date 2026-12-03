@@ -1,9 +1,8 @@
 /**
  * The cockpit hub's requests as the bridge decides them on a `net.writes: "cockpit-hub"` connection (`./hub.ts`,
- * `../herdr/net.ts`). Taken from the cockpit mod's own client, the lstack fork kept unmodified in
- * `fixtures/private/herdr-home/mods/lstack-herdr-cockpit/` (paths below are relative to it); the hub itself (the
- * `cockpit` binary) is not in this repository, so a request whose effect the client code does not show is never
- * listed as a read.
+ * `../herdr/net.ts`). Taken from the cockpit mod's own client (paths below are relative to its mod folder); the hub
+ * itself (the `cockpit` binary) is not in this repository, so a request whose effect the client code does not show is
+ * never listed as a read.
  *
  * Framing: one JSON object per line, `\n`-terminated, `{op, token, frontend?, ...fields}` (`hub.js:129,178`); the hub
  * answers line by line (`hub.js:72-95`). `request()` opens one connection per request, writes one line, reads one
@@ -76,7 +75,7 @@ export const HUB_HERDR_WINDOW_OPS: Readonly<Record<string, string>> = {
 
 /**
  * `act` actions refused for every origin, by app, with what the toast names. Starting, running or resuming an agent is
- * structural: the hub spawns its terminal in Herdr. Installed cockpit CLI help (Main, 2026-11-10): `cockpit agent argv
+ * structural: the hub spawns its terminal in Herdr. Installed cockpit CLI help (read 2026-11-10): `cockpit agent argv
  * <start|run|resume|fork>` builds those agent launches, and "cockpit act routine <slug>: the routine's last agent run
  * resumed in the actions space".
  */

@@ -48,7 +48,8 @@
             "playSound",
             "write_to_clipboard",
             "net.close",
-            "focus"
+            "focus",
+            "watchFolder.cancel"
           ]
         },
         "args": {

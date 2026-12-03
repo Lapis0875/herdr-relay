@@ -1,5 +1,5 @@
 /**
- * `herdr-relay start` (OSS-PLAN §5 "launcher", G7, G18; T44): runs the bridge with its `deno run` flags computed at
+ * `herdr-relay start` (docs/INSTALL.md §4): runs the bridge with its `deno run` flags computed at
  * run time instead of the fixed `deno task start` line. On macOS, with `TMPDIR` set, `HERDR_APP_HOME` and
  * `HERDR_RELAY_TAILSCALE_BIN` unset and the Tailscale app in `/Applications`, the command is byte-identical to that
  * task (both run in the repository root, so `./packages`, `./deno.json`, `deno.lock` and the entry stay relative);
@@ -7,17 +7,21 @@
  * `HERDR_RELAY_TAILSCALE_BIN` in both, so the bridge honours the launcher's Tailscale override.
  *
  * What is computed instead of fixed:
- * - `--allow-run`'s Tailscale entry is the CLI the launcher resolves (`platform.ts` G7: the override, the app bundle,
+ * - `--allow-run`'s Tailscale entry is the CLI the launcher resolves (`platform.ts`: the override, the app bundle,
  *   then `PATH`), so the bridge resolves the same one; the sandbox program and the peer-check programs follow the
  *   platform (macOS: `sandbox-exec`, `netstat`/`ps`/`lsof`; Linux: `/proc/net/tcp{,6}` readable, nothing spawned).
- * - `--deny-read` is the platform's list (G10) plus `devices.json.bak` (`policy/scripts.ts`).
- * - G18: `--allow-write` names `<appHome>/data/herdr-relay` of the resolved app home (`HERDR_APP_HOME` when set), and
+ * - `--deny-read` is the platform's list plus `devices.json.bak` (`policy/scripts.ts`).
+ * - `--allow-write` names `<appHome>/data/herdr-relay` of the resolved app home (`HERDR_APP_HOME` when set), and
  *   an app home outside `$HOME` and the temporary roots is added to `--allow-read`.
  * - `TMPDIR` unset: the platform's (`/tmp`), as the bridge itself resolves it, where `deno task` would expand
  *   `$TMPDIR/herdr-relay` to `/herdr-relay`.
  *
  * `--allow-import=jsr.io:443` limits module loading to the locked JSR packages: without it Deno 2.9 grants import
  * from every host and only `--cached-only` stops a remote import (`main.ts --self-test`, `import https://`).
+ *
+ * `--lease` (what `autostart run` starts, `./autostart.ts`) appends `--lease` after the bridge entry, in the command it
+ * runs and in `--print-flags`' line; the flags before it are unchanged. The bridge then stops itself (exit 0) once it
+ * has had no mirror contact for 45 s and `herdr-app status` says Herdr is not running (`src/lease.ts`).
  *
  * Before the bridge starts, `<state>/environment.json` is compared and rewritten (`./environment.ts`). The launcher
  * shim (`./herdr-relay`) has already made sure every module `deno.lock` pins is cached.
@@ -37,6 +41,8 @@ import type { LauncherHost } from "./host.ts";
 export const BRIDGE_ENTRY = "packages/bridge/src/main.ts";
 /** The launcher entry, relative to the repository. */
 export const LAUNCHER_ENTRY = "packages/bridge/bin/herdr-relay.ts";
+/** The bridge's argument for `start --lease`, after its entry (`src/main.ts`). */
+export const LEASE_ARG = "--lease";
 /** Module loading: no prompt, nothing downloaded, no npm, the repository's lock, JSR imports only. */
 export const MODULE_FLAGS = [
   "--no-prompt",
@@ -119,11 +125,13 @@ export interface StartOptions {
   stateDir: string;
   /** `--print-flags`: print the command (relative to the repository) instead of running it. */
   printOnly: boolean;
+  /** `--lease`: {@link LEASE_ARG} after the bridge entry. */
+  lease: boolean;
   out: (line: string) => void;
   err: (line: string) => void;
 }
 
-/** `herdr-relay start [--print-flags]`; resolves to the exit code (the bridge's own when it ran). */
+/** `herdr-relay start [--print-flags] [--lease]`; resolves to the exit code (the bridge's own when it ran). */
 export async function start(o: StartOptions): Promise<number> {
   const { host } = o;
   let platform: Platform;
@@ -141,6 +149,7 @@ export async function start(o: StartOptions): Promise<number> {
     o.err(`herdr-relay: ${e.message}`);
     return 2;
   }
+  if (o.lease) args.push(LEASE_ARG);
   if (o.printOnly) {
     o.out(["deno", ...args].map(shellQuote).join(" "));
     return 0;

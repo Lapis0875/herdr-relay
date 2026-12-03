@@ -1,4 +1,4 @@
-// The unprivileged mod host: one process per mod folder, no Worker (DESIGN-v2 §1.1–§1.2, §1.5–§1.7). The bridge
+// The unprivileged mod host: one process per mod folder, no Worker (SECURITY.md §1, PROTOCOL.md §2–§3). The bridge
 // supervisor starts it as
 //
 //   deno run --no-prompt --no-remote --no-npm --no-lock --config=<repo>/packages/modhost/deno.json \
@@ -32,11 +32,24 @@ import {
   settle,
   unknown,
 } from "./runtime.js";
+// Every shim loads here, before `harden()` and any mod code: what they capture (globals, `Deno.build`) is the host's.
 import { makeStorage, makeWindowGlobal } from "./shims/gpui-kit.js";
 import "./shims/gpui-base.js";
 import "./shims/herdr.js";
 import "./shims/net.js";
 import "./shims/buffer.js";
+import "./shims/console.js";
+import "./shims/crypto.js";
+import "./shims/fs-promises.js";
+import "./shims/gpui-component.js";
+import "./shims/gpui-fps.js";
+import "./shims/gpui-shell.js";
+import "./shims/os.js";
+import "./shims/path.js";
+import "./shims/process.js";
+import "./shims/url.js";
+import "./shims/websocket.js";
+import "./shims/zlib.js";
 
 /** Longest control line in bytes, `\n` included (protocol `CONTROL_MAX_LINE_BYTES`). */
 const MAX_LINE_BYTES = 4 * 1024 * 1024;

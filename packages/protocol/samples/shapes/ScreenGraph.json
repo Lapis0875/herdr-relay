@@ -1,6 +1,6 @@
 {
   "v": 1,
-  "layout": "lstack-herdr",
+  "layout": "workbench",
   "class": "phone",
   "routes": [
     {
@@ -21,7 +21,7 @@
             "rule": "R1",
             "children": [
               { "kind": "block", "id": "tabs", "view": "tabs:tabs" },
-              { "kind": "block", "id": "bell", "view": "lstack-herdr-cockpit:bell", "size": { "px": 52 } }
+              { "kind": "block", "id": "bell", "view": "workbench-board:bell", "size": { "px": 52 } }
             ]
           },
           {
@@ -42,7 +42,7 @@
                   "id": "home",
                   "axis": "column",
                   "children": [
-                    { "kind": "block", "id": "home-board", "view": "lstack-herdr-cockpit:home-board" },
+                    { "kind": "block", "id": "home-board", "view": "workbench-board:home-board" },
                     { "kind": "link", "id": "home-agent", "route": "/home-agent", "rule": "R2" }
                   ]
                 }
@@ -70,7 +70,7 @@
                         "rule": "R6",
                         "mode": "pager",
                         "header": {
-                          "folder": "lstack-herdr-cockpit",
+                          "folder": "workbench-board",
                           "props": { "app": "pane" },
                           "height": 30,
                           "position": "top"
@@ -93,7 +93,7 @@
                             "px": 34,
                             "rule": "R1",
                             "children": [
-                              { "kind": "block", "id": "agent-head", "view": "lstack-herdr-cockpit:agent-head" }
+                              { "kind": "block", "id": "agent-head", "view": "workbench-board:agent-head" }
                             ]
                           },
                           { "kind": "terminal", "id": "agent-term", "agent": "focused", "rule": "R7" }
@@ -107,43 +107,43 @@
                 "id": "inbox",
                 "title": "inbox",
                 "mounted": true,
-                "screen": { "kind": "block", "id": "inbox", "view": "lstack-herdr-cockpit:inbox" }
+                "screen": { "kind": "block", "id": "inbox", "view": "workbench-board:inbox" }
               },
               {
                 "id": "runbook",
                 "title": "runbook",
                 "mounted": true,
-                "screen": { "kind": "block", "id": "runbook", "view": "lstack-herdr-cockpit:runbook" }
+                "screen": { "kind": "block", "id": "runbook", "view": "workbench-board:runbook" }
               },
               {
                 "id": "todo",
                 "title": "todo",
                 "mounted": true,
-                "screen": { "kind": "block", "id": "todo", "view": "lstack-herdr-cockpit:todo" }
+                "screen": { "kind": "block", "id": "todo", "view": "workbench-board:todo" }
               },
               {
                 "id": "meetings",
                 "title": "meetings",
                 "mounted": true,
-                "screen": { "kind": "block", "id": "meetings", "view": "lstack-herdr-cockpit:meetings" }
+                "screen": { "kind": "block", "id": "meetings", "view": "workbench-board:meetings" }
               },
               {
                 "id": "monitor",
                 "title": "monitor",
                 "mounted": true,
-                "screen": { "kind": "block", "id": "monitor", "view": "lstack-herdr-cockpit:monitor" }
+                "screen": { "kind": "block", "id": "monitor", "view": "workbench-board:monitor" }
               },
               {
                 "id": "routines",
                 "title": "routines",
                 "mounted": true,
-                "screen": { "kind": "block", "id": "routines", "view": "lstack-herdr-cockpit:routines" }
+                "screen": { "kind": "block", "id": "routines", "view": "workbench-board:routines" }
               },
               {
                 "id": "mail",
                 "title": "mail",
                 "mounted": true,
-                "screen": { "kind": "block", "id": "mail", "view": "lstack-herdr-cockpit:mail" }
+                "screen": { "kind": "block", "id": "mail", "view": "workbench-board:mail" }
               }
             ]
           },
@@ -153,7 +153,7 @@
             "axis": "column",
             "px": 34,
             "rule": "R1",
-            "children": [{ "kind": "block", "id": "status", "view": "lstack-herdr-cockpit:status" }]
+            "children": [{ "kind": "block", "id": "status", "view": "workbench-board:status" }]
           }
         ]
       }
@@ -178,7 +178,7 @@
             "rule": "R1",
             "children": [{ "kind": "block", "id": "brand", "view": "workspace-chrome:brand" }]
           },
-          { "kind": "block", "id": "cockpit-sidebar", "view": "lstack-herdr-cockpit:cockpit-sidebar" },
+          { "kind": "block", "id": "cockpit-sidebar", "view": "workbench-board:cockpit-sidebar" },
           {
             "kind": "bar",
             "id": "sidebar-footer",
@@ -210,19 +210,19 @@
             "id": "show",
             "title": "show",
             "mounted": true,
-            "screen": { "kind": "block", "id": "show", "view": "lstack-herdr-cockpit:show" }
+            "screen": { "kind": "block", "id": "show", "view": "workbench-board:show" }
           },
           {
             "id": "review",
             "title": "review",
             "mounted": true,
-            "screen": { "kind": "block", "id": "review", "view": "lstack-herdr-cockpit:review" }
+            "screen": { "kind": "block", "id": "review", "view": "workbench-board:review" }
           },
           {
             "id": "runbook-panel",
             "title": "runbook",
             "mounted": true,
-            "screen": { "kind": "block", "id": "runbook-panel", "view": "lstack-herdr-cockpit:runbook-panel" }
+            "screen": { "kind": "block", "id": "runbook-panel", "view": "workbench-board:runbook-panel" }
           },
           {
             "id": "files",
@@ -240,7 +240,7 @@
             "id": "tree",
             "title": "tree",
             "mounted": true,
-            "screen": { "kind": "block", "id": "tree", "view": "lstack-herdr-cockpit:tree" }
+            "screen": { "kind": "block", "id": "tree", "view": "workbench-board:tree" }
           }
         ]
       }
@@ -262,7 +262,7 @@
             "axis": "column",
             "px": 34,
             "rule": "R1",
-            "children": [{ "kind": "block", "id": "home-agent-head", "view": "lstack-herdr-cockpit:home-agent-head" }]
+            "children": [{ "kind": "block", "id": "home-agent-head", "view": "workbench-board:home-agent-head" }]
           },
           { "kind": "terminal", "id": "home-agent-term", "agent": "focused", "rule": "R7" }
         ]
@@ -276,7 +276,7 @@
       "align": "center",
       "peek": 44,
       "rule": "R4",
-      "screen": { "kind": "block", "id": "queue", "view": "lstack-herdr-cockpit:queue" }
+      "screen": { "kind": "block", "id": "queue", "view": "workbench-board:queue" }
     }
   ],
   "stack": ["/", "/panel"]

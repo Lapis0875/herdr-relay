@@ -4,10 +4,10 @@ import { classifyCommand } from "../../../src/session/commands.ts";
 import { Session } from "../../../src/session/session.ts";
 import type { SessionWorld } from "../../../src/session/focus.ts";
 
-const tree: LayoutNode = JSON.parse(Deno.readTextFileSync("fixtures/layouts/lstack-herdr.json"));
-const clicks: ClickState = JSON.parse(Deno.readTextFileSync("fixtures/layouts/.state/lstack-herdr.json"));
+const tree: LayoutNode = JSON.parse(Deno.readTextFileSync("fixtures/layouts/workbench.json"));
+const clicks: ClickState = JSON.parse(Deno.readTextFileSync("fixtures/layouts/.state/workbench.json"));
 const commands: CommandInfo[] = JSON.parse(Deno.readTextFileSync("fixtures/herdr-app-commands.json"));
-const ctx = { modFolders: ["lstack-herdr-cockpit"], commands };
+const ctx = { modFolders: ["workbench-board"], commands };
 const tab = (id: string, index: number, active: boolean) => ({
   id,
   index,
@@ -86,7 +86,7 @@ const makeSession = (scope: "act" | "read" = "act") =>
     id: scope,
     scope,
     device: "phone",
-    layout: { name: "lstack-herdr", tree },
+    layout: { name: "workbench", tree },
     clicks,
     world: () => world,
   });
@@ -103,7 +103,7 @@ Deno.test("all 71 captured commands are classified into amended classes", () => 
   assertEquals(counts, { session: 20, passthrough: 7, structural: 44 });
   assertEquals(classifyCommand("unknown.command").class, "unknown");
   assertEquals(classifyCommand("window.unlisted").class, "structural");
-  assertEquals(classifyCommand("lstack-herdr-cockpit.show:inbox", ctx.modFolders).class, "mod");
+  assertEquals(classifyCommand("workbench-board.show:inbox", ctx.modFolders).class, "mod");
 });
 
 Deno.test("layout show, hide and toggle update only the originating navigator", () => {
@@ -208,7 +208,7 @@ Deno.test("read scope permits device-local navigation but refuses remote effects
   assert(focus.class === "session" && focus.ok);
   assertEquals(s.focused()?.pane, "p2");
   const before = s.graph;
-  for (const name of ["terminal.scroll", "lstack-herdr-cockpit.show:inbox"]) {
+  for (const name of ["terminal.scroll", "workbench-board.show:inbox"]) {
     const result = s.run(name, {}, ctx);
     assert(result.class === "refused", name);
     assertEquals(result.error, "read-only-device");

@@ -1,5 +1,5 @@
 /**
- * seatbelt-derive.ts — the Seatbelt derivation/regression check for mod hosts (DESIGN-v2 §1.3, §5.3 "any macOS
+ * seatbelt-derive.ts — the Seatbelt derivation/regression check for mod hosts (SECURITY.md §1.3, §3 "any macOS
  * upgrade re-runs the Seatbelt derivation check"). For each mod folder it runs a real mod host twice, unconfined and
  * under the profile generated from `src/hosts/seatbelt.template.sb`, through the same control-channel conversation
  * (hello → boot → loaded → create → tree → ping/pong → exit), and requires identical behaviour. Then it runs kernel

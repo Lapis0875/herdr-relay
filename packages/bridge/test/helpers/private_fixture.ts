@@ -1,5 +1,8 @@
 /** Register a private-fixture test without reading private files when unavailable. */
-export function privateFixture(name: string, fn: (home: string) => void | Promise<void>): void {
+export function privateFixture(
+  name: string,
+  fn: (home: string, config: { layout: string; skipFolders: string[] }) => void | Promise<void>,
+): void {
   const home = "fixtures/private/herdr-home";
   let present: boolean;
   try {
@@ -8,5 +11,9 @@ export function privateFixture(name: string, fn: (home: string) => void | Promis
     if (!(error instanceof Deno.errors.NotFound)) throw error;
     present = false;
   }
-  Deno.test({ name, ignore: !present, fn: () => fn(home) });
+  Deno.test({
+    name,
+    ignore: !present,
+    fn: () => fn(home, JSON.parse(Deno.readTextFileSync("fixtures/private/run.json"))),
+  });
 }

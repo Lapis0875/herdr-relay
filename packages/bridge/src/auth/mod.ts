@@ -1,5 +1,5 @@
 /**
- * Authentication (DESIGN.md §4, DESIGN-v2 T10): the Tailscale identity gate with tailscaled peer check, the loopback
+ * Authentication (SECURITY.md §2): the Tailscale identity gate with tailscaled peer check, the loopback
  * token, device pairing (codes, devices.json, cookies), one-time WebSocket tickets, `read`/`act` scope enforcement,
  * and the `tailscale serve` helper.
  */

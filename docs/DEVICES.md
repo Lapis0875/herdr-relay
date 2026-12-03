@@ -1,51 +1,52 @@
 # herdr-relay — devices
 
-Split by T00 on 2026-11-09; text copied verbatim from [DESIGN-v2.md](DESIGN-v2.md) §5.1–§5.2 and the device classes
-from [DESIGN.md](DESIGN.md) §3. Device runs: **T28** (`tools/device-tests/**`); operations section (start/stop/logs/
-pairing, launchd, doctor): **T33/T44** (`tools/launchd/**`, `packages/bridge/bin/**`, this file; installation:
-[INSTALL.md](INSTALL.md)). Decisions in force: D1 (PWA now), D4 (never resize the Mac
-terminal), D7 (`tailscale serve`, no Funnel), D11 (Web Push only). Pairing and the auth gate: [SECURITY.md](SECURITY.md)
-§2. Evidence legend as in DESIGN-v2 (**[V]** read on this Mac · **[M]** measured · **[I]** inference · **[B]** brief).
+Device classes, device checks, and operating the bridge (start/stop/logs/pairing, launchd, doctor); installation:
+[INSTALL.md](INSTALL.md). Decisions in force: D1 (PWA now), D4 (never resize the Mac terminal), D7 (`tailscale serve`,
+no Funnel), D11 (Web Push only). Pairing and the auth gate: [SECURITY.md](SECURITY.md) §2. Evidence legend: **[V]**
+read on this Mac · **[M]** measured · **[I]** inference · **[B]** given as a requirement.
 
 ---
 
-## Device classes — DESIGN.md §3
+## Device classes
 
 **Device classes**: `phone` (shortest side < 600 dp), `tablet-portrait` (≥ 600 dp, width < 1024), `tablet-landscape` (width ≥ 1024), `desktop` (≥ 1280, pointer). iPad Air lands in tablet-*.
 
 ---
 
-## Verification obligations — DESIGN-v2 §5.1–§5.2
+## Verification obligations
 
 ### 5.1 Real `hc connect` (this Mac, read-only)
 
-Facts confirmed by Main: herdr-core 0.1.19, generation 1, 32 methods incl. `hello, rpc.discover, doc.get, doc.set, terminal.attach, terminal.list, terminal.get, terminal.run, events.subscribe` (`docs/DECISIONS.md`). Tests (T31) and T03 acceptance use **only**: `hello {generation:1, framed:true}`, `rpc.discover`, `doc.get {name:"herdr-app"}`, `terminal.list`, `terminal.get`, `events.subscribe` (≤ 3 s), `terminal.attach` observe (≤ 1 s, no input, no resize). Forbidden everywhere in tests: `doc.set`, `terminal.run`, any typing, `terminal.attach` type mode. Gate: `HERDR_RELAY_LIVE_CORE=1` and `--allow-run=hc`; the test skips (not fails) when unset. Main runs `deno task test:core` and reports the first failing assertion.
+Facts **[V]**: herdr-core 0.1.19, generation 1, 32 methods incl. `hello, rpc.discover, doc.get, doc.set, terminal.attach, terminal.list, terminal.get, terminal.run, events.subscribe`. The live-core tests (`packages/bridge/test/live`) use **only**: `hello {generation:1, framed:true}`, `rpc.discover`, `doc.get {name:"herdr-app"}`, `terminal.list`, `terminal.get`, `events.subscribe` (≤ 3 s), `terminal.attach` observe (≤ 1 s, no input, no resize). Forbidden everywhere in tests: `doc.set`, `terminal.run`, any typing, `terminal.attach` type mode. Gate: `HERDR_RELAY_LIVE_CORE=1` and `--allow-run=hc`; the test skips (not fails) when unset. Run them with `deno task test:core` on a Mac with Herdr running; CI does not.
 
 ### 5.2 Device checks (`tools/device-tests/`)
 
-Facts **[V DESIGN §6]**: Xcode present with iPad device types, no simulator devices created; Android SDK at `~/Library/Android/sdk` with `system-images;android-35;google_apis;arm64-v8a`, `cmdline-tools/latest`, no AVD; Java via Homebrew openjdk.
+Facts **[V]**: Xcode present with iPad device types, no simulator devices created; Android SDK at `~/Library/Android/sdk` with `system-images;android-35;google_apis;arm64-v8a`, `cmdline-tools/latest`, no AVD; Java via Homebrew openjdk.
 
-1. **iPad Simulator** (`ios-sim.sh`): `RUNTIME=$(xcrun simctl list runtimes -j | <jq-free deno one-liner> pick latest iOS)`; `xcrun simctl create "herdr-relay iPad Air" "iPad Air (5th generation)" "$RUNTIME"`; `xcrun simctl boot <udid>`; `xcrun simctl openurl booted "http://127.0.0.1:<port>/herdr-relay/?token=<loopback token>"`; `xcrun simctl io booted screenshot .tmp/devices/ipad-{portrait,landscape}.png` (rotate via `xcrun simctl … orientation`? not available → use the Simulator menu or Playwright viewport for landscape; document). Acceptance: both orientations show the recomposed lstack (rail + sheet in portrait; split in landscape). Web Push cannot be tested in Simulator **[B]**.
-2. **Android AVD** (`android-avd.sh`): `avdmanager create avd -n herdr-relay -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_tablet` (fallback `-d pixel_7`); `emulator -avd herdr-relay -no-snapshot -no-boot-anim &`; `adb wait-for-device`; `adb shell am start -a android.intent.action.VIEW -d "http://10.0.2.2:<port>/herdr-relay/?token=<token>"`; screenshot via REA `xd://mcp__rea_capture_adb_screen` or `adb exec-out screencap -p`. Acceptance: installable PWA prompt in Chrome; phone class navigation works on `pixel_7`.
+1. **iPad Simulator** (`ios-sim.sh`): `RUNTIME=$(xcrun simctl list runtimes -j | <jq-free deno one-liner> pick latest iOS)`; `xcrun simctl create "herdr-relay iPad Air" "iPad Air (5th generation)" "$RUNTIME"`; `xcrun simctl boot <udid>`; `xcrun simctl openurl booted "http://127.0.0.1:<port>/herdr-relay/?token=<loopback token>"`; `xcrun simctl io booted screenshot .tmp/devices/ipad-{portrait,landscape}.png` (rotate via `xcrun simctl … orientation`? not available → use the Simulator menu or Playwright viewport for landscape; document). Acceptance: both orientations show the recomposed `workbench` layout (`fixtures/layouts/workbench.json`; rail + sheet in portrait; split in landscape). Web Push cannot be tested in Simulator **[B]**.
+2. **Android AVD** (`android-avd.sh`): `avdmanager create avd -n herdr-relay -k "system-images;android-35;google_apis;arm64-v8a" -d pixel_tablet` (fallback `-d pixel_7`); `emulator -avd herdr-relay -no-snapshot -no-boot-anim &`; `adb wait-for-device`; `adb shell am start -a android.intent.action.VIEW -d "http://10.0.2.2:<port>/herdr-relay/?token=<token>"`; screenshot via `adb exec-out screencap -p`. Acceptance: installable PWA prompt in Chrome; phone class navigation works on `pixel_7`.
 3. **Real iPad Air over tailnet** (user action): `herdr-relay serve` (tailscale serve set-path), open `https://<mac>.<tailnet>.ts.net/herdr-relay/`, `herdr-relay pair` → code → device paired as `act`; Add to Home Screen; enable notifications; on the Mac, let an agent finish → push "Finished" arrives; type one character into an observe→type terminal and confirm with `hc terminal get` that cols/rows did not change.
-4. **Playwright** emulation (T28) runs headless in CI-style against `start:dev` + fake core for regressions; it is the only Node-run tool and lives in `tools/device-tests/package.json`.
+4. **Playwright** emulation runs headless in CI-style against `start:dev` + fake core for regressions; it is the only Node-run tool and lives in `tools/device-tests/package.json`.
 
 ---
 
-## Operations (T33, T44)
+## Operations
 
 Everything runs through the launcher `packages/bridge/bin/herdr-relay` (on `PATH` as `~/.local/bin/herdr-relay`, or
-`deno task herdr-relay` in the repository); setup steps are in [INSTALL.md](INSTALL.md).
+`deno task herdr-relay` in the repository, except `autostart on`, which records the calling `PATH`:
+[INSTALL.md](INSTALL.md) §3); setup steps are in [INSTALL.md](INSTALL.md). The bridge runs one of three ways, one at a
+time: in a terminal, started with Herdr by the mirror mod (autostart, [INSTALL.md](INSTALL.md) §9), or as the launchd
+agent.
 
 ### Start, stop, logs
 
-| | In a terminal | As the launchd agent `io.github.lapis0875.herdr-relay` |
-|---|---|---|
-| start | `herdr-relay start` (foreground) | `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.lapis0875.herdr-relay.plist` (also at every login) |
-| restart | Ctrl-C, then `herdr-relay start` | `launchctl kickstart -k gui/$(id -u)/io.github.lapis0875.herdr-relay` |
-| stop | Ctrl-C (or SIGTERM to the launcher: it passes it on) | `launchctl bootout gui/$(id -u)/io.github.lapis0875.herdr-relay` |
-| logs | the terminal (stderr, `herdr-relay: …` lines) | `~/Library/Logs/herdr-relay.log` |
-| state | `launchctl print gui/$(id -u)/io.github.lapis0875.herdr-relay` | same |
+| | In a terminal | With Herdr (autostart, herdr-core terminal `herdr-relay`) | As the launchd agent `io.github.lapis0875.herdr-relay` |
+|---|---|---|---|
+| start | `herdr-relay start` (foreground) | `herdr-relay autostart on` once; the mirror mod then starts it whenever Herdr shows a layout with its entry and no bridge answers | `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/io.github.lapis0875.herdr-relay.plist` (also at every login) |
+| restart | Ctrl-C, then `herdr-relay start` | `hc kill herdr-relay` (an exit 3 `not_found … was removed` still means it worked: the terminal goes with the bridge); the mirror mod starts a new one within about 10 s | `launchctl kickstart -k gui/$(id -u)/io.github.lapis0875.herdr-relay` |
+| stop | Ctrl-C (or SIGTERM or SIGHUP to the launcher: it passes them on) | by itself within a minute after Herdr quits; for good: `herdr-relay autostart off`, then `hc kill herdr-relay` (exit 3 as above) | `launchctl bootout gui/$(id -u)/io.github.lapis0875.herdr-relay` |
+| logs | the terminal (stderr, `herdr-relay: …` lines) | `~/Library/Logs/herdr-relay.log` | `~/Library/Logs/herdr-relay.log` |
+| state | — | `hc get herdr-relay` | `launchctl print gui/$(id -u)/io.github.lapis0875.herdr-relay` |
 
 - `herdr-relay start` computes the bridge's `deno run` flags for this Mac and runs it with the repository as working
   directory; `herdr-relay start --print-flags` prints that line. On a default setup it is byte-identical to `deno task
@@ -54,8 +55,13 @@ Everything runs through the launcher `packages/bridge/bin/herdr-relay` (on `PATH
   app bundle in `/Applications` or `~/Applications`, `tailscale` on `PATH`), `<appHome>/data/herdr-relay` of
   `HERDR_APP_HOME` in `--allow-write` (and an app home outside `$HOME`/`/tmp` in `--allow-read`), `/tmp` for an unset
   `TMPDIR`.
-- Exit codes: 0 stopped, 1 failure (port in use, session layer), 2 configuration, 3 no working sandbox. The launchd
-  agent restarts on a non-zero exit, at most every 30 s.
+- Exit codes: 0 stopped (a signal, or a `--lease` bridge stopping itself after Herdr quit: no mirror POST for 45 s and
+  `herdr-app status` failing, [PROTOCOL.md](PROTOCOL.md) §4), 1 failure (port in use, also a second start while a
+  bridge runs, which exits before it writes the discovery file or creates a run folder; session layer), 2
+  configuration, 3 no working sandbox. The launchd agent restarts on a non-zero exit, at most every 30 s; autostart
+  retries after at least 15 s, 30 s, 60 s, 120 s, then every 300 s.
+- `herdr-relay start --lease` is `start` with `--lease` after the bridge entry; autostart runs it in the herdr-core
+  terminal `herdr-relay` (`hc run --bg --no-parent --rm`), which `--rm` removes once the bridge exits.
 - `tools/launchd/io.github.lapis0875.herdr-relay.plist` is a template (`__REPO__`, `__HOME__`; `plutil -lint` OK):
   `/bin/sh <repo>/packages/bridge/bin/herdr-relay start`, `RunAtLoad`, `KeepAlive` on failure, its own `PATH`
   (`~/.local/bin`, `~/.deno/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, system), both streams to the log above.
@@ -71,14 +77,19 @@ Everything runs through the launcher `packages/bridge/bin/herdr-relay` (on `PATH
 ### Checks and state
 
 - `herdr-relay doctor`: deno (≥ 2.9), platform against the last start, sandbox, access mode, Tailscale login and
-  `tailscale serve`, Herdr compatibility, lock cache, paired devices, mirror mod and the running bridge. Read-only;
-  exit 1 when a check fails.
+  `tailscale serve`, Herdr compatibility, lock cache, paired devices, mirror mod, the running bridge and autostart.
+  Read-only; exit 1 when a check fails.
 - `<state>` = `~/.herdr/herdr-relay/` (0700): `token`, `devices.json` (`v: 1`), `environment.json` (`v: 1`: macOS
-  version, `deno` path and version at the last start), `mirror-endpoint.json` (while the bridge runs), `vapid.json`,
+  version, `deno` path and version at the last start), `mirror-endpoint.json` (while the bridge runs),
+  `autostart.json` (`v: 1`, while autostart is on: the launcher and the `PATH` it runs with), `vapid.json`,
   `push.json`, `storage/`, `log/`, `profiles/`. A `devices.json` or `environment.json` with a higher `v` comes from a
-  newer herdr-relay: refused with that message and never rewritten (the bridge then pairs no device).
+  newer herdr-relay: refused with that message and never rewritten (the bridge then pairs no device); such an
+  `autostart.json` is left unchanged by `autostart on`, ignored by the mirror mod and reported by `doctor`.
 - After a macOS or Deno change, `start` prints what changed and the Seatbelt re-derivation command
   ([INSTALL.md](INSTALL.md) §8); `doctor` reports it until the next start.
-- Mirror mod: `herdr-relay install-mod` copies `mods/herdr-relay-mirror` into `<appHome>/mods/` (never over a newer
-  or hand-edited copy; never edits layouts — it prints the `floating` entry to add). The bridge logs, and toasts
-  connected devices, once per reported `relayMod` older than the bundled `mod.json` version.
+- Mirror mod: `herdr-relay install-mod` copies `mods/herdr-relay-mirror` (0.2.0) into `<appHome>/mods/` (never over a
+  newer or hand-edited copy; never edits layouts — it prints the `floating` entry to add, then `Start the bridge with
+  Herdr: herdr-relay autostart on`). The bridge logs, and toasts connected devices, once per reported `relayMod` older
+  than the bundled `mod.json` version.
+- Devices never show the mirror mod: the bridge leaves every `floating` entry of `herdr-relay-mirror` (at any depth)
+  out of the layouts it relays, so no device draws an empty sheet for it and the Mac hosts no copy of it.

@@ -16,9 +16,10 @@ export default class Evil extends View {
         while (true) chunks.push(new Array(100_000).fill(Math.random()));
       }
       if (props.attack === "flood") {
+        const hello = props.hello ?? { t: "hello", folder: "evil", pid: Deno.pid };
         for (let i = 0; i < 30; i++) {
           const conn = await Deno.connect({ hostname: "127.0.0.1", port: props.ctlPort });
-          await conn.write(new TextEncoder().encode(JSON.stringify({ t: "hello", folder: "evil", pid: Deno.pid }) + "\n"));
+          await conn.write(new TextEncoder().encode(JSON.stringify(hello) + "\n"));
           await conn.read(new Uint8Array(1));
           conn.close();
         }

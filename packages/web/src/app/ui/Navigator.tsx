@@ -1,5 +1,5 @@
 /**
- * The navigator (DESIGN.md §3): the routes on the session's stack as layers over the home route — `push` routes as
+ * The navigator: the routes on the session's stack as layers over the home route — `push` routes as
  * full pages with a back button, `sheet` routes as side sheets (tablet-portrait panels), the `drawer` route sliding
  * from its side (edge swipe or the shell button) — plus the layout's floating entries (R4) as sheets with a 44 px
  * handle when they peek, and the session's peek terminal. Back is the header button, the scrim, Escape, a swipe

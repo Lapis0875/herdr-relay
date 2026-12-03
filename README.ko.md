@@ -23,9 +23,9 @@ herdr-relay는 Mac에서 쓰는 [Herdr](https://herdr.dev) 화면을 휴대폰�
   ([docs/PLATFORMS.md](docs/PLATFORMS.md)).
 - **Tailscale로만 접속합니다.** 기기는 tailnet 안에서 `tailscale serve`를 거쳐 Mac에 붙습니다. 인터넷에 공개하는 Funnel은
   거부하고, 리버스 프록시 방식은 아직 없습니다.
-- **Herdr 0.1.14와 0.1.15에서 테스트했습니다.** 다른 버전에서도 돌아가지만 경고 배너가 뜹니다([호환성](#호환성)).
+- **Herdr 0.1.14, 0.1.15, 0.1.16에서 테스트했습니다.** 다른 버전에서도 돌아가지만 경고 배너가 뜹니다([호환성](#호환성)).
 - 기기에서 보는 터미널은 Mac 터미널의 크기를 따릅니다. 보기만 할 때는 Mac 터미널 크기를 건드리지 않습니다. 다만 입력할 때는
-  herdr-core의 attach 방식에 한계가 있어 Mac 터미널 크기가 잠깐 바뀔 수 있습니다([docs/AMENDMENTS-c1-wave3.md](docs/AMENDMENTS-c1-wave3.md)).
+  herdr-core의 attach 방식에 한계가 있어 Mac 터미널 크기가 잠깐 바뀔 수 있습니다([docs/PROTOCOL.md](docs/PROTOCOL.md) §1, "Typing into a terminal").
 - 워크트리 생성, 머신 추가처럼 구조를 바꾸는 작업은 Mac에서만 할 수 있습니다. 기기에서 시도하면 안내 메시지가 뜹니다.
 
 ## 요구 사항
@@ -34,14 +34,14 @@ herdr-relay는 Mac에서 쓰는 [Herdr](https://herdr.dev) 화면을 휴대폰�
 |---|---|
 | macOS | 샌드박스 프로필은 macOS 27 기준으로 만들었습니다. 다른 버전이면 확인 절차를 먼저 실행하세요([docs/INSTALL.md](docs/INSTALL.md) §8) |
 | [Deno](https://deno.com) | 2.9 이상 |
-| [Herdr](https://herdr.dev) 앱 | 0.1.13~0.1.15. `herdr-app`과 `hc`가 `PATH`에 있어야 합니다 |
+| [Herdr](https://herdr.dev) 앱 | 0.1.13~0.1.16. `herdr-app`과 `hc`가 `PATH`에 있어야 합니다 |
 | [Tailscale](https://tailscale.com) | macOS 앱에 로그인한 상태, MagicDNS와 HTTPS 인증서 사용 |
 | 기기 | 같은 tailnet에 있는 iPhone·iPad(Safari) 또는 Android(Chrome) |
 
 ## 설치
 
-자세한 안내는 [docs/INSTALL.md](docs/INSTALL.md)를 보세요. 릴리스 tarball, launchd로 로그인할 때 자동 실행하기, 업그레이드,
-삭제까지 다룹니다. 저장소를 클론해서 설치하려면:
+자세한 안내는 [docs/INSTALL.md](docs/INSTALL.md)를 보세요. 릴리스 tarball, Herdr와 함께 또는 launchd로 로그인할 때 자동
+실행하기, 업그레이드, 삭제까지 다룹니다. 저장소를 클론해서 설치하려면:
 
 ```sh
 git clone https://github.com/Lapis0875/herdr-relay.git
@@ -51,14 +51,17 @@ deno task bundle                       # 기기용 웹 앱
 deno task --cwd packages/web fonts     # 웹 앱에 넣을 글꼴
 ln -s "$PWD/packages/bridge/bin/herdr-relay" ~/.local/bin/herdr-relay
 herdr-relay doctor                     # Deno, 샌드박스, Tailscale, Herdr 점검
+herdr-relay install-mod                # 미러 모드: 기기의 테마·글꼴·포커스를 Mac과 맞춤
+herdr-relay autostart on               # Herdr가 도는 동안 미러 모드가 브리지를 띄움
 ```
 
-브리지를 띄운 다음(`herdr-relay start` 또는 launchd 에이전트):
+`install-mod`가 출력하는 항목을 Herdr에 표시 중인 레이아웃에 추가합니다. 브리지를 띄우는 방법은 세 가지입니다. Herdr와
+함께 자동으로(autostart, 그 항목이 있는 레이아웃이 표시되면), 터미널에서 `herdr-relay start`로, 또는 로그인할 때 launchd
+에이전트로 띄웁니다([docs/INSTALL.md](docs/INSTALL.md) §9). 브리지가 떠 있으면:
 
 ```sh
 herdr-relay serve                              # tailnet에 공개
 herdr-relay pair --scope act --name "iPad"     # 기기 하나에 쓸 일회용 코드
-herdr-relay install-mod                        # 미러 모드: 기기의 테마·글꼴·포커스를 Mac과 맞춤
 ```
 
 기기에서 `https://<mac>.<tailnet>.ts.net/herdr-relay/`를 열어 코드를 입력하고 홈 화면에 추가합니다. Homebrew formula는
@@ -69,7 +72,9 @@ herdr-relay install-mod                        # 미러 모드: 기기의 테마
 Herdr에 기본으로 들어 있는 모드 21개는 프로필이 이미 있어서 따로 설정할 필요가 없습니다. 프로필에 이름이 없는 모드
 폴더는 자기 파일과 스페이스 폴더만 읽을 수 있고, `exec`·`hc`·네트워크 호출은 거부됩니다. 화면은 평소대로 그려집니다.
 직접 만든 모드가 필요한 작업을 하게 하려면 정책 프로필을 쓰면 됩니다. 폴더 이름과 허용할 요청 종류를 적는 작은 JSON
-파일입니다. 필드 설명, 한계, 테스트 방법은 [docs/PROFILES.md](docs/PROFILES.md)에 정리해 두었습니다.
+파일입니다. 모드가 자기 스크립트를 실행한다면 프로필에 스크립트마다 기기에서 실행할 수 있는 하위 명령과 그 스크립트가
+읽고 쓰고 실행할 수 있는 범위를 적거나, 대신 기기에 보여 줄 안내 문구를 적습니다. 필드 설명, 한계, 테스트 방법은
+[docs/PROFILES.md](docs/PROFILES.md)에 정리해 두었습니다. 개인용 프로필은 `~/.herdr/herdr-relay/profiles`에 둡니다.
 
 ## 보안
 
@@ -87,11 +92,12 @@ Herdr에 기본으로 들어 있는 모드 21개는 프로필이 이미 있어�
 
 | Herdr 앱 | 상태 |
 |---|---|
+| 0.1.16 | 테스트 완료 |
 | 0.1.15 | 테스트 완료 |
 | 0.1.14 | 테스트 완료 |
 | 0.1.13 | 지원하지만 테스트하지 않음. 기기에 배너 표시 |
 | 0.1.13보다 오래된 버전 | 지원하지 않음. 브리지는 돌아가며 배너 표시 |
-| 0.1.15보다 새 버전 | 아직 테스트하지 않음. 배너와 함께 동작 |
+| 0.1.16보다 새 버전 | 아직 테스트하지 않음. 배너와 함께 동작 |
 
 Herdr가 바뀌면 브리지는 실행 중인 버전을 고정해 둔 계약(contract pin)과 비교하고, 달라진 부분을 기기 화면과
 `herdr-relay doctor`로 알립니다. 이때도 모드에 허용하는 범위는 넓히지 않습니다. 자세한 내용은

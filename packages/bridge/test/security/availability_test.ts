@@ -6,7 +6,6 @@ import { fixtureState } from "../fixtures/state.ts";
 
 for (
   const [row, attack] of [
-    ["S18 authentication flood", "flood"],
     ["S27 self-kill", "self-kill"],
     ["S27 Deno.exit", "exit"],
     ["S28 watchdog", "hog"],
@@ -96,3 +95,210 @@ for (
     },
   });
 }
+
+// Nothing binds a control connection to the pid its first line claims, so that pid must not pick the host that
+// pays for the failed connection.
+Deno.test({
+  name: "S18 failed hellos that claim another host's pid leave that host running",
+  ignore: Deno.build.os !== "darwin",
+  async fn() {
+    await Deno.mkdir(".tmp", { recursive: true });
+    const dir = await Deno.makeTempDir({ dir: resolve(".tmp"), prefix: "availability-" });
+    const app = join(dir, "app");
+    const run = join(dir, "run");
+    for (const folder of ["evil", "safe"]) {
+      const mod = join(app, "mods", folder);
+      await Deno.mkdir(mod, { recursive: true });
+      await Deno.copyFile("fixtures/probe-mods/evil/main.js", join(mod, "main.js"));
+    }
+    await Deno.mkdir(run);
+    const state = fixtureState("fixtures/generic-home", dir, "main");
+    const safeExits: string[] = [];
+    const evilExits: string[] = [];
+    let safeRenders = 0;
+    const evilTrees = new Map<string, string>();
+    const supervisor = await HostSupervisor.create({
+      appHome: app,
+      modhost: "packages/modhost",
+      run,
+      stateDir: run,
+      stateFor: (folder) => ({ ...state, folder }),
+      limits: { backoffMs: [0] },
+      log: () => {},
+      handlers: {
+        tree: (host, msg) => {
+          if (host.folder === "safe") safeRenders++;
+          else evilTrees.set(msg.copy, JSON.stringify(msg.tree));
+        },
+        exited: (host, exit) => {
+          if (host.folder === "safe") safeExits.push(exit.reason);
+          else evilExits.push(exit.reason);
+        },
+      },
+    });
+    try {
+      supervisor.create("safe:probe", { attack: "S24" });
+      const healthyDeadline = Date.now() + 10000;
+      while (safeRenders === 0 && Date.now() < healthyDeadline) await delay(25);
+      assert(safeRenders > 0, "control host did not render");
+      const healthyPid = supervisor.info("safe")?.pid;
+      assert(healthyPid !== null && healthyPid !== undefined);
+      supervisor.create("evil:probe", {
+        attack: "flood",
+        ctlPort: supervisor.port,
+        hello: { t: "hello", token: "x", folder: "safe", pid: healthyPid },
+      });
+      const floodDeadline = Date.now() + 15000;
+      while (!evilTrees.get("evil:probe")?.includes("allowed") && Date.now() < floodDeadline) await delay(25);
+      assert(
+        evilTrees.get("evil:probe")?.includes("allowed"),
+        `the probe did not finish its 30 connections: ${evilTrees.get("evil:probe")}`,
+      );
+      // A kill is sent at once but its exit is reported later.
+      const settled = Date.now() + 1500;
+      while (safeExits.length === 0 && Date.now() < settled) await delay(25);
+      assertEquals(
+        { exits: safeExits, pid: supervisor.info("safe")?.pid, state: supervisor.info("safe")?.status.state },
+        { exits: [], pid: healthyPid, state: "running" },
+      );
+      supervisor.create("evil:default", { attack: "flood", ctlPort: supervisor.port });
+      const defaultDeadline = Date.now() + 15000;
+      while (!evilTrees.get("evil:default")?.includes("allowed") && Date.now() < defaultDeadline) await delay(25);
+      assert(
+        evilTrees.get("evil:default")?.includes("allowed"),
+        `the default flood did not finish: ${evilTrees.get("evil:default")}`,
+      );
+      const defaultSettled = Date.now() + 1500;
+      while (evilExits.length === 0 && safeExits.length === 0 && Date.now() < defaultSettled) await delay(25);
+      assertEquals(
+        {
+          exits: evilExits,
+          generation: supervisor.info("evil")?.generation,
+          state: supervisor.info("evil")?.status.state,
+        },
+        { exits: [], generation: 1, state: "running" },
+      );
+      assertEquals(
+        { exits: safeExits, pid: supervisor.info("safe")?.pid, state: supervisor.info("safe")?.status.state },
+        { exits: [], pid: healthyPid, state: "running" },
+      );
+    } finally {
+      await supervisor.stop();
+      await Deno.remove(dir, { recursive: true });
+    }
+  },
+});
+
+Deno.test({
+  name: "S18 a host's spent token replayed to the limit restarts that host only",
+  ignore: Deno.build.os !== "darwin",
+  async fn() {
+    await Deno.mkdir(".tmp", { recursive: true });
+    const dir = await Deno.makeTempDir({ dir: resolve(".tmp"), prefix: "availability-" });
+    const app = join(dir, "app");
+    const run = join(dir, "run");
+    for (const folder of ["safe", "evil"]) {
+      const mod = join(app, "mods", folder);
+      await Deno.mkdir(mod, { recursive: true });
+      await Deno.copyFile("fixtures/probe-mods/evil/main.js", join(mod, "main.js"));
+    }
+    await Deno.mkdir(run);
+    const state = fixtureState("fixtures/generic-home", dir, "main");
+    const tokens: string[] = [];
+    const safeExits: HostExit[] = [];
+    const evilExits: HostExit[] = [];
+    let safeRenders = 0;
+    let evilRenders = 0;
+    const supervisor = await HostSupervisor.create({
+      appHome: app,
+      modhost: "packages/modhost",
+      run,
+      stateDir: run,
+      stateFor: (folder) => ({ ...state, folder }),
+      mintToken: () => {
+        const token = `known-token-${tokens.length + 1}`;
+        tokens.push(token);
+        return token;
+      },
+      limits: { backoffMs: [0], rejectsPerMinute: 3 },
+      log: () => {},
+      handlers: {
+        tree: (host) => {
+          if (host.folder === "safe") safeRenders++;
+          if (host.folder === "evil") evilRenders++;
+        },
+        exited: (host, exit) => {
+          if (host.folder === "safe") safeExits.push(exit);
+          if (host.folder === "evil") evilExits.push(exit);
+        },
+      },
+    });
+    try {
+      supervisor.create("safe:probe", { attack: "S24" });
+      const safeDeadline = Date.now() + 10000;
+      while (safeRenders === 0 && Date.now() < safeDeadline) await delay(25);
+      assert(safeRenders > 0, "safe host did not render");
+      const safePid = supervisor.info("safe")?.pid;
+      assert(safePid !== null && safePid !== undefined);
+      assertEquals(tokens[0], "known-token-1");
+
+      supervisor.create("evil:probe", { attack: "S24" });
+      const evilDeadline = Date.now() + 10000;
+      while (evilRenders === 0 && Date.now() < evilDeadline) await delay(25);
+      assert(evilRenders > 0, "neighbour host did not render");
+      const evilPid = supervisor.info("evil")?.pid;
+      assert(evilPid !== null && evilPid !== undefined);
+
+      const replay = async () => {
+        const conn = await Deno.connect({ hostname: "127.0.0.1", port: supervisor.port });
+        let timedOut = false;
+        const timer = setTimeout(() => {
+          timedOut = true;
+          conn.close();
+        }, 5000);
+        try {
+          const bytes = new TextEncoder().encode(
+            JSON.stringify({ t: "hello", token: tokens[0], folder: "safe", pid: safePid }) + "\n",
+          );
+          for (let offset = 0; offset < bytes.length;) offset += await conn.write(bytes.subarray(offset));
+          const buffer = new Uint8Array(256);
+          while (await conn.read(buffer) !== null) { /* wait for the rejected connection to close */ }
+        } finally {
+          clearTimeout(timer);
+          if (!timedOut) conn.close();
+        }
+      };
+
+      await replay();
+      await replay();
+      const settled = Date.now() + 300;
+      while (safeExits.length === 0 && Date.now() < settled) await delay(25);
+      assertEquals(
+        { exits: safeExits.length, pid: supervisor.info("safe")?.pid, state: supervisor.info("safe")?.status.state },
+        { exits: 0, pid: safePid, state: "running" },
+      );
+
+      await replay();
+      const exitDeadline = Date.now() + 10000;
+      while (safeExits.length === 0 && Date.now() < exitDeadline) await delay(25);
+      assertEquals(safeExits.map((exit) => exit.reason), ["3 failed control connections within a minute"]);
+      const restartDeadline = Date.now() + 10000;
+      while (
+        (supervisor.info("safe")?.generation !== 2 || supervisor.info("safe")?.status.state !== "running") &&
+        Date.now() < restartDeadline
+      ) await delay(25);
+      const restarted = supervisor.info("safe");
+      assertEquals(restarted?.generation, 2);
+      assertEquals(restarted?.status.state, "running");
+      assert(restarted?.pid !== null && restarted?.pid !== undefined && restarted.pid !== safePid);
+      assertEquals(safeExits.length, 1);
+      assertEquals(
+        { exits: evilExits.length, pid: supervisor.info("evil")?.pid, state: supervisor.info("evil")?.status.state },
+        { exits: 0, pid: evilPid, state: "running" },
+      );
+    } finally {
+      await supervisor.stop();
+      await Deno.remove(dir, { recursive: true });
+    }
+  },
+});

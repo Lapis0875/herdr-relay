@@ -96,3 +96,28 @@ Deno.test("profiles: user priority wins and invalid user files are logged and ig
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test("profiles: obsolete string script declarations are logged and ignored", async () => {
+  await Deno.mkdir(".tmp", { recursive: true });
+  const dir = await Deno.makeTempDir({ dir: ".tmp", prefix: "profiles-obsolete-" });
+  try {
+    const path = join(dir, "obsolete.json");
+    await Deno.writeTextFile(
+      path,
+      JSON.stringify({
+        id: "obsolete",
+        folders: ["workbench"],
+        exec: { rows: ["E1"] },
+        scripts: { "mods/workbench/scan.mjs": "old-runner" },
+      }),
+    );
+    await Deno.chmod(path, 0o600);
+    const logs: string[] = [];
+    const profiles = await ProfileSet.load({ userDir: dir, log: (line) => logs.push(line) });
+    assert(!profiles.entries.some((entry) => entry.profile.id === "obsolete"));
+    assertEquals(profiles.profileFor("workbench").id, "default");
+    assert(logs.some((line) => line.includes("obsolete.json") && line.includes("ignored")));
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});

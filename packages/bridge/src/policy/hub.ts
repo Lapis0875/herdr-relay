@@ -92,7 +92,7 @@ function herdrWindowRefusal(what: string, argv: string[]): HubRefusal {
 const refused = (refusal: HubRefusal): HubDecision => ({ kind: "refuse", refusal });
 
 /** UTF-8 length of `s` (a lone surrogate counts as U+FFFD, as `TextEncoder` writes it). */
-function utf8Length(s: string): number {
+export function utf8Length(s: string): number {
   let n = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);

@@ -3,7 +3,7 @@
  * `index.html`, `manifest.webmanifest`, `sw.js` from the package root; any other file from `dist/` (the bundle,
  * `app.js`/`app.css`) or else `public/` (fonts, icons). Only listed extensions are served, never dot-files or `..`,
  * and the file's real path must stay inside the real directory it was looked up in. Mod assets from appHome are a
- * separate route (`/assets/*`, DESIGN-v2 §2.1).
+ * separate route (`/assets/*`, POLICY.md §2.1).
  *
  * {@link shellFile} is the one canonical reading of a request path (decoded exactly once): the server uses it both to
  * decide whether a request may have `navigate` access (only the page, `index.html`) and to pick the file it serves,

@@ -5,7 +5,7 @@ import { programOf, programTable, startable } from "../../../src/herdr/model.ts"
 import { assetContentType } from "../../../src/policy/read.ts";
 import bundled from "../../../src/herdr/programs.json" with { type: "json" };
 
-/** Herdr 0.1.14's `defaults/programs.json`, as synced from upstream. */
+/** Herdr 0.1.16's `defaults/programs.json`, as synced from upstream. */
 const SHIPPED = JSON.parse(await Deno.readTextFile("fixtures/generic-home/programs.json"));
 
 /** A core terminal record with what `programOf` reads. */
@@ -114,21 +114,24 @@ Deno.test("the person's programs.json changes entries field by field and adds to
     shells: ["myshell"],
     interpreters: ["runner"],
     programs: {
-      omp: { name: "OMP", icon: "my-icons/omp.svg", tint: false, tile: "#0f0a14", run: ["omp"] },
+      mytui: { name: "My TUI", icon: "my-icons/mytui.svg", tint: false, tile: "#0f0a14", run: ["mytui"] },
+      omp: { name: "Custom OMP" },
       lazygit: { name: "Git", tile: "#f05032" },
       claude: { run: ["my-claude"], icon: null },
     },
   } as JsonObject);
-  assertEquals(programOf(mine, terminal(["/bin/zsh", "-l"], { app: "omp" })), {
-    key: "omp",
-    name: "OMP",
-    icon: "my-icons/omp.svg",
+  assertEquals(programOf(mine, terminal(["/bin/zsh", "-l"], { app: "mytui" })), {
+    key: "mytui",
+    name: "My TUI",
+    icon: "my-icons/mytui.svg",
     tint: false,
     tile: "#0f0a14",
     color: null,
     shell: false,
     agent: true,
   });
+  const omp = programOf(mine, terminal(["/bin/zsh"], { app: "omp" }));
+  assertEquals([omp.name, omp.color, omp.icon, omp.agent], ["Custom OMP", "#ffffff", "icons/omp.svg", true]);
   const git = programOf(mine, terminal(["lazygit"]));
   assertEquals([git.name, git.icon, git.tile], ["Git", "icons/lazygit.svg", "#f05032"]);
   const claude = startable(mine).find((p) => p.key === "claude")!;
@@ -166,9 +169,11 @@ Deno.test("startable agents list the most picked first, then the rest by key", (
     "antigravity",
     "crush",
     "dsh-tui",
+    "goose",
     "hermes",
     "kimi",
     "kiro",
+    "omp",
     "pig",
     "qoder",
   ]);

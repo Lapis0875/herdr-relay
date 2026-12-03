@@ -1,5 +1,5 @@
 /**
- * Herdr's model from herdr-core (DESIGN.md §5.4): `spaces()`/`panes()` from the core's `herdr-app` document (spaces →
+ * Herdr's model from herdr-core: `spaces()`/`panes()` from the core's `herdr-app` document (spaces →
  * tabs → a split tree of blocks; a block's id is its pane id), `terminals()`/`agents()` from the mirrored terminal list,
  * and `program` from Herdr's program table (its built-in one, `programs.json` here, with the person's `programs.json`
  * on top). Pure; the caller supplies the repo lookup and the Mac's own selection.
@@ -278,7 +278,10 @@ function mostUrgent(list: (Status | null)[]): Status | null {
 /** The Mac's selection, from the mirror mod's `focused()` and `panes()` when it reports them. */
 export interface MacView {
   focused: Focused | null;
-  /** Mirrored panes by id: their `focused`, `zoomed`, `branch`, `program`, `title`, `movable` win. */
+  /**
+   * Mirrored panes by id: their `focused`, `zoomed`, `branch`, `program`, `title`, `movable`, `scroll` and `name`
+   * win.
+   */
   panes: ReadonlyMap<string, PaneInfo>;
 }
 
@@ -340,7 +343,7 @@ function docSpaces(doc: unknown): DocSpace[] {
   return out;
 }
 
-/** The space folders the read policy adds as roots (DESIGN-v2 §2.1). */
+/** The space folders the read policy adds as roots (POLICY.md §2.1). */
 export function spaceFolders(doc: unknown): string[] {
   return docSpaces(doc).map((s) => s.folder).filter((f) => f.startsWith("/"));
 }
@@ -381,6 +384,8 @@ export function buildModel(input: ModelInput): Model {
             title: own?.title ?? mod,
             focused: own?.focused ?? false,
             zoomed: own?.zoomed ?? false,
+            ...(own?.scroll !== undefined ? { scroll: own.scroll } : {}),
+            ...(own?.name !== undefined ? { name: own.name } : {}),
           });
           continue;
         }
@@ -402,6 +407,9 @@ export function buildModel(input: ModelInput): Model {
           focused: own?.focused ?? false,
           zoomed: own?.zoomed ?? false,
           movable: own?.movable ?? false,
+          // Herdr 0.1.16/0.1.18: only the mirror knows a view's scroll and a pane's `pane.rename` name; never invented.
+          ...(own?.scroll !== undefined ? { scroll: own.scroll } : {}),
+          ...(own?.name !== undefined ? { name: own.name } : {}),
         });
       }
       // [I] Without the mirror the Mac's focused pane is the shown tab's first one.
@@ -469,6 +477,7 @@ export function buildModel(input: ModelInput): Model {
       seq: typeof t.status_ms === "number" ? t.status_ms : t.created_ms ?? 0,
       pinned: Object.keys(labels).some((k) => k.startsWith("herdr.pin")),
       focused: pane?.focused ?? false,
+      ...(pane?.name !== undefined ? { pane_name: pane.name } : {}),
     };
   };
   for (const p of panes) {
@@ -489,6 +498,8 @@ export function buildModel(input: ModelInput): Model {
     out.status = str(report?.state);
     out.report = report;
     out.program = programOf(programs, t) as unknown as JsonObject;
+    // Herdr 0.1.16: a terminal's view-local selection; the bridge attaches no view.
+    out.selection = null;
     return out;
   });
 
@@ -506,6 +517,7 @@ export function buildModel(input: ModelInput): Model {
       shown: null,
       agent: agent?.address ?? null,
       cwd: pane?.cwd ?? null,
+      selection: null,
     };
   }
   return { spaces: spaceInfos, panes, agents, terminals: terminalInfos, focused };

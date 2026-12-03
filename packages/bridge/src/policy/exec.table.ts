@@ -1,14 +1,15 @@
 /**
- * The exec allowlist as data (DESIGN-v2 §2.3, rows E1–E16): which row describes a request, and the constants each
+ * The exec allowlist as data (POLICY.md §2.3, rows E1–E16): which row describes a request, and the constants each
  * row's argument check uses. Derived from every `exec`/`hc` call site in Herdr's shipped mods (`fixtures/generic-home`,
- * Herdr 0.1.14, re-derived for 0.1.15; OSS-PLAN §2.1) and the lstack fork. Deciding a row (paths, scope, cockpit.json,
- * the folder's policy profile, the running Herdr version) and running it live in `exec.ts`; the U1–U3 switches in
+ * Herdr 0.1.14, re-derived for 0.1.15 and 0.1.16) and the cockpit mod; the scripts a mod folder may run (E1) or
+ * gets a named refusal for (E2) are what its policy profile declares. Deciding a row (paths, scope, cockpit.json,
+ * the folder's policy profile, the running Herdr version) and running it live in `exec.ts`; the U1 and U3 switches in
  * `user-decisions.ts`; which programs open things on this computer (E11/E12) in `../platform.ts`. Tables looked up by a
  * mod's strings are `Set`s (or read with `Object.hasOwn`): a plain object would also answer `constructor`, `__proto__`,
  * `toString`….
  */
 
-import type { EXEC_RULES, ScriptRunner, ShLiteralKind } from "@herdr-relay/protocol";
+import type { EXEC_RULES, ShLiteralKind } from "@herdr-relay/protocol";
 import { hostPlatform, type Platform } from "../platform.ts";
 
 /** An exec allowlist row id (`E1`–`E16`). */
@@ -28,29 +29,29 @@ export interface ExecRow {
 export const EXEC_TABLE: readonly ExecRow[] = [
   {
     rule: "E1",
-    callers: "lh-tree-data.js:92/153/213/252, lh-transcript.js:80 (lstack-herdr-cockpit, lstack-herdr/components)",
-    form: "node <appHome>/mods/<F>/lh-scan.mjs tree|detail|run|call|transcript <≤3 args, none starting with ->",
+    callers: "a script the folder's policy profile declares in the run form (`scripts`)",
+    form: "node <appHome>/mods/<F>/<script> <subcommand> <≤maxArgs args, none starting with ->",
     decision: "conditional",
-    executedAs: "scoped deno run, profile lh-scan",
+    executedAs: "scoped deno run built from the declaration: ~/ reads, ~/.cache/<name> writes, ps; never net or ffi",
   },
   {
     rule: "E2",
-    callers: "lh-watch.js:167, lstack-herdr/main.js:32",
-    form: "node <appHome>/mods/lstack-herdr/sync.mjs [--json]",
-    decision: "conditional",
-    executedAs: "scoped deno run, profile sync, --check first (only when U2 allows, act scope)",
+    callers: "a script the folder's policy profile declares in the refuse form (`scripts`)",
+    form: "node <appHome>/mods/<F>/<script> …",
+    decision: "refuse",
+    executedAs: "— (refused with the declaration's reason, for every scope)",
   },
   {
     rule: "E3",
     callers: "any",
-    form: "node with a flag (-e, --eval, -r, --import, --loader…) or an unknown/foreign script",
+    form: "node with a flag (-e, --eval, -r, --import, --loader…) or a script the folder's profile does not declare",
     decision: "refuse",
     executedAs: "—",
   },
   {
     rule: "E4",
-    callers: "changes/main.js:74/77/129, files/main.js:92/96, spaces/main.js:206/207/218/219, menu/main.js:18–19, " +
-      "worktree/main.js:31/33/65/72/73/76/85/90/100/101/142/188/213, sidebar.js:128, code.js:153",
+    callers: "changes/main.js:74/77/129, files/main.js:92/96, spaces/main.js:237/238/251/252, menu/main.js:18–19, " +
+      "worktree/main.js:47/49/81/88/89/92/101/106/116/117/159/205/230, sidebar.js:128, code.js:153",
     form: "git [-C <dir>] [--git-dir <dir>] [--no-optional-locks] [-c core.fsmonitor=false] " +
       "[-c diff.autoRefreshIndex=false] <RO> …; RO: rev-parse (incl. --git-dir, --git-common-dir, " +
       "--absolute-git-dir, --path-format=absolute, <rev>:<path>), status, diff (inside a work tree, operands " +
@@ -72,14 +73,14 @@ export const EXEC_TABLE: readonly ExecRow[] = [
   },
   {
     rule: "E6",
-    callers: "spaces/main.js:127, picker/main.js:56, machine-add/main.js:98, win98/dialog.js:68, editor.js:22",
+    callers: "spaces/main.js:157, picker/main.js:56, machine-add/main.js:98, win98/dialog.js:68, editor.js:22",
     form: "hc machine ls --json",
     decision: "allow",
     executedAs: "hc, cleared env {HOME, PATH}",
   },
   {
     rule: "E7",
-    callers: "spaces/main.js:147 (machine rm/add: refused), machine-add/main.js:127 (host-only overlay)",
+    callers: "spaces/main.js:177 (machine rm/add: refused), machine-add/main.js:127 (host-only overlay)",
     form: "hc ls --json | hc terminal list --json | hc terminal get <id> --json | hc schema | hc --version; " +
       "`hc machine add|rm …`: refused, toast",
     decision: "conditional",
@@ -143,7 +144,7 @@ export const EXEC_TABLE: readonly ExecRow[] = [
   },
   {
     rule: "E16",
-    callers: "any; win98/taskbar.js:51/84, machine-add/main.js:33/156, worktree/main.js:133–134 (with `on`)",
+    callers: "any; win98/taskbar.js:51/84, machine-add/main.js:33/156, worktree/main.js:149–150 (with `on`)",
     form: "any other sh, bash, zsh, env, cat, ls, curl, python, osascript, sips…",
     decision: "refuse",
     executedAs: "—",
@@ -152,8 +153,8 @@ export const EXEC_TABLE: readonly ExecRow[] = [
 
 // ---------------------------------------------------------------------------------------------------------------------
 // E14 / E15: the pinned shell literals (sha256 of the string the mod passes after `-c`). A folder's profile names the
-// literals it may use (`shLiterals`); these are the shipped and lstack mods' literals, which the built-in profiles
-// pin, and what a context without profiles classifies by.
+// literals it may use (`shLiterals`); these are the shipped `files` mod's and the cockpit mod's literals, which the
+// built-in profiles pin, and what a context without profiles classifies by.
 
 export const KNOWN_SH_LITERALS: Readonly<Record<string, ShLiteralKind>> = {
   // `files/main.js:28` directory listing.
@@ -166,12 +167,12 @@ export const KNOWN_SH_LITERALS: Readonly<Record<string, ShLiteralKind>> = {
 };
 
 /**
- * Herdr's own `sh -c` literals by release (E14): what `mods/files/main.js` passes in each listed Herdr version. 0.1.14
- * and 0.1.15 are checked against their contracts (`fixtures/contract/<ver>/`; `fixtures/generic-home` holds the shipped
- * mods synced at the newest tag); other versions are listed only from the literal itself (no contract pins: their
- * compat stays "not tested"). A profile's pin of one of these runs only while the running Herdr is a listed version that
- * ships it: no known version, a version not listed here, or a literal that version does not ship is refused (the mod
- * shows its own error).
+ * Herdr's own `sh -c` literals by release (E14): what `mods/files/main.js` passes in each listed Herdr version. 0.1.14,
+ * 0.1.15 and 0.1.16 are checked against their contracts (`fixtures/contract/<ver>/`; `fixtures/generic-home` holds the
+ * shipped mods synced at the newest tag); other versions are listed only from the literal itself (no contract pins:
+ * their compat stays "not tested"). A profile's pin of one of these runs only while the running Herdr is a listed
+ * version that ships it: no known version, a version not listed here, or a literal that version does not ship is
+ * refused (the mod shows its own error).
  */
 export const HERDR_SH_LITERALS: Readonly<Record<string, Readonly<Record<string, ShLiteralKind>>>> = {
   // `defaults/mods/files/main.js` at herdrdev/herdr-app v0.1.13 is git blob fc3c7582c31371b675966b41aa69ebde0a07cc92
@@ -187,6 +188,12 @@ export const HERDR_SH_LITERALS: Readonly<Record<string, Readonly<Record<string, 
   // `defaults/mods/files/main.js` at v0.1.15 is still git blob fc3c7582c31371b675966b41aa69ebde0a07cc92 (GitHub contents
   // API, 2026-11-11; `files/main.js` is not in the v0.1.14...v0.1.15 compare).
   "0.1.15": {
+    // `files/main.js:28` directory listing.
+    "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
+  },
+  // `defaults/mods/files/main.js` at v0.1.16 is still git blob fc3c7582c31371b675966b41aa69ebde0a07cc92 (GitHub
+  // contents API, 2026-11-17; `files/main.js` is not in the v0.1.15...v0.1.16 compare).
+  "0.1.16": {
     // `files/main.js:28` directory listing.
     "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
   },
@@ -246,7 +253,7 @@ export const GIT_READ_SUBCOMMANDS: ReadonlySet<string> = new Set([
 export const GIT_CONFIG_VALUES: ReadonlySet<string> = new Set(["core.fsmonitor=false", "diff.autoRefreshIndex=false"]);
 
 /**
- * Long options refused anywhere before `--` (DESIGN-v2 §2.3 E4, plus `--textconv` and `--no-index`: the latter makes
+ * Long options refused anywhere before `--` (POLICY.md §2.3 E4, plus `--textconv` and `--no-index`: the latter makes
  * `git diff` read any two files on the Mac, around the read roots).
  */
 export const GIT_DENIED_LONG_OPTIONS = [
@@ -465,11 +472,11 @@ function splitEnv(args: readonly string[]): { env: [string, string][]; rest: str
 export interface ClassifyRules {
   /** sha256 of an `sh -c` literal → its native replacement (E14/E15); any other literal is E16. */
   shLiterals: Readonly<Record<string, ShLiteralKind>>;
-  /** The runner a `node <script>` is mapped to (the script as the mod names it); otherwise its file name decides. */
-  scriptRunner?: (script: string) => ScriptRunner | undefined;
+  /** The row a `node <script>` is (the script as the mod names it): E1 or E2 when the profile declares it, else E3. */
+  scriptRule?: (script: string) => "E1" | "E2" | undefined;
 }
 
-/** Classification without a profile: the known literals, scripts by file name. */
+/** Classification without a profile: the known literals; no script is declared. */
 export const NO_PROFILE_RULES: ClassifyRules = { shLiterals: KNOWN_SH_LITERALS };
 
 /**
@@ -518,9 +525,7 @@ export async function classifyExec(
     case "node": {
       const script = args[0];
       if (script === undefined || script.startsWith("-")) return shape("E3");
-      const runner = rules.scriptRunner?.(script);
-      if (runner !== undefined) return shape(runner === "sync" ? "E2" : "E1");
-      return shape(base(script) === "sync.mjs" ? "E2" : base(script) === "lh-scan.mjs" ? "E1" : "E3");
+      return shape(rules.scriptRule?.(script) ?? "E3");
     }
     case "git": {
       const sub = args[gitSubcommandIndex(args)];

@@ -1,5 +1,5 @@
 /**
- * Device layout profiles (D12, DESIGN.md §3 "Device layout profile"): the sizes one paired device keeps for the nodes
+ * Device layout profiles (D12, PROTOCOL.md "Device layout profile"): the sizes one paired device keeps for the nodes
  * it may resize (`overridable()`), per layout name and device class, applied with `applyProfile()` after the Mac's
  * layout file and clicks and before session-transient clicks. Never written to the Mac.
  *

@@ -1,6 +1,6 @@
 /**
  * The byte pipe under one core connection. Production uses an `hc connect` child (its stdio carries the core API,
- * DESIGN-v2 §1.1); tests plug in an in-process pair of streams (T21's fake core).
+ * SECURITY.md §1.1); tests plug in an in-process pair of streams (T21's fake core).
  */
 
 import { CoreError, messageOf } from "./errors.ts";
@@ -22,7 +22,7 @@ export interface CoreTransport {
 export type CoreTransportFactory = () => CoreTransport | Promise<CoreTransport>;
 
 export interface HcConnectOptions {
-  /** Executable, spawned by name so the bridge's `--allow-run=hc` matches (DESIGN-v2 §1.2). Default `hc`. */
+  /** Executable, spawned by name so the bridge's `--allow-run=hc` matches (SECURITY.md §1.2). Default `hc`. */
   command?: string;
   /** Extra variables for the child, added to {@link hcConnectEnv}'s `HOME`/`PATH`; nothing else is passed. */
   env?: Record<string, string>;

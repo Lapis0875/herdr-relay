@@ -1,8 +1,8 @@
-# CI (docs/OSS-PLAN.md §7.4, T43). macOS is the only v1 platform (decision O2): every job that runs herdr-relay runs on
+# CI (CONTRIBUTING.md "Checks"). macOS is the only v1 platform (decision O2): every job that runs herdr-relay runs on
 # macOS; ubuntu runs only the platform-neutral checks (format, lint, types, scrub) and the secret scan.
 #
 # Not run here: `deno task test:core` (needs a live herdr-core), the tools/device-tests Playwright runs (they need a
-# running `start:dev` with a fake core, docs/DESIGN-v2.md §5.2), the bubblewrap security rows (T39, after v1), real
+# running `start:dev` with a fake core, docs/DEVICES.md §5.2), the bubblewrap security rows (T39, after v1), real
 # Tailscale and Web Push.
 #
 # Caches: Deno's default DENO_DIR, keyed on deno.lock; the fetched fonts, keyed on their manifest.

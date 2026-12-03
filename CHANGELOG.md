@@ -15,8 +15,10 @@ The first public version.
   refused).
 - One unprivileged mod-host process per mod folder under a macOS Seatbelt profile; every `exec`, `hc`, file read,
   folder watch and network request is decided by the bridge with argument-level rules.
-- Policy profiles: built-in profiles for Herdr's 21 shipped mods and for the cockpit and lstack-herdr mods; a folder
-  without a profile reads its own files and runs nothing ([docs/PROFILES.md](docs/PROFILES.md)).
+- Policy profiles: built-in profiles for Herdr's 21 shipped mods and for the cockpit mod; a folder without a profile
+  reads its own files and runs nothing ([docs/PROFILES.md](docs/PROFILES.md)). A profile declares the mod's own
+  scripts: the subcommands a device may run and the reads, cache folder and program each may use, or a reason they
+  are refused.
 - The device app (PWA) for phones and tablets: layouts recomposed per device class, terminals at the Mac's size, a
   stale view while offline, and Web Push when an agent finishes or needs you.
 - Notifications you can check: "Send Test Notification" in the device panel sends one to that device and shows what
@@ -44,18 +46,104 @@ The first public version.
 - Terminals show the name, icon and tile Herdr shows (Deno, npm, Shell, …): the bridge resolves programs as Herdr
   does, from Herdr's built-in program table with the app home's `programs.json` on top.
 - The `herdr-relay-mirror` mod, which reports the Mac window's exact theme, fonts and focus ([RECIPE.md](RECIPE.md)).
-- Herdr compatibility: contract pins for Herdr 0.1.14 and 0.1.15 (no banner on either), drift detection and device
-  banners for other versions ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)). For Herdr 0.1.15's spaces sidebar, the
-  git rules also allow `git symbolic-ref [-q] <name>` and `git rev-list --left-right --count <range>`, in those read
-  forms only.
+- Start with Herdr: after `herdr-relay autostart on`, the `herdr-relay-mirror` mod (now 0.2.0) starts the bridge when
+  its POST finds none, in the herdr-core terminal `herdr-relay` with output in `~/Library/Logs/herdr-relay.log`, and
+  retries 15 s to 300 s apart. Off by default: without `~/.herdr/herdr-relay/autostart.json` (removed by
+  `herdr-relay autostart off`) the mod runs no program. The launcher may run `hc` for it
+  ([docs/INSTALL.md](docs/INSTALL.md) §9).
+- `herdr-relay start --lease`: the bridge stops itself (exit 0) once it has had no mirror POST for 45 s and
+  `herdr-app status` says Herdr is not running; autostart starts it this way ([docs/PROTOCOL.md](docs/PROTOCOL.md) §4).
+- `herdr-relay doctor` reports autostart (off, on, on but no bridge running, or a file that is invalid or names
+  another launcher), and `install-mod` ends with `Start the bridge with Herdr: herdr-relay autostart on`.
+- Herdr compatibility: contract pins for Herdr 0.1.14, 0.1.15 and 0.1.16 (no banner on any of them), drift detection
+  and device banners for other versions ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)). For Herdr 0.1.15's spaces
+  sidebar, the git rules also allow `git symbolic-ref [-q] <name>` and `git rev-list --left-right --count <range>`, in
+  those read forms only.
+- Herdr 0.1.16 support ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §8, [docs/PROTOCOL.md](docs/PROTOCOL.md)
+  "Herdr 0.1.16 additions"): mods may import `checking()` (false in a relayed copy), `setWindowTitle()` and
+  `setBadge()` (no effect: the Mac's own copy owns the title and the Dock badge); `watchFolder()` returns a
+  cancellable `FolderWatch`, and a cancelled call releases its watch on the bridge (`watchFolder.cancel`); text inputs
+  answer `selected_range()` and `set_selected_range()`; `panes()[].scroll` and `focused().selection` from the mirror
+  are accepted, and the focus and terminals the bridge builds for a device carry `selection: null`. The four new
+  `terminal.*` selection commands act on the Mac window and are refused on devices. Herdr 0.1.16's worktree dialog
+  may read `<appHome>/settings.json` (its `worktrees.directory`), and nothing else new; a profile's exact-file root
+  that does not exist now reads as `null`, as in Herdr, instead of being refused ([docs/POLICY.md](docs/POLICY.md) §2.1).
+- The program table follows Herdr 0.1.16: Cursor runs `agent`, and `goose` and `omp` (oh-my-pi) are known programs.
+- Mods may import every built-in module Herdr's runtime declares (`crypto`, `path`, `url`, `zlib`, `console`, `os`,
+  `process`, `fs/promises`, `websocket`, `gpui-component`, `gpui-fps`, `gpui-shell`, besides the existing ones) and
+  `herdr.pickFiles`. What a device cannot do fails only where it is called: `fs/promises` writes are refused with
+  `not supported remotely: writes happen in the Herdr window` (writes happen only in the Herdr window's copies), and
+  `fs/promises` reads, `process.exit`, `WebSocket.connect` and `pickFiles` reject with `not supported remotely: …`
+  ([docs/PROTOCOL.md](docs/PROTOCOL.md) "Herdr 0.1.18 and newer releases").
 - Publishing files: Apache-2.0 [LICENSE](LICENSE), [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES),
   [SECURITY.md](SECURITY.md) with private vulnerability reporting, [CONTRIBUTING.md](CONTRIBUTING.md), README in
   English and Korean, and `deno task scrub:check`, which fails when a file about to be published holds a personal
   path, host name or secret.
 
+### Changed
+
+- **Breaking:** a policy profile's `scripts` value is now a declared-script spec instead of the name of a runner built
+  into the bridge: `{"subcommands": [...], "maxArgs": n, "allow": {"read": [...], "write": [...], "run": ["ps"]}}`
+  runs the script under `deno run` with exactly those permissions, and `{"refuse": "<reason>"}` refuses it with that
+  reason. A user profile still in the old form no longer validates and is logged and ignored: rewrite its `scripts`
+  ([docs/PROFILES.md](docs/PROFILES.md) §4.2).
+- Declared scripts run under a macOS Seatbelt profile of their own, built from the declaration, besides their Deno
+  permissions. The kernel checks every access by real path: a link inside an allowed folder reaches nothing the
+  declaration does not cover, the app home is closed except the script's own mod folder (also under `~/**`), and the
+  bridge's deny list and state stay closed, also at the real path a deny-listed folder links to (`~/.ssh` →
+  `~/dotfiles/ssh`, resolved by a small child process of the bridge); such accesses fail with `EPERM`. `ps` runs
+  outside the profile, as macOS starts no setuid program inside one. A bridge without its sandbox
+  (`HERDR_RELAY_DEV=insecure-no-sandbox`) or unable to resolve the deny list's real paths refuses declared scripts, a
+  declared read that resolves outside `~` or that the bridge itself may not read (`~/.ssh/**`) is refused, and profile
+  path patterns reject control characters ([docs/SECURITY.md](docs/SECURITY.md) §1.3,
+  [docs/PROFILES.md](docs/PROFILES.md) §4.2).
+- A mod's file reads, folder watches, assets and exec folders never reach the bridge's credential and browser-data
+  folders, also at the real path one links to: a space folder `~/dotfiles` holding `~/.ssh`'s target stays readable,
+  but nothing in that target is (`path is on the bridge's deny list`), and a watch on it reports no change there. While
+  those real paths are unknown, every read is refused, in `~` or not (`credential folders could not be resolved`)
+  ([docs/POLICY.md](docs/POLICY.md) §2.1).
+- `tools/sync-config` reads the user's policy profiles too (`--profiles`, default `~/.herdr/herdr-relay/profiles`)
+  when it brings the other folders of a synced mod's profile ([docs/DESKTOP.md](docs/DESKTOP.md)).
+- A text input's `replace(text)` in a mod replaces its selection (the caret at the end of the value until the mod
+  sets one), as Herdr's gpui-kit documents, instead of the whole value.
+- The mirror endpoint tolerates newer Herdr data: properties the protocol does not declare are removed and reported
+  (`dropped` in the answer), a key that does not validate is ignored alone (`ignored`), and only an invalid envelope is
+  answered 400 ([docs/PROTOCOL.md](docs/PROTOCOL.md) §4). Herdr 0.1.18's `panes[].name` and `window.visible` are read.
+- The Herdr version comes from a fresh mirror, else `herdr-app --version`; a stale or cached mirror no longer decides
+  it, and the bridge compares again when Herdr rewrites `herdr.d.ts` or `installed.json`
+  ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §2). `herdr.writeTextFile` is refused with the same "writes happen in
+  the Herdr window" text.
+
 ### Removed
 
-- The Deno and Bun runtime spikes (`spikes/`). Their measured results, the evidence behind choosing Deno (decision D6),
-  are kept as [docs/spikes/deno.md](docs/spikes/deno.md) and [docs/spikes/bun.md](docs/spikes/bun.md).
+- The Deno and Bun runtime spikes (`spikes/`), whose measurements chose Deno (decision D6), and the internal design
+  and planning notes that were under `docs/`. The user documentation states what they decided.
+
+### Fixed
+
+- A second bridge started while one runs no longer deletes the running bridge's `mirror-endpoint.json`, which left
+  the mirror mod unable to reach it: it now exits 1 (`127.0.0.1:<port> is already in use`) before it creates a run
+  folder or writes that file. The check is not a lock: two starts in the same instant can still race.
+- SIGHUP (a closed terminal, `hc kill`) stops the bridge cleanly like SIGTERM, removing `<run>` and the discovery
+  file, and the launcher passes it on to the bridge.
+- The mirror mod's layout entry no longer reaches devices, where it showed as an empty sheet, nor starts a mod host on
+  the Mac: the bridge leaves it out of the layouts it relays.
+- With Herdr 0.1.16, devices rendered nothing new: the bridge rejected every mirror snapshot (`panes[].scroll`,
+  `focused.selection` were unknown properties) and kept a stale 0.1.15 look, a mod importing one of 0.1.16's new
+  `herdr` functions failed to load (`does not provide an export named 'checking'`), and the shipped spaces sidebar threw
+  when it cancelled a folder watch.
+- With Herdr 0.1.18, a layout whose mod imports `fs/promises` (or another Herdr built-in module) showed only
+  `main.js failed to load: … Import "fs/promises" not a dependency and not in import map` on devices, and the banner
+  named Herdr 0.1.16 because a cached mirror snapshot outranked `herdr-app --version`.
+- One mod could stop every mod host from starting: values it stored with `setShared` grew the state sent to each host
+  past the 4 MiB control line. Shared overlays now have byte budgets (1 MiB per overlay, 256 KiB and 256 keys per mod
+  folder, a value's 256 KiB counted in UTF-8 bytes); a write over one is dropped and logged
+  ([docs/POLICY.md](docs/POLICY.md) §2.6).
+- A mod could get another folder's host killed by sending failed `hello` lines that named that host's process id. A
+  failed control connection now counts against a host only through that host's own token
+  ([docs/SECURITY.md](docs/SECURITY.md) S18).
+- A paired device could remove or take over other devices' push subscriptions by sending many `push.sub`, or one
+  naming their endpoint. A device now replaces and evicts only its own subscriptions (4 per device, 32 in all);
+  otherwise `push.sub` is refused ([docs/PROTOCOL.md](docs/PROTOCOL.md)).
 
 [0.1.0]: https://github.com/Lapis0875/herdr-relay/releases/tag/v0.1.0
