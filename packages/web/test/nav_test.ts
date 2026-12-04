@@ -31,3 +31,25 @@ Deno.test("tablets: only a row bar takes the shell button", () => {
     assertEquals(lead("main", device), null);
   }
 });
+
+Deno.test("an empty row bar does not lead the shell button", () => {
+  const screen = {
+    kind: "split" as const,
+    id: "root",
+    axis: "column" as const,
+    children: [
+      { kind: "bar" as const, id: "empty", axis: "row" as const, px: 8, children: [] },
+      {
+        kind: "bar" as const,
+        id: "real",
+        axis: "row" as const,
+        px: 40,
+        children: [
+          { kind: "block" as const, id: "tabs", view: "sheet-tabs:tabs" },
+        ],
+      },
+    ],
+  };
+  assertEquals(leadingBarOf(screen, "phone"), "real");
+  assertEquals(leadingBarOf(screen.children[0], "desktop"), null);
+});

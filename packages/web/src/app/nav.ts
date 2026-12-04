@@ -55,17 +55,17 @@ export function drawerRoute(graph: ScreenGraph): ScreenRoute | undefined {
 }
 
 /**
- * The bar that carries the shell button at its leading edge: the first row bar of a screen, depth-first (workbench:
- * `topbar`); on a phone, else the block bar the screen starts with (Herdr's `main`: `tabs`), which is then drawn as a
- * row so the button takes its own place beside the bar's mod instead of floating over its first item. Null: the
- * button floats at the top-left.
+ * The bar that carries the shell button at its leading edge: the first row bar with content of a screen, depth-first
+ * (workbench: `topbar`); on a phone, else the block bar the screen starts with (Herdr's `main`: `tabs`), which is then
+ * drawn as a row so the button takes its own place beside the bar's mod instead of floating over its first item. Null:
+ * the button floats at the top-left.
  */
 export function leadingBarOf(node: ScreenNode, deviceClass: DeviceClass): string | null {
   return firstRowBar(node) ?? (deviceClass === "phone" ? topBlockBar(node) : null);
 }
 
 function firstRowBar(node: ScreenNode): string | null {
-  if (node.kind === "bar" && node.axis === "row") return node.id;
+  if (node.kind === "bar" && node.axis === "row" && node.children.length > 0) return node.id;
   if (node.kind === "split") {
     for (const c of node.children) {
       const hit = firstRowBar(c);

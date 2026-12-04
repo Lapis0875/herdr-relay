@@ -1,6 +1,6 @@
 /**
  * Bridge-side policy (POLICY.md §2): read roots and realpath checks, the load-time symlink audit, the exec allowlist
- * E1–E16 with its scoped runners, the policy profiles that decide which rows and roots each mod folder gets
+ * E1–E17 with its scoped runners, the policy profiles that decide which rows and roots each mod folder gets
  * (PROFILES.md), and the decision log. `run()` command classes live in `commands.json` (session code).
  */
 

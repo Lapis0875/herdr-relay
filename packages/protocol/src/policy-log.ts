@@ -1,6 +1,6 @@
 /**
  * Policy decision records (`<state>/log/policy.ndjson`, one JSON object per line), so the bridge policy, SECURITY tests
- * and docs share rule ids. Rule ids follow docs/POLICY.md: `E1`–`E16` are the exec allowlist rows (§2.3); the others
+ * and docs share rule ids. Rule ids follow docs/POLICY.md: `E1`–`E17` are the exec allowlist rows (§2.3); the others
  * name the section whose rule decided.
  */
 
@@ -25,11 +25,12 @@ export const EXEC_RULES = [
   "E14",
   "E15",
   "E16",
+  "E17",
 ] as const;
 
 /**
  * Every rule id:
- * - `E1`–`E16`: exec/hc rows (§2.3);
+ * - `E1`–`E17`: exec/hc rows (§2.3);
  * - `read`: read roots, realpath, 1 MiB cap (§2.1, also the static route);
  * - `symlink`: load-time symlink audit (§2.2);
  * - `run.session` / `run.mod` / `run.structural` / `run.passthrough` / `run.unknown`: `run()` command classes (§2.4);

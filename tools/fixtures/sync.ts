@@ -14,6 +14,11 @@ async function exists(url: URL): Promise<boolean> {
     throw e;
   }
 }
+/** Orders `major.minor.patch` versions, oldest first. */
+const byVersion = (a: string, b: string): number => {
+  const [x, y] = [a.split(".").map(Number), b.split(".").map(Number)];
+  return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+};
 /** The versions with a captured contract, oldest first. */
 async function capturedVersions(): Promise<string[]> {
   const versions: string[] = [];
@@ -23,10 +28,7 @@ async function capturedVersions(): Promise<string[]> {
     const found = await Promise.all(["gpui-kit.d.ts", "herdr.d.ts"].map((name) => exists(new URL(name, dir))));
     if (found.every(Boolean)) versions.push(entry.name);
   }
-  return versions.sort((a, b) => {
-    const [x, y] = [a.split(".").map(Number), b.split(".").map(Number)];
-    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
-  });
+  return versions.sort(byVersion);
 }
 const captured = await capturedVersions();
 const tagIndex = args.indexOf("--tag");
@@ -104,9 +106,12 @@ if (check) {
     entries.push([item.path === "LICENSE" ? "LICENSE" : item.path.slice(9), bytes]);
   }
   const mods = new Set(entries.map(([path]) => /^mods\/([^/]+)\//.exec(path)?.[1]).filter((x): x is string => !!x));
-  const expected =
-    "agents changes confirm files help machine-add menu new-menu pane peek picker prompt spaces tabs terminals-bar terminals-pane toast win98 workspace-chrome workspace-status worktree"
-      .split(" ");
+  // Herdr 0.1.19 added the three `sheet-*` mods its `main` layout shows.
+  const expected = [
+    ..."agents changes confirm files help machine-add menu new-menu pane peek picker prompt spaces tabs terminals-bar terminals-pane toast win98 workspace-chrome workspace-status worktree"
+      .split(" "),
+    ...(byVersion(tag.slice(1), "0.1.19") >= 0 ? ["sheet-pane", "sheet-side", "sheet-tabs"] : []),
+  ];
   if (JSON.stringify([...mods].sort()) !== JSON.stringify(expected.sort())) throw new Error("Unexpected shipped mods");
   const dts = await Deno.readFile(new URL("gpui-kit.d.ts", contract));
   const herdr = await Deno.readFile(new URL("herdr.d.ts", contract));
@@ -134,6 +139,10 @@ if (check) {
     await Deno.mkdir(new URL("./", url), { recursive: true });
     await Deno.writeFile(url, bytes);
     hashes[path] = await digest("SHA-256", bytes);
+  }
+  // A file that left upstream since the last sync would fail `--check`.
+  for (const path of await files(root)) {
+    if (path !== "MANIFEST.json" && !Object.hasOwn(hashes, path)) await Deno.remove(new URL(path, root));
   }
   await Deno.writeTextFile(
     new URL("MANIFEST.json", root),

@@ -74,9 +74,9 @@ Deno.test("scroll request generations follow host restarts and cannot be forged 
     children: [{ text: "tab" }],
   });
   const sendTree = (generation: number, recorded: RecordedTree) => {
-    const host = { folder: "tabs", generation };
+    const host = { folder: "sheet-tabs", generation };
     handlers.started?.(host);
-    handlers.tree?.(host, { t: "tree", copy: "tabs:tabs", n: 1, ms: 0, tree: recorded });
+    handlers.tree?.(host, { t: "tree", copy: "sheet-tabs:tabs", n: 1, ms: 0, tree: recorded });
   };
   try {
     await manager.open(conn, {
@@ -90,7 +90,7 @@ Deno.test("scroll request generations follow host restarts and cannot be forged 
     messages.length = 0;
     sendTree(1, tree());
     await delay(30);
-    const first = messages.find((m) => m.t === "view.tree" && m.view === "tabs:tabs");
+    const first = messages.find((m) => m.t === "view.tree" && m.view === "sheet-tabs:tabs");
     assert(first?.t === "view.tree");
     assertEquals(first.tree.scrollTo?.seq, 1);
     const firstGen = first.tree.scrollTo?.gen;
@@ -99,14 +99,14 @@ Deno.test("scroll request generations follow host restarts and cannot be forged 
     messages.length = 0;
     sendTree(2, tree());
     await delay(30);
-    const second = messages.find((m) => m.t === "view.tree" && m.view === "tabs:tabs");
+    const second = messages.find((m) => m.t === "view.tree" && m.view === "sheet-tabs:tabs");
     assert(second?.t === "view.tree");
     assertEquals(second.tree.scrollTo?.gen, firstGen.replace(/\.1$/, ".2"));
     messages.length = 0;
     sendTree(2, tree("forged"));
     await delay(30);
     assert(logs.some((line) => line.includes("track_scroll") && line.includes("dropped")));
-    const forged = messages.find((m) => m.t === "view.tree" && m.view === "tabs:tabs");
+    const forged = messages.find((m) => m.t === "view.tree" && m.view === "sheet-tabs:tabs");
     assert(forged?.t === "view.tree");
     assertEquals(forged.tree.scrollTo, undefined);
   } finally {

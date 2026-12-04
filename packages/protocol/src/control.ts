@@ -43,6 +43,7 @@ import {
   type Static,
   string,
   tagged,
+  union,
   validate,
   type Validation,
 } from "./schema.ts";
@@ -134,6 +135,10 @@ export const HostStateSchema = define("HostState", () =>
     focused: nullable(FocusedSchema),
     layout: LayoutNodeSchema,
     layouts: array(string()),
+    layoutOptions: record(union([boolean(), string()]), {
+      description:
+        "layoutOptions(): the shown layout's option values (declared defaults, valid settings.json choices applied)",
+    }),
     commands: array(CommandInfoSchema),
     window: WindowInfoSchema,
     theme: record(string()),

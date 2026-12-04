@@ -133,6 +133,7 @@
     ]
   },
   "layouts": ["workbench", "main"],
+  "layoutOptions": { "compact": false, "detail": "short" },
   "commands": [
     {
       "name": "layout.select",

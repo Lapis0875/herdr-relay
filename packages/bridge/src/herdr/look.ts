@@ -1,7 +1,8 @@
 /**
- * The look from appHome files (`theme()`, `settings()`, the client fonts of the bridge `hello`): which
- * theme the shown layout uses, its colour names, and the merged settings. AGENTS.md "The look" rules: a layout's own
- * look wins, settings.json fills what it leaves unset, the theme picker (a click) overrides both.
+ * The look from appHome files (`theme()`, `settings()`, `layoutOptions()`, the client fonts of the bridge `hello`):
+ * which theme the shown layout uses, its colour names, the merged settings and the layout's option values. AGENTS.md
+ * "The look" rules: a layout's own look wins, settings.json fills what it leaves unset, the theme picker (a click)
+ * overrides both.
  *
  * [I] Herdr derives the panel colours (`surface`, `chrome`, `border`, …) from a theme file inside the app binary, and
  * its presets (`graphite`, `ink`, `moss`, `paper`) are not files at all. Without the mirror mod (D5), which reports
@@ -215,8 +216,10 @@ const LOOK_KEYS = [
 
 /**
  * `settings()`: "the shown layout's look (theme name, fonts, sizes, terminal padding and opacity) with the person's
- * zoom and sounds" — settings.json, overridden by the layout root's look fields, with the resolved theme name and
- * `font_family` (the terminal font, as the shipped mods read it; Herdr's default JetBrains Mono).
+ * zoom and sounds" — settings.json, overridden by the layout root's look fields, with the resolved theme name,
+ * `font_family` (the terminal font, as the shipped mods read it; Herdr's default JetBrains Mono) and `font_size`
+ * (the layout's number, else settings.json's, else Herdr's default 14: since Herdr 0.1.17 `files` and `changes` size
+ * their text from it).
  */
 export function effectiveSettings(settings: JsonObject, root: LayoutNode, theme: string): JsonObject {
   const out: JsonObject = { ...settings };
@@ -226,7 +229,59 @@ export function effectiveSettings(settings: JsonObject, root: LayoutNode, theme:
   out.theme = theme;
   out.zoom = typeof settings.zoom === "number" ? settings.zoom : 1;
   out.font_family = typeof out.font === "string" && out.font !== "" ? out.font : "JetBrains Mono";
+  out.font_size = typeof root.font_size === "number"
+    ? root.font_size
+    : typeof settings.font_size === "number"
+    ? settings.font_size
+    : 14;
   return out;
+}
+
+/** A layout option's key (AGENTS.md "Layout options"); `__proto__` is reserved. */
+const OPTION_KEY = /^[a-z_][a-z0-9_]*$/;
+
+/**
+ * `layoutOptions()` (AGENTS.md "Layout options"): the shown layout root's declared `options` in file order, each its
+ * `default` or, when valid, the value settings.json saves under `layouts.<layout>.<key>`. Only `switch` (a boolean) and
+ * `choice` (one of its 2–6 distinct, nonempty `value`s, each with a nonempty `label`) are reported; a key that does not
+ * match {@link OPTION_KEY}, is `__proto__`, or has no nonempty `label` is skipped, and so is any other kind. [I] Herdr
+ * treats a malformed declaration of a supported kind as a layout error; the bridge omits that key. An option's `set`
+ * is not read: Herdr applies it to the window, not to `layout()`.
+ */
+export function layoutOptionValues(
+  root: LayoutNode,
+  settings: JsonObject,
+  layout: string,
+): Record<string, boolean | string> {
+  const out: Record<string, boolean | string> = {};
+  if (!isObject(root.options)) return out;
+  const layouts: JsonObject = isObject(settings.layouts) ? settings.layouts : {};
+  const own = Object.hasOwn(layouts, layout) ? layouts[layout] : undefined;
+  const saved: JsonObject = isObject(own) ? own : {};
+  for (const [key, option] of Object.entries(root.options)) {
+    if (!OPTION_KEY.test(key) || key === "__proto__" || !isObject(option) || !nonEmpty(option.label)) continue;
+    const value = Object.hasOwn(saved, key) ? saved[key] : undefined;
+    if (option.kind === "switch") {
+      if (typeof option.default !== "boolean") continue;
+      out[key] = typeof value === "boolean" ? value : option.default;
+    } else if (option.kind === "choice") {
+      const values = choiceValues(option.choices);
+      if (values === null || typeof option.default !== "string" || !values.includes(option.default)) continue;
+      out[key] = typeof value === "string" && values.includes(value) ? value : option.default;
+    }
+  }
+  return out;
+}
+
+/** A choice option's values: 2–6 objects, each with a distinct nonempty `value` and a nonempty `label`; else null. */
+function choiceValues(choices: unknown): string[] | null {
+  if (!Array.isArray(choices) || choices.length < 2 || choices.length > 6) return null;
+  const values: string[] = [];
+  for (const c of choices) {
+    if (!isObject(c) || !nonEmpty(c.value) || !nonEmpty(c.label) || values.includes(c.value)) return null;
+    values.push(c.value);
+  }
+  return values;
 }
 
 /** The client's CSS font lists (D10, bundled: Geist, Pretendard, JetBrains Mono, D2Coding), the Mac's choice first. */
@@ -244,6 +299,10 @@ export function clientFonts(settings: JsonObject): Fonts {
 
 function isObject(v: unknown): v is JsonObject {
   return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function nonEmpty(v: unknown): v is string {
+  return typeof v === "string" && v !== "";
 }
 
 function isHex(v: unknown): v is string {

@@ -12,7 +12,7 @@ export interface SessionWorld {
   panes: PaneInfo[];
   agents: AgentInfo[];
   focused: Focused | null;
-  /** The last `setAgentOrder()` list from the mods; without it `agent.next/prev` use model order. */
+  /** The last `setAgentOrder()` list from the mods; without it `agent.next/prev/select` use model order. */
   agentOrder?: string[];
 }
 
@@ -41,6 +41,7 @@ export const FOCUS_COMMANDS = [
   "agent.focus",
   "agent.next",
   "agent.prev",
+  "agent.select",
 ] as const;
 export type FocusCommand = (typeof FOCUS_COMMANDS)[number];
 
@@ -207,6 +208,13 @@ export class SessionFocus {
         this.#showAgent(w, at < 0 ? order[0] : step(order, at, name === "agent.next"));
         return null;
       }
+      case "agent.select": {
+        const index = indexArg(args.index);
+        const address = index === undefined ? undefined : agentOrder(w)[index - 1];
+        if (address === undefined) return "no such agent";
+        this.#showAgent(w, address);
+        return null;
+      }
     }
   }
 
@@ -275,7 +283,10 @@ function indexArg(v: unknown): number | undefined {
   return typeof v === "string" && /^\d+$/.test(v) ? Number(v) : undefined;
 }
 
-/** `agent.next/prev` order: the mods' `setAgentOrder` list (live agents only), then the rest in model order. */
+/**
+ * `agent.next/prev` order, and the positions `agent.select` counts (1 = first, no wrap): the mods' `setAgentOrder` list
+ * (live agents only), then the rest in model order.
+ */
 function agentOrder(w: SessionWorld): string[] {
   const live = w.agents.map((a) => a.address);
   const ordered = (w.agentOrder ?? []).filter((a) => live.includes(a));

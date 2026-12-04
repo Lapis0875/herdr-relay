@@ -10,11 +10,13 @@
  * `requires.herdr` — a fresh mirror report's, else `herdr-app --version`'s — and `hello.compat`);
  * and the mirror mod's snapshot (D5, {@link HerdrSource.mirror}), whose exact values win once it reports them.
  *
- * The 44 `herdr` functions and where each is served:
+ * The 50 `herdr` functions and where each is served:
  * - host state (`hostState`, read synchronously by the mod host's shim): `home`, `appHome`, `spaces`, `agents`,
- *   `panes`, `terminals`, `focused`, `layout`, `layouts`, `commands`, `window`, `theme`, `updates`, `settings`, `keys`,
- *   `shared`; `props`/`placement`/`nextCommand` are copy-scoped in the host;
- * - RPCs (`rpc`): `exec`, `hc` (exec policy E1–E16, E11 `open <url>` → a toast with `action.open` on the originating
+ *   `panes`, `terminals`, `focused`, `layout`, `layouts`, `layoutOptions`, `commands`, `window`, `theme`, `updates`,
+ *   `settings`, `keys`, `shared`; `props`/`placement`/`nextCommand` are copy-scoped in the host; `checking` (false),
+ *   `setWindowTitle`/`setBadge` (the Mac's own copy owns the title and the badge) and `terminalRows` (`null`: the
+ *   bridge keeps no terminal rows) are answered in the host;
+ * - RPCs (`rpc`): `exec`, `hc` (exec policy E1–E17, E11 `open <url>` → a toast with `action.open` on the originating
  *   device), `readTextFile` (the folder's read roots), `writeTextFile` (refused with {@link WRITE_REFUSED}: files are
  *   written only in the Herdr window), `knownAgents`, `watchFolder` (`./watch.ts`; the `watchFolder.cancel` emit
  *   settles one call with `[]`), and `net.*` for the cockpit hub (`./net.ts`; each write is decided for the call's
@@ -26,11 +28,11 @@
  *   `playSound`, whose file and rate are checked here (`sound`: a mod's own sound file the asset route serves, at most
  *   {@link SOUND_RATE_PER_S} per second per session) and which plays only on the device of the call's origin;
  * - `run()` of the `passthrough` class: `herdr-app do` through the E9 policy (`passthrough`);
- * - not supported remotely (12): `machines`, `pickFolder`, `themes`, `fonts`, `presentUpdateNotes`, `telemetry`,
- *   `feedbackPreview`, `feedbackPasteImage`, `feedbackPickImages`, `feedbackAttachImages`, `feedbackClearImages`,
- *   `sendFeedback`. The ones that reach the bridge are refused with `not supported remotely: <name>`; their host state
- *   fields (`machines`, `themes`, `fonts`) are empty — except `fonts`, the Mac's font families, once the mirror
- *   reports them.
+ * - not supported remotely (13): `machines`, `pickFolder`, `pickFiles`, `themes`, `fonts`, `presentUpdateNotes`,
+ *   `telemetry`, `feedbackPreview`, `feedbackPasteImage`, `feedbackPickImages`, `feedbackAttachImages`,
+ *   `feedbackClearImages`, `sendFeedback`. The ones that reach the bridge are refused with `not supported remotely:
+ *   <name>`; their host state fields (`machines`, `themes`, `fonts`) are empty — except `fonts`, the Mac's font
+ *   families, once the mirror reports them.
  *
  * Changes: core terminal events are coalesced to one `state` change per {@link STATE_THROTTLE_MS} (measured: a working
  * agent's spinner title changes about ten times a second, and each `state` is a full push to every host); every read
@@ -107,7 +109,7 @@ import { classifyCommand, type SessionWorld } from "../session/mod.ts";
 import type { ClientLook, HerdrChange, HerdrData, MacLayout, ResolvedOrigin, SnapshotState } from "../views/mod.ts";
 import bundled from "./commands.json" with { type: "json" };
 import { type AppFiles, loadAppFiles, watchAppFiles } from "./files.ts";
-import { clientFonts, effectiveSettings, resolveTheme } from "./look.ts";
+import { clientFonts, effectiveSettings, layoutOptionValues, resolveTheme } from "./look.ts";
 import { buildModel, type Model, type ProgramTable, programTable, spaceFolders, startable } from "./model.ts";
 import { HubProxy } from "./net.ts";
 import { RepoCache } from "./repos.ts";
@@ -640,6 +642,8 @@ export class HerdrSource implements HerdrData {
       scriptSandbox: this.#o.scriptSandbox?.() ?? null,
       // The running Herdr's version (E14 pins): a fresh mirror report's, else `herdr-app --version`'s, else null.
       herdrVersion: this.#version.current(),
+      // E17: `hc label` names a terminal the core lists now.
+      knownTerminal: (address) => this.#core.terminals.has(address),
     }, this.#policies);
   }
 
@@ -731,9 +735,12 @@ export class HerdrSource implements HerdrData {
       focused: model.focused,
       layout: root,
       layouts: files.layouts,
+      // Herdr stores option values in the raw settings.json (`layouts.<name>.<key>`), not in the look `settings()`.
+      layoutOptions: layoutOptionValues(files.layout.tree, files.settings, files.layout.name),
       commands: [...this.commands()],
-      // A device is looking at the relay copy: `visible` (Herdr 0.1.18) is true whatever the Mac's window shows.
-      window: { ...macWindow, visible: true },
+      // A device is looking at the relay copy: `active` and `visible` are true whatever the Mac's window shows (since
+      // Herdr 0.1.18, `files` and `changes` skip their git scans while `window()?.active` is false).
+      window: { ...macWindow, active: true, visible: true },
       theme: colors,
       themes: [],
       fonts: mirror?.fonts ?? [],

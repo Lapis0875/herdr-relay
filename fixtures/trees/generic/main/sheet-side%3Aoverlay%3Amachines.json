@@ -1,0 +1,237 @@
+{
+  "k": "el",
+  "tag": "v_flex",
+  "id": "sheet-side-menu",
+  "style": {
+    "display": "flex",
+    "flexDirection": "column",
+    "width": "100%",
+    "minHeight": 0,
+    "paddingTop": 5,
+    "paddingRight": 5,
+    "paddingBottom": 5,
+    "paddingLeft": 5,
+    "backgroundColor": "#2c313a",
+    "fontSize": 12.8
+  },
+  "on": {
+    "keydown": 1
+  },
+  "attrs": {
+    "track_focus": {
+      "focus_handle": 1
+    }
+  },
+  "children": [
+    {
+      "k": "el",
+      "tag": "h_flex",
+      "id": "menu-item-0",
+      "style": {
+        "display": "flex",
+        "flexDirection": "row",
+        "alignItems": "center",
+        "height": 31,
+        "paddingLeft": 8,
+        "paddingRight": 8,
+        "rowGap": 9,
+        "columnGap": 9,
+        "borderTopLeftRadius": 7,
+        "borderTopRightRadius": 7,
+        "borderBottomRightRadius": 7,
+        "borderBottomLeftRadius": 7,
+        "flexGrow": 0,
+        "flexShrink": 0,
+        "flexBasis": "auto",
+        "color": "#abb2bf",
+        "backgroundColor": "#323844",
+        "cursor": "pointer"
+      },
+      "states": {
+        "hover": {
+          "backgroundColor": "#2f343e"
+        }
+      },
+      "on": {
+        "click": 2
+      },
+      "children": [
+        {
+          "k": "svg",
+          "src": "mods/workspace-chrome/monitor.svg",
+          "style": {
+            "width": 14,
+            "height": 14,
+            "flexGrow": 0,
+            "flexShrink": 0,
+            "flexBasis": "auto",
+            "color": "#7f848e"
+          }
+        },
+        {
+          "k": "el",
+          "tag": "div",
+          "style": {
+            "flexGrow": 1,
+            "flexShrink": 1,
+            "flexBasis": "0%",
+            "overflowX": "hidden",
+            "overflowY": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "children": [
+            {
+              "k": "text",
+              "style": {},
+              "text": "This computer"
+            }
+          ]
+        },
+        {
+          "k": "svg",
+          "src": "mods/workspace-chrome/check.svg",
+          "style": {
+            "width": 14,
+            "height": 14,
+            "flexGrow": 0,
+            "flexShrink": 0,
+            "flexBasis": "auto"
+          }
+        }
+      ]
+    },
+    {
+      "k": "el",
+      "tag": "h_flex",
+      "id": "menu-item-1",
+      "style": {
+        "display": "flex",
+        "flexDirection": "row",
+        "alignItems": "center",
+        "height": 31,
+        "paddingLeft": 8,
+        "paddingRight": 8,
+        "rowGap": 9,
+        "columnGap": 9,
+        "borderTopLeftRadius": 7,
+        "borderTopRightRadius": 7,
+        "borderBottomRightRadius": 7,
+        "borderBottomLeftRadius": 7,
+        "flexGrow": 0,
+        "flexShrink": 0,
+        "flexBasis": "auto",
+        "color": "#abb2bf",
+        "cursor": "pointer"
+      },
+      "states": {
+        "hover": {
+          "backgroundColor": "#2f343e"
+        }
+      },
+      "on": {
+        "click": 3
+      },
+      "children": [
+        {
+          "k": "svg",
+          "src": "mods/workspace-chrome/plus.svg",
+          "style": {
+            "width": 14,
+            "height": 14,
+            "flexGrow": 0,
+            "flexShrink": 0,
+            "flexBasis": "auto",
+            "color": "#7f848e"
+          }
+        },
+        {
+          "k": "el",
+          "tag": "div",
+          "style": {
+            "flexGrow": 1,
+            "flexShrink": 1,
+            "flexBasis": "0%",
+            "overflowX": "hidden",
+            "overflowY": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "children": [
+            {
+              "k": "text",
+              "style": {},
+              "text": "Add machine"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "k": "el",
+      "tag": "h_flex",
+      "id": "menu-item-2",
+      "style": {
+        "display": "flex",
+        "flexDirection": "row",
+        "alignItems": "center",
+        "height": 31,
+        "paddingLeft": 8,
+        "paddingRight": 8,
+        "rowGap": 9,
+        "columnGap": 9,
+        "borderTopLeftRadius": 7,
+        "borderTopRightRadius": 7,
+        "borderBottomRightRadius": 7,
+        "borderBottomLeftRadius": 7,
+        "flexGrow": 0,
+        "flexShrink": 0,
+        "flexBasis": "auto",
+        "color": "#abb2bf",
+        "cursor": "pointer"
+      },
+      "states": {
+        "hover": {
+          "backgroundColor": "#2f343e"
+        }
+      },
+      "on": {
+        "click": 4
+      },
+      "children": [
+        {
+          "k": "svg",
+          "src": "mods/workspace-chrome/settings.svg",
+          "style": {
+            "width": 14,
+            "height": 14,
+            "flexGrow": 0,
+            "flexShrink": 0,
+            "flexBasis": "auto",
+            "color": "#7f848e"
+          }
+        },
+        {
+          "k": "el",
+          "tag": "div",
+          "style": {
+            "flexGrow": 1,
+            "flexShrink": 1,
+            "flexBasis": "0%",
+            "overflowX": "hidden",
+            "overflowY": "hidden",
+            "textOverflow": "ellipsis",
+            "whiteSpace": "nowrap"
+          },
+          "children": [
+            {
+              "k": "text",
+              "style": {},
+              "text": "Manage machines"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

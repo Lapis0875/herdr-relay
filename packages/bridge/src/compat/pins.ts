@@ -8,7 +8,7 @@ import pinsFile from "./pins.json" with { type: "json" };
 
 /** One tested Herdr version's contract surfaces. */
 export interface VersionPins {
-  /** sha256 of `<appHome>/herdr.d.ts` (the 44 `herdr` functions). */
+  /** sha256 of `<appHome>/herdr.d.ts` (the `herdr` functions). */
   herdrDts: string;
   /** sha256 of the `gpui-kit.d.ts` Herdr writes into mod folders (gpui-kit's element and style names). */
   gpuiKitDts: string;

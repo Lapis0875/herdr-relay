@@ -1,5 +1,5 @@
 import type { HostState, LayoutNode } from "@herdr-relay/protocol";
-import { effectiveSettings, resolveTheme } from "../../src/herdr/look.ts";
+import { effectiveSettings, layoutOptionValues, resolveTheme } from "../../src/herdr/look.ts";
 
 /** Synthetic mod-host state; never reads a real Herdr installation or user data. */
 export function fixtureState(appHome: string, home: string, layoutName: string, dataHome = appHome): HostState {
@@ -73,6 +73,7 @@ export function fixtureState(appHome: string, home: string, layoutName: string, 
     appHome,
     layout,
     layouts: [layoutName],
+    layoutOptions: layoutOptionValues(layout, rawSettings, layoutName),
     commands: [],
     spaces: [{
       id: "s1",

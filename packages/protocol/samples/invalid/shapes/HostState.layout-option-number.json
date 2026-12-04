@@ -1,0 +1,37 @@
+{
+  "folder": "fixture",
+  "home": "/home/fixture",
+  "appHome": "/home/fixture/app",
+  "spaces": [],
+  "agents": [],
+  "panes": [],
+  "terminals": [],
+  "focused": { "space": "s1", "tab": "t1", "pane": null, "terminal": null, "shown": null, "agent": null, "cwd": null },
+  "layout": { "id": "root", "type": "row", "children": [] },
+  "layouts": ["main"],
+  "layoutOptions": { "compact": 1 },
+  "commands": [],
+  "window": {
+    "platform": "macos",
+    "titlebar": "none",
+    "buttons": false,
+    "maximized": false,
+    "fullscreen": false,
+    "active": true
+  },
+  "theme": {},
+  "themes": [],
+  "fonts": [],
+  "updates": {
+    "app": { "version": "0.1.20", "ready": null, "updates": true },
+    "notes": [],
+    "core": { "version": "0.1.23", "managed": null, "ready": null, "updating": false, "error": null },
+    "checked": 0,
+    "checks": true,
+    "checking": false
+  },
+  "settings": {},
+  "keys": [],
+  "machines": [],
+  "shared": {}
+}

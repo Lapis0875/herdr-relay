@@ -22,9 +22,9 @@ Path shorthand: `bridge/` = `packages/bridge/src/`. Line numbers refer to the tr
 | `trueBin`, default `TMPDIR` | `/usr/bin/true`, `/tmp` | `/bin/true`, `/tmp` | — |
 | `window().platform` mods see | `macos` (the Mac's, not the device's) | `linux` | — |
 
-Sources: `bridge/platform.ts:110-147` for the macOS and Linux rows; `bridge/herdr/source.ts:184-188,668-669` for
+Sources: `bridge/platform.ts:110-147` for the macOS and Linux rows; `bridge/herdr/source.ts:208-212,720-721` for
 `window().platform` (the mirror mod's value wins once it reports). The E11/E12 split comes from the platform's openers
-(`bridge/policy/exec.table.ts:543-544`). On Linux, `xdg-open <url>` opens on the device and `open` is refused.
+(`bridge/policy/exec.table.ts:579-580`). On Linux, `xdg-open <url>` opens on the device and `open` is refused.
 
 Every `$HOME` entry of the deny list is applied twice:
 

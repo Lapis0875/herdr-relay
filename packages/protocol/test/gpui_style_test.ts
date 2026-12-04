@@ -1,6 +1,6 @@
 // The GPUI style parser against the real gpui-kit.d.ts fixtures (read, not copied): every generated no-argument name
 // maps to CSS, nothing outside the generated set is accepted, the 59 argument methods map with the d.ts parameter
-// types (`p("auto")` refused), and the 105 behavioural methods are all classified.
+// types (`p("auto")` refused), and the 107 behavioural methods are all classified.
 
 import { assert, assertEquals } from "@std/assert";
 import {
@@ -191,15 +191,17 @@ Deno.test("argument values follow the d.ts length types", () => {
   assert(!parseStyleCall("w_4", [1]).ok, "a generated method with an argument");
 });
 
-Deno.test("the 105 behavioural methods are classified", () => {
+Deno.test("the 107 behavioural methods are classified", () => {
   for (const s of surfaces) {
-    assertEquals(s.behavioural.length, 105, s.file);
+    assertEquals(s.behavioural.length, 107, s.file);
     assertEquals(s.behavioural.slice().sort(), Object.keys(BEHAVIOURAL_METHODS).sort(), s.file);
     for (const n of s.behavioural) assertEquals(styleMethodKind(n), "behaviour", n);
   }
   assertEquals(styleMethodKind("not_a_method"), undefined);
   assertEquals(BEHAVIOURAL_METHODS.on_pinch, "handler");
   assertEquals(BEHAVIOURAL_METHODS.drag_paths, "attr");
+  assertEquals(BEHAVIOURAL_METHODS.on_window_mouse_move, "handler");
+  assertEquals(BEHAVIOURAL_METHODS.on_window_mouse_up, "handler");
 });
 
 Deno.test("0.1.16 pinch and drag paths are diagnosed and omitted from device trees", () => {
@@ -212,6 +214,20 @@ Deno.test("0.1.16 pinch and drag paths are diagnosed and omitted from device tre
   assertEquals(diagnostics.map((d) => [d.path, d.method]), [
     ["/style/0", "drag_paths"],
     ["/handlers/0", "on_pinch"],
+  ]);
+  assertEquals(tree, { k: "el", tag: "div", style: {} });
+});
+
+Deno.test("window mouse events are diagnosed and omitted from device trees", () => {
+  const { tree, diagnostics } = toElementTree({
+    tag: "div",
+    style: [],
+    handlers: [{ event: "on_window_mouse_move", id: 1 }, { event: "on_window_mouse_up", id: 2 }],
+    children: [],
+  });
+  assertEquals(diagnostics.map(({ path, method, message }) => ({ path, method, message })), [
+    { path: "/handlers/0", method: "on_window_mouse_move", message: "a gpui-kit event devices do not report" },
+    { path: "/handlers/1", method: "on_window_mouse_up", message: "a gpui-kit event devices do not report" },
   ]);
   assertEquals(tree, { k: "el", tag: "div", style: {} });
 });

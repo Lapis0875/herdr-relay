@@ -18,7 +18,7 @@ const win98: LayoutNode = read("fixtures/generic-home/layouts/win98.json");
 const workbench: LayoutNode = read("fixtures/layouts/workbench.json");
 const saved: ClickState = read("fixtures/layouts/.state/workbench.json");
 const fixtures = [
-  { name: "main", tree: main, bar: "brand", fixed: "sidebar-lists" },
+  { name: "main", tree: main, bar: "sidebar-top", fixed: "sidebar-lists" },
   { name: "terminals", tree: terminals, bar: "tabs", fixed: "main" },
   { name: "win98", tree: win98, bar: "taskbar", fixed: "desktop" },
   { name: "workbench", tree: workbench, bar: "topbar", fixed: "cockpit-sidebar" },

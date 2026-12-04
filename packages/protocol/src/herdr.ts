@@ -77,7 +77,10 @@ export const ProgramSchema = define("Program", () =>
   }));
 export type Program = Static<typeof ProgramSchema>;
 
-/** `pane_name` (Herdr 0.1.18: its pane's `pane.rename` name, or null) is optional so a 0.1.16 shape validates. */
+/**
+ * `pane_name` (Herdr 0.1.18: its pane's `pane.rename` name, or null) and `since` (Herdr 0.1.20: epoch ms of the last
+ * reported state change, or null) are optional so a 0.1.16 shape validates.
+ */
 export const AgentInfoSchema = define("AgentInfo", () =>
   object({
     address: string(),
@@ -94,7 +97,7 @@ export const AgentInfoSchema = define("AgentInfo", () =>
     seq: number(),
     pinned: boolean(),
     focused: boolean(),
-  }, { pane_name: nullableString() }));
+  }, { pane_name: nullableString(), since: nullableNumber() }));
 export type AgentInfo = Static<typeof AgentInfoSchema>;
 
 /**
@@ -128,7 +131,9 @@ export type TerminalSelection = Static<typeof TerminalSelectionSchema>;
  * One pane. For a mod pane (`terminal: null`, `mod` set) Herdr sets only pane, mod, tab, title, name, focused and
  * zoomed, so the terminal-only fields are optional here. `scroll` (Herdr 0.1.16) is null for mod panes, the alternate
  * screen or no attached view; `name` (Herdr 0.1.18) is the `pane.rename` name or null, optional so older shapes
- * validate. The bridge passes on only the mirror's `scroll` and `name`.
+ * validate. `program_background` (Herdr 0.1.20) is optional for the same reason; the bridge always builds `null` for
+ * terminal panes (a device renderer draws the usual header) and never passes the mirror's value on. The bridge passes
+ * on only the mirror's `scroll` and `name`.
  */
 export const PaneInfoSchema = define("PaneInfo", () =>
   object({
@@ -148,6 +153,7 @@ export const PaneInfoSchema = define("PaneInfo", () =>
     movable: boolean(),
     scroll: nullable(PaneScrollSchema),
     name: nullableString(),
+    program_background: nullableString(),
   }));
 export type PaneInfo = Static<typeof PaneInfoSchema>;
 
@@ -188,8 +194,9 @@ export const KeyBindingInfoSchema = define(
 export type KeyBindingInfo = Static<typeof KeyBindingInfoSchema>;
 
 /**
- * `window()`. `visible` (Herdr 0.1.18: whether the platform presents the window) is optional so older shapes validate;
- * the bridge's `HostState` always says true (a device is looking). Herdr 0.1.18 returns null without a window.
+ * `window()`. `visible` (Herdr 0.1.18: whether the platform presents the window) is optional so older shapes validate.
+ * The bridge's `HostState` always says `active: true` and `visible: true` (a device is looking). Herdr 0.1.18 returns
+ * null without a window.
  */
 export const WindowInfoSchema = define("WindowInfo", () =>
   object({

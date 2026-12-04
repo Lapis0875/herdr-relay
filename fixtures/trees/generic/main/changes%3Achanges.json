@@ -8,21 +8,10 @@
     "width": "100%",
     "height": "100%",
     "minHeight": 0,
-    "borderTopLeftRadius": 10,
-    "borderTopRightRadius": 10,
-    "borderBottomRightRadius": 10,
-    "borderBottomLeftRadius": 10,
     "overflowX": "hidden",
     "overflowY": "hidden",
-    "backgroundColor": "#21252b",
-    "borderTopWidth": 1,
-    "borderRightWidth": 1,
-    "borderBottomWidth": 1,
-    "borderLeftWidth": 1,
-    "borderColor": "#3a3f4b",
     "color": "#abb2bf",
-    "fontSize": 13,
-    "borderStyle": "solid"
+    "fontSize": 13
   },
   "on": {
     "keydown": 1
@@ -40,7 +29,7 @@
         "display": "flex",
         "flexDirection": "row",
         "alignItems": "center",
-        "height": 42,
+        "height": 32,
         "flexGrow": 0,
         "flexShrink": 0,
         "flexBasis": "auto",
@@ -48,16 +37,14 @@
         "paddingRight": 14,
         "rowGap": 8,
         "columnGap": 8,
-        "borderBottomWidth": 1,
-        "borderColor": "#3a3f4b",
-        "borderStyle": "solid"
+        "fontSize": 12.5
       },
       "children": [
         {
           "k": "el",
           "tag": "div",
           "style": {
-            "fontWeight": 600
+            "fontWeight": 500
           },
           "children": [
             {
@@ -222,7 +209,7 @@
         "minHeight": 0,
         "position": "relative",
         "fontFamily": "JetBrains Mono",
-        "fontSize": 11
+        "fontSize": 14
       },
       "children": [
         {
@@ -261,7 +248,7 @@
                     "props": {
                       "count": 0,
                       "keys": [],
-                      "sizes": 20
+                      "sizes": 26
                     }
                   }
                 }

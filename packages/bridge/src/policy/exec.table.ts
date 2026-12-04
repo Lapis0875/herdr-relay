@@ -1,7 +1,7 @@
 /**
- * The exec allowlist as data (POLICY.md §2.3, rows E1–E16): which row describes a request, and the constants each
+ * The exec allowlist as data (POLICY.md §2.3, rows E1–E17): which row describes a request, and the constants each
  * row's argument check uses. Derived from every `exec`/`hc` call site in Herdr's shipped mods (`fixtures/generic-home`,
- * Herdr 0.1.14, re-derived for 0.1.15 and 0.1.16) and the cockpit mod; the scripts a mod folder may run (E1) or
+ * Herdr 0.1.14, re-derived for 0.1.15, 0.1.16 and 0.1.20) and the cockpit mod; the scripts a mod folder may run (E1) or
  * gets a named refusal for (E2) are what its policy profile declares. Deciding a row (paths, scope, cockpit.json,
  * the folder's policy profile, the running Herdr version) and running it live in `exec.ts`; the U1 and U3 switches in
  * `user-decisions.ts`; which programs open things on this computer (E11/E12) in `../platform.ts`. Tables looked up by a
@@ -12,7 +12,7 @@
 import type { EXEC_RULES, ShLiteralKind } from "@herdr-relay/protocol";
 import { hostPlatform, type Platform } from "../platform.ts";
 
-/** An exec allowlist row id (`E1`–`E16`). */
+/** An exec allowlist row id (`E1`–`E17`). */
 export type ExecRule = (typeof EXEC_RULES)[number];
 
 export interface ExecRow {
@@ -50,37 +50,42 @@ export const EXEC_TABLE: readonly ExecRow[] = [
   },
   {
     rule: "E4",
-    callers: "changes/main.js:74/77/129, files/main.js:92/96, spaces/main.js:237/238/251/252, menu/main.js:18–19, " +
-      "worktree/main.js:47/49/81/88/89/92/101/106/116/117/159/205/230, sidebar.js:128, code.js:153",
+    callers: "changes/main.js:26/175/193/195/243, files/main.js:27/181, spaces/main.js:252/253/266/267, " +
+      "menu/main.js:18–19, worktree/main.js:48/49/83/90/91/94/103/108/119/120/169/216/241/251, " +
+      "worktree/main.js:218/270 (worktree add/remove: refused), sheet-side/menus.js:78–79, " +
+      "sheet-side/spaces.js:301/302/315/316, " +
+      "sidebar.js:128, code.js:153",
     form: "git [-C <dir>] [--git-dir <dir>] [--no-optional-locks] [-c core.fsmonitor=false] " +
-      "[-c diff.autoRefreshIndex=false] <RO> …; RO: rev-parse (incl. --git-dir, --git-common-dir, " +
-      "--absolute-git-dir, --path-format=absolute, <rev>:<path>), status, diff (inside a work tree, operands " +
-      "relative without ..), log, show, branch (listing; names only as patterns of a listing mode, `--` included), " +
-      "ls-files, for-each-ref, show-ref [--verify] [--quiet] <ref>, symbolic-ref [-q] <name>, cat-file -e <object>, " +
-      "rev-list -n1 --all --not --remotes [<rev>], rev-list --left-right --count <range>, worktree list [--porcelain], " +
-      "config (--file <f> | --blob <rev:path>) [-z] --get-regexp <re>. Denied options refused by any abbreviation. " +
-      "--git-dir/--file/--blob only with the profile's gitDirUnderRoots (full spelling), values under the read " +
-      "roots. `worktree add|remove`: refused, toast",
+      "[-c diff.autoRefreshIndex=false] [-c core.quotePath=false] <RO> …; RO: rev-parse (incl. --git-dir, " +
+      "--git-common-dir, --absolute-git-dir, --path-format=absolute, <rev>:<path>), status, diff (inside a work " +
+      "tree, operands relative without ..), log, show, branch (listing; names only as patterns of a listing mode, " +
+      "`--` included), ls-files, for-each-ref, show-ref [--verify] [--quiet] <ref>, symbolic-ref [-q] <name>, " +
+      "cat-file -e <object>, rev-list -n1 --all --not --remotes [<rev>], rev-list --left-right --count <range>, " +
+      "worktree list [--porcelain], config (--file <f> | --blob <rev:path>) [-z] --get-regexp <re>. Denied options " +
+      "refused by any abbreviation. --git-dir/--file/--blob only with the profile's gitDirUnderRoots (full " +
+      "spelling), values under the read roots. `worktree add|remove`: refused, toast",
     decision: "conditional",
     executedAs: "git, env {HOME, PATH, GIT_TERMINAL_PROMPT=0, GIT_OPTIONAL_LOCKS=0}",
   },
   {
     rule: "E5",
-    callers: "changes/main.js:160–161",
+    callers: "changes/main.js:275–276",
     form: "git add -A | git commit -m <message> (cwd = repo root)",
     decision: "conditional",
     executedAs: "git, cleared env {HOME, PATH, TMPDIR, GIT_TERMINAL_PROMPT=0} (U1: act-scope devices only)",
   },
   {
     rule: "E6",
-    callers: "spaces/main.js:157, picker/main.js:56, machine-add/main.js:98, win98/dialog.js:68, editor.js:22",
+    callers: "spaces/main.js:172, picker/main.js:64, machine-add/main.js:98, win98/dialog.js:68, " +
+      "sheet-side/spaces.js:102, editor.js:22",
     form: "hc machine ls --json",
     decision: "allow",
     executedAs: "hc, cleared env {HOME, PATH}",
   },
   {
     rule: "E7",
-    callers: "spaces/main.js:177 (machine rm/add: refused), machine-add/main.js:127 (host-only overlay)",
+    callers: "spaces/main.js:200/210 (machine rm/add via ask(): refused), " +
+      "machine-add/main.js:127 (host-only overlay), sheet-side/spaces.js:249/259 (machine rm/add via ask(): refused)",
     form: "hc ls --json | hc terminal list --json | hc terminal get <id> --json | hc schema | hc --version; " +
       "`hc machine add|rm …`: refused, toast",
     decision: "conditional",
@@ -109,14 +114,14 @@ export const EXEC_TABLE: readonly ExecRow[] = [
   },
   {
     rule: "E11",
-    callers: "hub.js:19, win98/kit.js:398",
+    callers: "hub.js:19, win98/kit.js:398, machine-add/main.js:216 (not an http(s) url: refused)",
     form: "<the platform's opener: open on macOS> <http(s) url>",
     decision: "intercept",
     executedAs: "toast {action:{open:url}} to the originating device (U3); other open forms refused",
   },
   {
     rule: "E12",
-    callers: "hub.js:20–21, files/main.js:22, win98/kit.js:398",
+    callers: "hub.js:20–21, files/main.js:67, win98/kit.js:398, worktree/main.js:160 (with `on`)",
     form: "other platforms' openers: xdg-open | cmd /c start | powershell … (on macOS)",
     decision: "refuse",
     executedAs: "—",
@@ -130,7 +135,7 @@ export const EXEC_TABLE: readonly ExecRow[] = [
   },
   {
     rule: "E14",
-    callers: "files/main.js:28–30",
+    callers: "files/main.js:73–75",
     form: "sh -c <L1> files <path> (sha256 pinned by the profile and by the running Herdr version)",
     decision: "conditional",
     executedAs: "native directory listing (listing.ts), no shell",
@@ -144,10 +149,18 @@ export const EXEC_TABLE: readonly ExecRow[] = [
   },
   {
     rule: "E16",
-    callers: "any; win98/taskbar.js:51/84, machine-add/main.js:33/156, worktree/main.js:149–150 (with `on`)",
+    callers: "any; win98/taskbar.js:51/84, machine-add/main.js:33/156, worktree/main.js:159 (with `on`)",
     form: "any other sh, bash, zsh, env, cat, ls, curl, python, osascript, sips…",
     decision: "refuse",
     executedAs: "—",
+  },
+  {
+    rule: "E17",
+    callers: "sheet-side/agents.js:147",
+    form: "hc label <address> herdr.pinned=1 | herdr.pinned=",
+    decision: "conditional",
+    executedAs: "hc, cleared env {HOME, PATH}; a connected act device; <address> a terminal the core lists; " +
+      "every other hc label form refused",
   },
 ];
 
@@ -157,7 +170,7 @@ export const EXEC_TABLE: readonly ExecRow[] = [
 // built-in profiles pin, and what a context without profiles classifies by.
 
 export const KNOWN_SH_LITERALS: Readonly<Record<string, ShLiteralKind>> = {
-  // `files/main.js:28` directory listing.
+  // `files/main.js:73` directory listing (`files/main.js:28` in Herdr 0.1.13 to 0.1.16).
   "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
   // `show.js:238–241` pictures: fetch (`curl` remote / `cp` local) × size (`sips` on macOS / `file` elsewhere).
   "36d9dd22119b98c3137469d3a81cb794dddef92e72b28b4927a743832c5f3077": "picture-remote", // curl + sips
@@ -168,11 +181,11 @@ export const KNOWN_SH_LITERALS: Readonly<Record<string, ShLiteralKind>> = {
 
 /**
  * Herdr's own `sh -c` literals by release (E14): what `mods/files/main.js` passes in each listed Herdr version. 0.1.14,
- * 0.1.15 and 0.1.16 are checked against their contracts (`fixtures/contract/<ver>/`; `fixtures/generic-home` holds the
- * shipped mods synced at the newest tag); other versions are listed only from the literal itself (no contract pins:
- * their compat stays "not tested"). A profile's pin of one of these runs only while the running Herdr is a listed
- * version that ships it: no known version, a version not listed here, or a literal that version does not ship is
- * refused (the mod shows its own error).
+ * 0.1.15, 0.1.16 and 0.1.20 are checked against their contracts (`fixtures/contract/<ver>/`; `fixtures/generic-home`
+ * holds the shipped mods synced at the newest tag); other versions are listed only from the literal itself (no
+ * contract pins: their compat stays "not tested"). A profile's pin of one of these runs only while the running Herdr
+ * is a listed version that ships it: no known version, a version not listed here, or a literal that version does not
+ * ship is refused (the mod shows its own error).
  */
 export const HERDR_SH_LITERALS: Readonly<Record<string, Readonly<Record<string, ShLiteralKind>>>> = {
   // `defaults/mods/files/main.js` at herdrdev/herdr-app v0.1.13 is git blob fc3c7582c31371b675966b41aa69ebde0a07cc92
@@ -195,6 +208,12 @@ export const HERDR_SH_LITERALS: Readonly<Record<string, Readonly<Record<string, 
   // contents API, 2026-11-17; `files/main.js` is not in the v0.1.15...v0.1.16 compare).
   "0.1.16": {
     // `files/main.js:28` directory listing.
+    "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
+  },
+  // `defaults/mods/files/main.js` at v0.1.20 holds the listing literal at `files/main.js:73`, byte-identical to
+  // 0.1.16's (`fixtures/contract/0.1.20/`). 0.1.17 to 0.1.19 are not listed: their literal stays off.
+  "0.1.20": {
+    // `files/main.js:73` directory listing.
     "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
   },
 };
@@ -249,8 +268,12 @@ export const GIT_READ_SUBCOMMANDS: ReadonlySet<string> = new Set([
   "--version",
 ]);
 
-/** The only `-c` values the shipped `files`/`changes` mods pass. */
-export const GIT_CONFIG_VALUES: ReadonlySet<string> = new Set(["core.fsmonitor=false", "diff.autoRefreshIndex=false"]);
+/** The only `-c` values the shipped `files`, `changes` and `worktree` mods pass; none makes git run anything. */
+export const GIT_CONFIG_VALUES: ReadonlySet<string> = new Set([
+  "core.fsmonitor=false",
+  "core.quotePath=false",
+  "diff.autoRefreshIndex=false",
+]);
 
 /**
  * Long options refused anywhere before `--` (POLICY.md §2.3 E4, plus `--textconv` and `--no-index`: the latter makes
@@ -373,7 +396,7 @@ export const GIT_BRANCH_LISTING_MODE: ReadonlySet<string> = new Set([
 ]);
 
 // ---------------------------------------------------------------------------------------------------------------------
-// E6 / E7: hc read-only forms.
+// E6 / E7: hc read-only forms; E17: pinning an agent.
 
 export const HC_MACHINE_LS = ["machine", "ls", "--json"] as const;
 const HC_MACHINE_LS_KEY = HC_MACHINE_LS.join("\0");
@@ -387,6 +410,8 @@ export const HC_READ_FORMS: readonly (readonly string[])[] = [
 export const HC_TERMINAL_ID = /^[!-,.-~][!-~]*$/;
 /** `hc machine <these> …` change Herdr's machines: named refusals (Herdr window), with a toast. */
 export const HC_MACHINE_CHANGES: ReadonlySet<string> = new Set(["add", "rm"]);
+/** `hc label <address> <one of these>`: pin or unpin an agent (the label `terminal.pin` keeps). */
+export const HC_PIN_LABELS: ReadonlySet<string> = new Set(["herdr.pinned=1", "herdr.pinned="]);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // E10: `env K=V… <bin> hub start`.
@@ -479,6 +504,12 @@ export interface ClassifyRules {
 /** Classification without a profile: the known literals; no script is declared. */
 export const NO_PROFILE_RULES: ClassifyRules = { shLiterals: KNOWN_SH_LITERALS };
 
+/** The hc row of `args`: `machine ls --json` is E6, any `label` form E17, every other form E7. */
+function hcRule(args: readonly string[]): ExecRule {
+  if (args.join("\0") === HC_MACHINE_LS_KEY) return "E6";
+  return args[0] === "label" ? "E17" : "E7";
+}
+
 /**
  * The row describing `exec(command, argv)` (`method: "hc"` for `herdr.hc(argv)`) on `platform` (its openers decide
  * E11/E12).
@@ -492,8 +523,7 @@ export async function classifyExec(
 ): Promise<ExecShape> {
   const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
   if (method === "hc") {
-    const rule = argv.join("\0") === HC_MACHINE_LS_KEY ? "E6" : "E7";
-    return { rule, program: "hc", name: "hc", args: [...argv], env: [], viaEnv: false };
+    return { rule: hcRule(argv), program: "hc", name: "hc", args: [...argv], env: [], viaEnv: false };
   }
   let program = command;
   let args = [...argv];
@@ -532,7 +562,7 @@ export async function classifyExec(
       return shape(sub === "add" || sub === "commit" ? "E5" : "E4");
     }
     case "hc":
-      return shape(args.join("\0") === HC_MACHINE_LS_KEY ? "E6" : "E7");
+      return shape(hcRule(args));
     case "cockpit":
       return shape("E10");
     case "sh": {

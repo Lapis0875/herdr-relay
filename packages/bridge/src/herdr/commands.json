@@ -1,6 +1,6 @@
 {
   "$comment": [
-    "Herdr's commands() list: `herdr-app commands` output (fixtures/contract/0.1.16/herdr-app-commands.json, Herdr app 0.1.16, 75 commands).",
+    "Herdr's commands() list: `herdr-app commands` output (fixtures/contract/0.1.20/herdr-app-commands.json, Herdr app 0.1.20, 80 commands).",
     "Served while the mirror mod (D5) has not reported the live list; their classes are in ../policy/commands.json. Regenerate both from a new `herdr-app commands` capture."
   ],
   "commands": [
@@ -282,7 +282,7 @@
           "required": true
         }
       ],
-      "about": "End a terminal and its sub-agents."
+      "about": "End a terminal and its sub-agents. Spare branches whose first sub-agent has a pane or a herdr.space label. Core still applies parent-lifetime rules."
     },
     {
       "name": "space.select",
@@ -363,6 +363,20 @@
       "about": "Show only this pane of its tab, or all again."
     },
     {
+      "name": "pane.rename",
+      "args": [
+        {
+          "name": "pane",
+          "required": false
+        },
+        {
+          "name": "name",
+          "required": false
+        }
+      ],
+      "about": "Name a pane (default: the focused one; asks the person when no name; an empty name: unnamed again)."
+    },
+    {
       "name": "pane.focus",
       "args": [
         {
@@ -385,6 +399,24 @@
         }
       ],
       "about": "Focus the pane or focusable mod to the \"left\", \"right\", \"up\" or \"down\"."
+    },
+    {
+      "name": "pane.resize",
+      "args": [
+        {
+          "name": "direction",
+          "required": true
+        },
+        {
+          "name": "pane",
+          "required": false
+        },
+        {
+          "name": "px",
+          "required": false
+        }
+      ],
+      "about": "Move the border of a pane (default: the focused one) \"left\", \"right\", \"up\" or \"down\" by px (default 40), like dragging the divider."
     },
     {
       "name": "pane.swap",
@@ -450,11 +482,15 @@
           "required": false
         },
         {
+          "name": "to",
+          "required": false
+        },
+        {
           "name": "mode",
           "required": false
         }
       ],
-      "about": "Start a terminal selection (default: the focused one), replacing the old selection. at defaults to \"cursor\" or takes {row, col}: zero-based cells, rows from the top of the history including the active screen. mode is \"cell\" (default), \"word\" or \"line\" (like double/triple click). Mods read the inclusive endpoints from focused().selection or terminals(); selection.end is the moving end."
+      "about": "Start a terminal selection (default: the focused one), replacing the old selection. at defaults to \"cursor\" or takes {row, col}: zero-based cells, rows from the top of the history including the active screen. mode is \"cell\" (default), \"word\" or \"line\" (like double/triple click). With to: {row, col}, the endpoints are exact and the view follows to. Line mode with to selects whole screen rows. Mods read the inclusive endpoints from focused().selection or terminals(); selection.end is the moving end."
     },
     {
       "name": "terminal.adjust_selection",
@@ -508,6 +544,20 @@
       "about": "Scroll a terminal's view of its history (default: the focused one). Give exactly one of: lines (a whole number; negative goes up, toward history), pages (a number, fractions allowed; one page is the terminal's rows), to: \"top\" (oldest history) or \"bottom\" (the live screen). This scrolls Herdr's view, not the program."
     },
     {
+      "name": "terminal.send_key",
+      "args": [
+        {
+          "name": "keys",
+          "required": true
+        },
+        {
+          "name": "terminal",
+          "required": false
+        }
+      ],
+      "about": "Send one key in keys.json syntax, such as ctrl-b, to a terminal (default: the focused one). It uses the program's current keyboard mode and goes through the same connection as typing. The terminal must have a view."
+    },
+    {
       "name": "terminal.paste",
       "args": [],
       "about": "Paste into the focused terminal (copied files as if dropped; an image alone as terminal.paste_image pastes it)."
@@ -543,6 +593,16 @@
       "about": "Show the previous agent."
     },
     {
+      "name": "agent.select",
+      "args": [
+        {
+          "name": "index",
+          "required": true
+        }
+      ],
+      "about": "Show an agent by position (1 = first), in the same navigation order as `agent.next`."
+    },
+    {
       "name": "layout.switch",
       "args": [
         {
@@ -564,7 +624,7 @@
           "required": false
         }
       ],
-      "about": "Duplicate a layout as <name>-copy (or as), then show it."
+      "about": "Duplicate and show a layout, using the requested destination or the next available copy name."
     },
     {
       "name": "mod.clone",
@@ -724,7 +784,7 @@
           "required": false
         }
       ],
-      "about": "Open the settings (section: look, alerts, updates)."
+      "about": "Open Settings. Sections are look, machines, alerts, updates, privacy, and keyboard (macOS only)."
     },
     {
       "name": "app.check_updates",
@@ -770,6 +830,11 @@
       "name": "app.update",
       "args": [],
       "about": "Restart into the update Herdr downloaded (your terminals keep running)."
+    },
+    {
+      "name": "app.restart",
+      "args": [],
+      "about": "Restart Herdr without requiring a downloaded update (your terminals keep running)."
     },
     {
       "name": "app.quit",

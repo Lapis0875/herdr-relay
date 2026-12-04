@@ -23,7 +23,7 @@ herdr-relay is at **0.1.0**, the first public version.
   ([docs/PLATFORMS.md](docs/PLATFORMS.md)).
 - **Tailscale only.** Devices reach the Mac through `tailscale serve` on your tailnet. Funnel (public internet) is
   refused, and there is no reverse-proxy mode yet.
-- **Tested with Herdr 0.1.14, 0.1.15 and 0.1.16.** Other versions run with a warning banner ([Compatibility](#compatibility)).
+- **Tested with Herdr 0.1.14, 0.1.15, 0.1.16 and 0.1.20.** Other versions run with a warning banner ([Compatibility](#compatibility)).
 - Devices see the Mac's terminals at the Mac's size. Viewing a terminal never resizes it on the Mac; typing into it
   may briefly resize it, because of a herdr-core attach limitation
   ([docs/PROTOCOL.md](docs/PROTOCOL.md) §1, "Typing into a terminal").
@@ -35,7 +35,7 @@ herdr-relay is at **0.1.0**, the first public version.
 |---|---|
 | macOS | the sandbox profile was derived on macOS 27; on another version, run its check ([docs/INSTALL.md](docs/INSTALL.md) §8) |
 | [Deno](https://deno.com) | 2.9 or newer |
-| [Herdr](https://herdr.dev) app | 0.1.13 to 0.1.16, with `herdr-app` and `hc` on `PATH` |
+| [Herdr](https://herdr.dev) app | 0.1.13 to 0.1.20, with `herdr-app` and `hc` on `PATH` |
 | [Tailscale](https://tailscale.com) | the macOS app, logged in, with MagicDNS and HTTPS certificates on |
 | Devices | iPhone or iPad with Safari, or Android with Chrome, on the same tailnet |
 
@@ -70,12 +70,13 @@ A Homebrew formula is prepared in `packaging/homebrew/` but not published yet.
 
 ## Your own mods: profiles
 
-Herdr's 21 shipped mods come with built-in profiles. A mod folder that no profile names may read its own files and
-the space folders, and nothing else: its `exec`, `hc` and network calls are refused, and it still renders. To let your
-own mod run what it needs, write a policy profile, a small JSON file naming the folder and the request types it may
-use. If the mod runs scripts of its own, the profile declares each one: the subcommands a device may start and what
-the script may read, write and run, or the message a device gets instead. [docs/PROFILES.md](docs/PROFILES.md)
-explains the fields, the limits and how to test a profile; a personal profile stays in `~/.herdr/herdr-relay/profiles`.
+Herdr's shipped mods (24 from Herdr 0.1.19 on) come with built-in profiles. A mod folder that no profile names may
+read its own files and the space folders, and nothing else: its `exec`, `hc` and network calls are refused, and it
+still renders. To let your own mod run what it needs, write a policy profile, a small JSON file naming the folder and
+the request types it may use. If the mod runs scripts of its own, the profile declares each one: the subcommands a
+device may start and what the script may read, write and run, or the message a device gets instead.
+[docs/PROFILES.md](docs/PROFILES.md) explains the fields, the limits and how to test a profile; a personal profile
+stays in `~/.herdr/herdr-relay/profiles`.
 
 ## Security
 
@@ -93,12 +94,14 @@ The threat model and how to report a vulnerability: [SECURITY.md](SECURITY.md). 
 
 | Herdr app | Status |
 |---|---|
+| 0.1.20 | tested |
+| 0.1.17 to 0.1.19 | supported, not tested; devices show a banner, and the `files` panel cannot list folders |
 | 0.1.16 | tested |
 | 0.1.15 | tested |
 | 0.1.14 | tested |
 | 0.1.13 | supported, not tested; devices show a banner |
 | older than 0.1.13 | unsupported; the bridge still runs and shows a banner |
-| newer than 0.1.16 | not tested yet; runs with a banner |
+| newer than 0.1.20 | not tested yet; runs with a banner |
 
 When Herdr changes, the bridge compares the running version with its pinned contract and reports drift to devices and
 `herdr-relay doctor`; it never widens what mods may do. Details: [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md).

@@ -1,4 +1,4 @@
-// `herdr`: the 48 functions Herdr 0.1.18's herdr.d.ts declares. Sync getters read the snapshot the bridge pushes
+// `herdr`: the 50 functions Herdr 0.1.20's herdr.d.ts declares. Sync getters read the snapshot the bridge pushes
 // (`boot`/`state`/`shared`); effects go to the bridge as `emit`, async calls as `rpc`, and the bridge applies its own
 // policy (the host has no other way out). Both carry the current copy and the device session it came from.
 
@@ -48,8 +48,11 @@ export function setAgentOrder(addresses) {
   return null;
 }
 export const terminals = () => snap("terminals");
+/** The bridge relays terminal bytes and keeps no rows: `null`, as Herdr answers without an attached view. */
+export const terminalRows = () => null;
 export const focused = () => snap("focused");
 export const layout = () => snap("layout");
+export const layoutOptions = () => snap("layoutOptions") ?? {};
 export const layouts = () => snap("layouts");
 export const commands = () => snap("commands");
 export const window = () => snap("window");
