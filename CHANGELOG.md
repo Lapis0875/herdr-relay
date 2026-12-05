@@ -15,10 +15,10 @@ The first public version.
   refused).
 - One unprivileged mod-host process per mod folder under a macOS Seatbelt profile; every `exec`, `hc`, file read,
   folder watch and network request is decided by the bridge with argument-level rules.
-- Policy profiles: built-in profiles for Herdr's 21 shipped mods and for the cockpit mod; a folder without a profile
-  reads its own files and runs nothing ([docs/PROFILES.md](docs/PROFILES.md)). A profile declares the mod's own
-  scripts: the subcommands a device may run and the reads, cache folder and program each may use, or a reason they
-  are refused.
+- Policy profiles: built-in profiles for Herdr's shipped mods (24 from Herdr 0.1.19 on) and for the cockpit mod; a
+  folder without a profile reads its own files and runs nothing ([docs/PROFILES.md](docs/PROFILES.md)). A profile
+  declares the mod's own scripts: the subcommands a device may run and the reads, cache folder and program each may
+  use, or a reason they are refused.
 - The device app (PWA) for phones and tablets: layouts recomposed per device class, terminals at the Mac's size, a
   stale view while offline, and Web Push when an agent finishes or needs you.
 - Notifications you can check: "Send Test Notification" in the device panel sends one to that device and shows what
@@ -55,10 +55,10 @@ The first public version.
   `herdr-app status` says Herdr is not running; autostart starts it this way ([docs/PROTOCOL.md](docs/PROTOCOL.md) §4).
 - `herdr-relay doctor` reports autostart (off, on, on but no bridge running, or a file that is invalid or names
   another launcher), and `install-mod` ends with `Start the bridge with Herdr: herdr-relay autostart on`.
-- Herdr compatibility: contract pins for Herdr 0.1.14, 0.1.15 and 0.1.16 (no banner on any of them), drift detection
-  and device banners for other versions ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)). For Herdr 0.1.15's spaces
-  sidebar, the git rules also allow `git symbolic-ref [-q] <name>` and `git rev-list --left-right --count <range>`, in
-  those read forms only.
+- Herdr compatibility: contract pins for Herdr 0.1.14, 0.1.15, 0.1.16 and 0.1.20 (no banner on any of them), drift
+  detection and device banners for other versions ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)). For Herdr 0.1.15's
+  spaces sidebar, the git rules also allow `git symbolic-ref [-q] <name>` and
+  `git rev-list --left-right --count <range>`, in those read forms only.
 - Herdr 0.1.16 support ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §8, [docs/PROTOCOL.md](docs/PROTOCOL.md)
   "Herdr 0.1.16 additions"): mods may import `checking()` (false in a relayed copy), `setWindowTitle()` and
   `setBadge()` (no effect: the Mac's own copy owns the title and the Dock badge); `watchFolder()` returns a
@@ -75,6 +75,19 @@ The first public version.
   `not supported remotely: writes happen in the Herdr window` (writes happen only in the Herdr window's copies), and
   `fs/promises` reads, `process.exit`, `WebSocket.connect` and `pickFiles` reject with `not supported remotely: …`
   ([docs/PROTOCOL.md](docs/PROTOCOL.md) "Herdr 0.1.18 and newer releases").
+- Herdr 0.1.20 support ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §9, [docs/PROTOCOL.md](docs/PROTOCOL.md)
+  "Herdr 0.1.20 additions"): mods may import `layoutOptions()` (the shown layout's option values, with the choices
+  saved in `settings.json` applied; a change re-renders the mods) and `terminalRows()` (`null`: the bridge keeps no
+  terminal rows). Agents carry `since`, and terminal panes `program_background: null`; the mirror's
+  `panes()[].program_background` is accepted and not passed on. Herdr's new shipped mods `sheet-pane`, `sheet-side`
+  and `sheet-tabs` (Herdr 0.1.19 on) join the `herdr-shipped` profile, and `sheet-side` may pin and unpin an agent
+  with `hc label <terminal> herdr.pinned=1` or `herdr.pinned=` for a connected `act` device (new exec row E17; every
+  other `hc label` form is refused). `agent.select` is a session command; `pane.rename`, `pane.resize`,
+  `terminal.send_key` and `app.restart` are refused on devices. Herdr 0.1.20's `files` listing literal is pinned, and
+  the git rules also allow `-c core.quotePath=false` (the worktree dialog's lock check).
+  gpui-kit's `on_window_mouse_move` and `on_window_mouse_up` are dropped with a diagnostic, as devices report no
+  window-wide mouse events. Herdr's new `main` layout is recomposed for every device class, and the shell button goes
+  to the first row bar with content, not to an empty spacer row.
 - Publishing files: Apache-2.0 [LICENSE](LICENSE), [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES),
   [SECURITY.md](SECURITY.md) with private vulnerability reporting, [CONTRIBUTING.md](CONTRIBUTING.md), README in
   English and Korean, and `deno task scrub:check`, which fails when a file about to be published holds a personal
@@ -113,6 +126,10 @@ The first public version.
   it, and the bridge compares again when Herdr rewrites `herdr.d.ts` or `installed.json`
   ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §2). `herdr.writeTextFile` is refused with the same "writes happen in
   the Herdr window" text.
+- `window().active` is `true` in a relayed copy, as `visible` is, whatever the Mac's window shows: since Herdr 0.1.18
+  `files` and `changes` skip their git scans while it is `false`.
+- Without a mirror, `settings().font_size` is the layout's number, else `settings.json`'s, else 14, Herdr's default,
+  so a device without a mirror draws terminals at 14 px instead of its own 13 px when neither sets a number.
 
 ### Removed
 
@@ -135,6 +152,12 @@ The first public version.
 - With Herdr 0.1.18, a layout whose mod imports `fs/promises` (or another Herdr built-in module) showed only
   `main.js failed to load: … Import "fs/promises" not a dependency and not in import map` on devices, and the banner
   named Herdr 0.1.16 because a cached mirror snapshot outranked `herdr-app --version`.
+- With Herdr 0.1.19 and 0.1.20, devices showed neither the sidebar nor the tab bar of Herdr's `main` layout:
+  `sheet-side` and `sheet-tabs` failed to load (`does not provide an export named 'layoutOptions'`), and the `sheet-*`
+  mods had no profile, so their `exec` and `hc` calls were refused. The five new commands were refused as
+  unclassified, and the `files` listing was refused on 0.1.20. With a fresh mirror and the Mac window not focused,
+  `files` and `changes` stopped scanning git; without a mirror they sized their text from an absent `font_size`. The
+  device app's shell button landed in an empty 8 px spacer row of the new `main`.
 - One mod could stop every mod host from starting: values it stored with `setShared` grew the state sent to each host
   past the 4 MiB control line. Shared overlays now have byte budgets (1 MiB per overlay, 256 KiB and 256 keys per mod
   folder, a value's 256 KiB counted in UTF-8 bytes); a write over one is dropped and logged

@@ -238,12 +238,13 @@ Deno.test("cached future fields load stale; relay host window remains visible", 
       log: () => {},
     });
     try {
-      source.mirror({ fresh: true, window: windowInfo as MirrorSnapshot["window"] });
+      source.mirror({ fresh: true, window: { ...windowInfo, active: false } as MirrorSnapshot["window"] });
       assertEquals(
         source.hostState("probe", null).window.visible,
         true,
         "bridge-built host window is visible even when Mac window is hidden",
       );
+      assertEquals(source.hostState("probe", null).window.active, true, "relay window stays active");
     } finally {
       source.close();
     }

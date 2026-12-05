@@ -11,7 +11,7 @@ launcher; a Homebrew formula is prepared but not published). Device operations: 
 |---|---|---|
 | macOS | the Seatbelt profile was derived on 27.0; on any other version run its check (§8) | — |
 | Deno | **2.9 or newer** | `brew install deno` or the official installer (`~/.deno/bin`) |
-| Herdr app | 0.1.13 or newer (tested: 0.1.14, 0.1.15 and 0.1.16), with `herdr-app` and `hc` on `PATH` | herdr.dev |
+| Herdr app | 0.1.13 or newer (tested: 0.1.14, 0.1.15, 0.1.16 and 0.1.20), with `herdr-app` and `hc` on `PATH` | herdr.dev |
 | herdr-core | 0.1.19 or newer (comes with Herdr) | — |
 | Tailscale | the macOS app, logged in, MagicDNS and HTTPS certificates on for the tailnet | tailscale.com |
 | `sandbox-exec` | built into macOS | — |
@@ -217,6 +217,10 @@ names another launcher, or when it is on and no bridge runs).
 4. Restart the bridge (`launchctl kickstart -k gui/$(id -u)/io.github.lapis0875.herdr-relay` under launchd;
    `hc kill herdr-relay` with autostart, after which the mirror mod starts the new one; an exit 3 `not_found … was
    removed` from `hc kill` still means it worked, §9).
+5. Reload the device app on each device: in a browser, reload the page; a Home Screen app, close it and open it again.
+   A page loaded before the upgrade keeps the old client, which checks the bridge's messages against the shapes it was
+   built with and drops the ones a newer bridge extends (for example each `snapshot` once agents carry `since`), so its
+   lists stop updating. The reload fetches the new client.
 
 After a macOS or Deno upgrade, `start` and `doctor` say what changed. The mod-host Seatbelt profile was derived for one
 macOS and one Deno; re-run its check in `<repo>`:
@@ -341,7 +345,7 @@ brew services start herdr-relay                  # instead of the §9 agent
   `~/.local/bin` plus Homebrew's `bin` and `sbin` and the system folders; its log is
   `$(brew --prefix)/var/log/herdr-relay.log`. Other `PATH` entries go in Homebrew's per-service override file
   `$HOMEBREW_USER_CONFIG_HOME/services/herdr-relay.env` (`PATH=…`), then `brew services restart herdr-relay`.
-- Upgrade: `brew upgrade herdr-relay`, then steps 2 to 4 of §8 (restart: `brew services restart herdr-relay`). With
+- Upgrade: `brew upgrade herdr-relay`, then steps 2 to 5 of §8 (restart: `brew services restart herdr-relay`). With
   autostart, run `herdr-relay autostart on` again: the file names the launcher of the version it was written by.
 - Uninstall: with autostart, `herdr-relay autostart off` and `hc kill herdr-relay` first (exit 3 `not_found` is fine,
   §9); then `brew services stop herdr-relay` and `brew uninstall herdr-relay`, then the last three commands of §11.

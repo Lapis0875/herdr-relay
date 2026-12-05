@@ -45,7 +45,7 @@ export const PROFILE_ID_PATTERN = "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$";
 export const DEFAULT_PROFILE_ID = "default";
 
 /** Exec rows a profile may enable; the others (E3, E8, E9, E12, E13, E16) are decided by code alone. */
-export const PROFILE_EXEC_RULES = ["E1", "E2", "E4", "E5", "E6", "E7", "E10", "E11", "E14", "E15"] as const;
+export const PROFILE_EXEC_RULES = ["E1", "E2", "E4", "E5", "E6", "E7", "E10", "E11", "E14", "E15", "E17"] as const;
 export type ProfileExecRule = (typeof PROFILE_EXEC_RULES)[number];
 const _rulesAreExecRules: readonly (typeof EXEC_RULES)[number][] = PROFILE_EXEC_RULES;
 

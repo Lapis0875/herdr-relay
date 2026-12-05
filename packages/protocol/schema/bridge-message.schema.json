@@ -100,6 +100,16 @@
               "type": "null"
             }
           ]
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -1771,6 +1781,16 @@
           ]
         },
         "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "program_background": {
           "anyOf": [
             {
               "type": "string"

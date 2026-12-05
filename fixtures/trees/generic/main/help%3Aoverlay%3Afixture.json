@@ -198,7 +198,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-1"
+                      "text": "⌥1"
                     }
                   ]
                 },
@@ -245,7 +245,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-2"
+                      "text": "⌥2"
                     }
                   ]
                 },
@@ -292,7 +292,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-3"
+                      "text": "⌥3"
                     }
                   ]
                 },
@@ -339,7 +339,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-4"
+                      "text": "⌥4"
                     }
                   ]
                 },
@@ -386,7 +386,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-5"
+                      "text": "⌥5"
                     }
                   ]
                 },
@@ -433,7 +433,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-6"
+                      "text": "⌥6"
                     }
                   ]
                 },
@@ -480,7 +480,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-7"
+                      "text": "⌥7"
                     }
                   ]
                 },
@@ -527,7 +527,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-8"
+                      "text": "⌥8"
                     }
                   ]
                 },
@@ -574,7 +574,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-9"
+                      "text": "⌥9"
                     }
                   ]
                 },
@@ -621,7 +621,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-pagedown"
+                      "text": "⌃⇧Page Down"
                     }
                   ]
                 },
@@ -668,7 +668,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-pageup"
+                      "text": "⌃⇧Page Up"
                     }
                   ]
                 },
@@ -715,7 +715,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-n"
+                      "text": "⌃⇧N"
                     }
                   ]
                 },
@@ -762,7 +762,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "shift-f2"
+                      "text": "⇧F2"
                     }
                   ]
                 },
@@ -837,7 +837,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-1"
+                      "text": "⌃1"
                     }
                   ]
                 },
@@ -884,7 +884,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-2"
+                      "text": "⌃2"
                     }
                   ]
                 },
@@ -931,7 +931,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-3"
+                      "text": "⌃3"
                     }
                   ]
                 },
@@ -978,7 +978,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-4"
+                      "text": "⌃4"
                     }
                   ]
                 },
@@ -1025,7 +1025,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-5"
+                      "text": "⌃5"
                     }
                   ]
                 },
@@ -1072,7 +1072,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-6"
+                      "text": "⌃6"
                     }
                   ]
                 },
@@ -1119,7 +1119,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-7"
+                      "text": "⌃7"
                     }
                   ]
                 },
@@ -1166,7 +1166,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-8"
+                      "text": "⌃8"
                     }
                   ]
                 },
@@ -1213,7 +1213,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-9"
+                      "text": "⌃9"
                     }
                   ]
                 },
@@ -1260,7 +1260,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-pagedown"
+                      "text": "⌃Page Down"
                     }
                   ]
                 },
@@ -1307,7 +1307,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-pageup"
+                      "text": "⌃Page Up"
                     }
                   ]
                 },
@@ -1354,7 +1354,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-tab"
+                      "text": "⌃Tab"
                     }
                   ]
                 },
@@ -1401,7 +1401,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-tab"
+                      "text": "⌃⇧Tab"
                     }
                   ]
                 },
@@ -1448,7 +1448,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-]"
+                      "text": "⌥]"
                     }
                   ]
                 },
@@ -1495,7 +1495,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-["
+                      "text": "⌥["
                     }
                   ]
                 },
@@ -1542,7 +1542,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-t"
+                      "text": "⌃⇧T"
                     }
                   ]
                 },
@@ -1589,7 +1589,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-w"
+                      "text": "⌃⇧W"
                     }
                   ]
                 },
@@ -1636,7 +1636,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "f2"
+                      "text": "F2"
                     }
                   ]
                 },
@@ -1711,7 +1711,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-h"
+                      "text": "⌥H"
                     }
                   ]
                 },
@@ -1758,7 +1758,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-j"
+                      "text": "⌥J"
                     }
                   ]
                 },
@@ -1805,7 +1805,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-k"
+                      "text": "⌥K"
                     }
                   ]
                 },
@@ -1852,7 +1852,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-l"
+                      "text": "⌥L"
                     }
                   ]
                 },
@@ -1899,7 +1899,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-left"
+                      "text": "⌥Left"
                     }
                   ]
                 },
@@ -1946,7 +1946,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-right"
+                      "text": "⌥Right"
                     }
                   ]
                 },
@@ -1993,7 +1993,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-shift-h"
+                      "text": "⌥⇧H"
                     }
                   ]
                 },
@@ -2040,7 +2040,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-shift-j"
+                      "text": "⌥⇧J"
                     }
                   ]
                 },
@@ -2087,7 +2087,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-shift-k"
+                      "text": "⌥⇧K"
                     }
                   ]
                 },
@@ -2134,7 +2134,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-shift-l"
+                      "text": "⌥⇧L"
                     }
                   ]
                 },
@@ -2181,7 +2181,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-o"
+                      "text": "⌃⇧O"
                     }
                   ]
                 },
@@ -2228,7 +2228,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-e"
+                      "text": "⌃⇧E"
                     }
                   ]
                 },
@@ -2275,7 +2275,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-x"
+                      "text": "⌃⇧X"
                     }
                   ]
                 },
@@ -2322,7 +2322,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-z"
+                      "text": "⌃⇧Z"
                     }
                   ]
                 },
@@ -2397,7 +2397,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-down"
+                      "text": "⌥Down"
                     }
                   ]
                 },
@@ -2444,7 +2444,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "alt-up"
+                      "text": "⌥Up"
                     }
                   ]
                 },
@@ -2519,7 +2519,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-backspace  (terminal)"
+                      "text": "⌃Backspace  (terminal)"
                     }
                   ]
                 },
@@ -2566,7 +2566,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-left  (terminal)"
+                      "text": "⌃Left  (terminal)"
                     }
                   ]
                 },
@@ -2613,7 +2613,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-right  (terminal)"
+                      "text": "⌃Right  (terminal)"
                     }
                   ]
                 },
@@ -2660,7 +2660,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-c  (terminal)"
+                      "text": "⌃⇧C  (terminal)"
                     }
                   ]
                 },
@@ -2707,7 +2707,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-v  (terminal)"
+                      "text": "⌃⇧V  (terminal)"
                     }
                   ]
                 },
@@ -2754,7 +2754,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-f  (terminal)"
+                      "text": "⌃⇧F  (terminal)"
                     }
                   ]
                 },
@@ -2801,7 +2801,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-v  (terminal)"
+                      "text": "⌃V  (terminal)"
                     }
                   ]
                 },
@@ -2848,7 +2848,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-insert  (terminal)"
+                      "text": "⌃Insert  (terminal)"
                     }
                   ]
                 },
@@ -2895,7 +2895,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "shift-insert  (terminal)"
+                      "text": "⇧Insert  (terminal)"
                     }
                   ]
                 },
@@ -2970,7 +2970,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-+"
+                      "text": "⌃+"
                     }
                   ]
                 },
@@ -3017,7 +3017,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl--"
+                      "text": "⌃-"
                     }
                   ]
                 },
@@ -3064,7 +3064,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-0"
+                      "text": "⌃0"
                     }
                   ]
                 },
@@ -3111,7 +3111,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-="
+                      "text": "⌃="
                     }
                   ]
                 },
@@ -3158,7 +3158,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-?"
+                      "text": "⌃?"
                     }
                   ]
                 },
@@ -3205,7 +3205,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-/"
+                      "text": "⌃⇧/"
                     }
                   ]
                 },
@@ -3252,7 +3252,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-?"
+                      "text": "⌃⇧?"
                     }
                   ]
                 },
@@ -3299,7 +3299,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-b"
+                      "text": "⌃⇧B"
                     }
                   ]
                 },
@@ -3346,7 +3346,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-k"
+                      "text": "⌃⇧K"
                     }
                   ]
                 },
@@ -3393,7 +3393,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-p"
+                      "text": "⌃⇧P"
                     }
                   ]
                 },
@@ -3440,7 +3440,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-,"
+                      "text": "⌃,"
                     }
                   ]
                 },
@@ -3487,7 +3487,7 @@
                     {
                       "k": "text",
                       "style": {},
-                      "text": "ctrl-shift-l"
+                      "text": "⌃⇧L"
                     }
                   ]
                 },

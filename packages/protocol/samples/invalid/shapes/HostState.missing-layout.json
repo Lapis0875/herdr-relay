@@ -118,6 +118,7 @@
     "agent": "t3",
     "cwd": "/Users/sam/work/example"
   },
+  "layoutOptions": { "compact": false, "detail": "short" },
   "layouts": [
     "workbench",
     "main"

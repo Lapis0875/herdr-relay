@@ -1,9 +1,9 @@
 {
   "$comment": [
-    "run() command classes (POLICY.md §2.4, D3). Seed: fixtures/herdr-app-commands.json (herdr-app commands, Herdr app 0.1.13, 71 names).",
+    "run() command classes (POLICY.md §2.4, D3). Seed: fixtures/herdr-app-commands.json (herdr-app commands, Herdr app 0.1.13, 71 names). 0.1.20: 80 names.",
     "Loaded and checked by packages/bridge/src/session/commands.ts: a name in two classes is an error; a name in none (and not a loaded mod's `<folder>.<command>`) is refused and logged.",
     "session: applied to the device's own session (navigator, layout clicks, focus, overlays); never sent to the Mac. Herdr: 'Selection, focus, zoom and settled state belong to this screen only'.",
-    "structural: refused on devices with a toast; the value names the refusal text in `refusals`. Covers D3 structure plus commands that act on the Mac's own window, dialogs, clipboard or app lifecycle (POLICY.md §2.4 lists app.quit and window.* here).",
+    "structural: refused on devices with a toast; the value names the refusal text in `refusals`. Covers D3 structure plus commands that act on the Mac's own window, dialogs, clipboard or app lifecycle (POLICY.md §2.4 lists app.quit and window.* here). terminal.send_key is mac-window like terminal.paste: a mod could type into a shell around the exec policy.",
     "passthrough: `herdr-app do <name> <json>` (E9), act scope only; `fill` lists optional arguments the session fills from its own focus so the command acts on what the device shows, not on the Mac's focus.",
     "mod: dynamic, not listed: `<loaded mod folder>.<command>` delivers `<command>` to that folder's copies' nextCommand(); read scope refused."
   ],
@@ -16,6 +16,7 @@
     "agent.focus": "session focus (agent, its space/tab/pane); phone: navigate to the pane group route",
     "agent.next": "session focus: next agent in the mods' setAgentOrder order (model order without one)",
     "agent.prev": "session focus: previous agent",
+    "agent.select": "session focus: the agent at index (1 = first) in the agent.next/agent.prev order; no such position is refused",
     "pane.focus": "session focus (pane, or the pane showing terminal); phone: navigate to the pane group route",
     "pane.go": "session focus: neighbour pane of the shown tab ([I] left/up = previous, right/down = next pane in tab order)",
     "pane.zoom": "phone: no-op; tablet/desktop: session zoom of the pane",
@@ -43,6 +44,8 @@
     "pane.split": "structure",
     "pane.close": "structure",
     "pane.swap": "structure",
+    "pane.rename": "structure",
+    "pane.resize": "structure",
     "terminal.open": "structure",
     "terminal.keep": "structure",
     "terminal.park": "structure",
@@ -56,6 +59,7 @@
     "app.reset": "structure",
     "terminal.copy": "mac-window",
     "terminal.paste": "mac-window",
+    "terminal.send_key": "mac-window",
     "terminal.paste_image": "mac-window",
     "terminal.search": "mac-window",
     "terminal.select": "mac-window",
@@ -76,6 +80,7 @@
     "app.show_all": "mac-window",
     "app.quit": "mac-app",
     "app.update": "mac-app",
+    "app.restart": "mac-app",
     "app.update_core": "mac-app"
   },
   "structuralPatterns": {

@@ -121,3 +121,10 @@ Deno.test("profiles: obsolete string script declarations are logged and ignored"
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+Deno.test("0.1.20 sheet mods use the shipped profile", async () => {
+  const profiles = await ProfileSet.load({ log: () => {} });
+  for (const folder of ["sheet-pane", "sheet-side", "sheet-tabs"]) {
+    assertEquals(profiles.profileFor(folder).id, "herdr-shipped", folder);
+  }
+});

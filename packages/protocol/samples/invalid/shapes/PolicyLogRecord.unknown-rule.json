@@ -4,5 +4,5 @@
   "method": "exec",
   "argv": ["curl", "https://example.com"],
   "decision": "refuse",
-  "rule": "E17"
+  "rule": "E99"
 }

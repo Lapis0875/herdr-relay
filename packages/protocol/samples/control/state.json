@@ -156,6 +156,7 @@
         }
       ]
     },
+    "layoutOptions": { "compact": false, "detail": "short" },
     "layouts": [
       "workbench",
       "main"

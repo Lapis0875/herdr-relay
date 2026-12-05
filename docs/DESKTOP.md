@@ -110,7 +110,7 @@ them there by hand). Symbolic links and special files are never copied; inside a
 under `skipped`.
 
 **Review by hand:** `themes/*.json` and `programs.json` that differ from the pinned shipped defaults
-(`fixtures/generic-home/MANIFEST.json`, Herdr v0.1.16), and every file under `my-icons/`, are listed as
+(`fixtures/generic-home/MANIFEST.json`, Herdr v0.1.20), and every file under `my-icons/`, are listed as
 `--include <path>` lines and copied only when that flag is given. Files identical to the shipped defaults are not
 mentioned.
 
@@ -139,7 +139,8 @@ layouts or mods the plan does not sync stay out. With `--profiles` pointing at a
 **Delta from the §1 table:** a mod's other folders (a generated mod's source) are reached through its policy profile,
 not the layout; `themes/*.json`, `programs.json` and `my-icons/` are no longer copied wholesale (only themes a synced
 layout names; the rest is the review list); `mod:<M>` sections of synced mods are merged too; `settings.json`
-("partial") is not synced; the PC needs the same Herdr version as the Mac (0.1.14, 0.1.15 and 0.1.16 are the pinned ones).
+("partial") is not synced; the PC needs the same Herdr version as the Mac (0.1.14, 0.1.15, 0.1.16 and 0.1.20 are the
+pinned ones).
 
 ### Remote targets
 

@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
-import type { ClickState, CommandInfo, LayoutNode } from "@herdr-relay/protocol";
+import type { ClickState, CommandInfo, JsonObject, LayoutNode } from "@herdr-relay/protocol";
 import { classifyCommand } from "../../../src/session/commands.ts";
 import { Session } from "../../../src/session/session.ts";
 import type { SessionWorld } from "../../../src/session/focus.ts";
@@ -217,4 +217,38 @@ Deno.test("read scope permits device-local navigation but refuses remote effects
   const structural = s.run("pane.split", {}, ctx);
   assert(structural.class === "refused");
   assertEquals(structural.error, "structural");
+});
+
+Deno.test("0.1.20 agent.select follows agent order, shorthand and phone navigation", () => {
+  const first = world.agents[0];
+  const second = { ...first, address: "term3", pane: "p3", space: "s2", tab: "t3" };
+  const ordered: SessionWorld = { ...world, agents: [first, second], agentOrder: ["term3", "term2"] };
+  const captured = JSON.parse(Deno.readTextFileSync("fixtures/contract/0.1.20/herdr-app-commands.json"));
+  const context = { modFolders: [], commands: captured };
+  const make = (w: SessionWorld, scope: "read" | "act" = "act") =>
+    new Session({ id: "test", scope, device: "phone", layout: { name: "workbench", tree }, clicks, world: () => w });
+  const session = make(ordered, "read");
+  let result = session.run("agent.select", { index: 1 }, context);
+  assert(result.class === "session" && result.ok);
+  assertEquals(session.focused()?.agent, "term3");
+  result = session.run("agent.select:2", {}, context);
+  assert(result.class === "session" && result.ok);
+  assertEquals(session.focused()?.agent, "term2");
+  for (const args of [{ index: 0 }, { index: 3 }, { index: "x" }, { index: 1.5 }, {}] as JsonObject[]) {
+    const before = session.focused();
+    const invalid = session.run("agent.select", args, context);
+    assert(invalid.class === "session" && !invalid.ok);
+    assertEquals(invalid.message, "no such agent");
+    assertEquals(session.focused(), before);
+  }
+  const natural = make({ ...ordered, agentOrder: undefined });
+  assert(natural.intercept("layout.show", { id: "panel" }).ok);
+  assertEquals(natural.graph.stack.at(-1), "/panel");
+  const selected = natural.run("agent.select", { index: 1 }, context);
+  assert(selected.class === "session" && selected.ok);
+  assertEquals(natural.focused()?.agent, "term2");
+  assertEquals(natural.graph.stack.at(-1), "/");
+  const forbidden = natural.run("terminal.send_key", { keys: "a" }, context);
+  assert(forbidden.class === "refused");
+  assertEquals(forbidden.error, "structural");
 });

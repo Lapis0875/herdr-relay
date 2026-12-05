@@ -407,6 +407,8 @@ export function buildModel(input: ModelInput): Model {
           focused: own?.focused ?? false,
           zoomed: own?.zoomed ?? false,
           movable: own?.movable ?? false,
+          // Herdr 0.1.20: a device renderer draws the usual header, so never the mirror's `program_background`.
+          program_background: null,
           // Herdr 0.1.16/0.1.18: only the mirror knows a view's scroll and a pane's `pane.rename` name; never invented.
           ...(own?.scroll !== undefined ? { scroll: own.scroll } : {}),
           ...(own?.name !== undefined ? { name: own.name } : {}),
@@ -471,6 +473,7 @@ export function buildModel(input: ModelInput): Model {
       tab_index: where.tab.index,
       tab_name: where.tab.name,
       status: st,
+      since: typeof t.status_ms === "number" ? t.status_ms : null,
       app: str(reportOf(t)?.app),
       program: pane?.program ?? programOf(programs, t),
       title: str(t.title) ?? "",

@@ -49,6 +49,7 @@ import {
   gitDeniedArg,
   gitSubcommandIndex,
   HC_MACHINE_CHANGES,
+  HC_PIN_LABELS,
   HC_READ_FORMS,
   HC_TERMINAL_ID,
   HERDR_SH_LITERALS,
@@ -109,6 +110,8 @@ export interface PolicyContext {
    * Absent or null (`HERDR_RELAY_DEV=insecure-no-sandbox`, a platform without one): E1 is refused.
    */
   scriptSandbox?: SandboxRun | null;
+  /** Whether `address` is a terminal the core lists now (E17); absent: E17 is refused. */
+  knownTerminal?(address: string): boolean;
   /**
    * The requesting folder's profile and read roots (PROFILES.md): only its enabled rows, declared scripts and `sh -c`
    * literals pass, within its roots; the `default` profile refuses every exec and hc. Set by {@link policyContext},
@@ -157,7 +160,7 @@ export interface ExecRequest {
   options?: ExecOptions;
   /**
    * The device session the view manager resolved from the host's origin token (`views/origins.ts`): addresses the
-   * device; E5 also needs one (a connected act device). A downgraded origin keeps the presented token here.
+   * device; E5 and E17 also need one (a connected act device). A downgraded origin keeps the presented token here.
    */
   session?: string | null;
   /** That session's scope in the bridge's own table; `read` for a downgraded origin (forged, expired, foreign token). */
@@ -165,7 +168,10 @@ export interface ExecRequest {
 }
 
 export type ExecPlan =
-  /** `toast`: a named refusal (a change only the Herdr window makes) that the originating device also sees. */
+  /**
+   * `toast`: a named refusal (a change only the Herdr window makes, E17 from a read-only device) that the originating
+   * device also sees.
+   */
   | { kind: "refuse"; rule: ExecRule; reason: string; toast?: string }
   | { kind: "open-url"; rule: "E11"; url: string }
   | { kind: "spawn"; rule: ExecRule; spec: SpawnSpec }
@@ -311,11 +317,24 @@ async function decide(
       if (r === "E7" && !terminalGet && !HC_READ_FORMS.some((f) => f.join("\0") === args.join("\0"))) {
         refuse(r, `hc ${args.join(" ")} is not a read-only form`);
       }
-      // Only HOME and PATH, as core's hcConnectEnv() gives `hc connect`: no HC_* (HC_SOCKET, HC_TERMINAL_ID, …) from a
-      // bridge started inside a Herdr terminal. Values come from the context, so deciding reads no environment.
-      const env = { HOME: ctx.paths.home, PATH: ctx.env.PATH };
-      const spec = { command: "hc", args: [...args], cwd: cwd ?? undefined, env, clearEnv: true, timeoutMs };
-      return { kind: "spawn", rule: r, spec };
+      return hcSpawn(ctx, r, args, cwd, timeoutMs);
+    }
+    case "E17": {
+      if (args.length !== 3 || !HC_PIN_LABELS.has(args[2])) {
+        refuse(r, "hc label only sets or clears herdr.pinned: hc label <terminal> herdr.pinned=1 | herdr.pinned=");
+      }
+      if (req.scope !== "act" || !req.session) {
+        return {
+          kind: "refuse",
+          rule: r,
+          reason: "pinning an agent needs a connected device with act scope",
+          toast: "read-only device",
+        };
+      }
+      if (!HC_TERMINAL_ID.test(args[1]) || !ctx.knownTerminal?.(args[1])) {
+        refuse(r, `hc label: ${args[1]} is not a terminal the core lists`);
+      }
+      return hcSpawn(ctx, r, args, cwd, timeoutMs);
     }
     case "E10":
       return await decideCockpit(ctx, shape, cwd, timeoutMs);
@@ -456,6 +475,23 @@ function structuralChange(shape: ExecShape): { reason: string; toast: string } |
 }
 
 /**
+ * Runs `hc` (E6, E7, E17) with only HOME and PATH, as core's hcConnectEnv() gives `hc connect`: no HC_* (HC_SOCKET,
+ * HC_TERMINAL_ID, …) from a bridge started inside a Herdr terminal. Values come from the context, so deciding reads no
+ * environment.
+ */
+function hcSpawn(
+  ctx: PolicyContext,
+  rule: ExecRule,
+  args: readonly string[],
+  cwd: string | null,
+  timeoutMs: number,
+): ExecPlan {
+  const env = { HOME: ctx.paths.home, PATH: ctx.env.PATH };
+  const spec = { command: "hc", args: [...args], cwd: cwd ?? undefined, env, clearEnv: true, timeoutMs };
+  return { kind: "spawn", rule, spec };
+}
+
+/**
  * A profile's pin of one of Herdr's own `sh -c` literals holds only while the running Herdr is a version that ships
  * that literal as that kind (`HERDR_SH_LITERALS`); other pinned literals (a user's, cockpit's) are the profile's alone.
  */
@@ -490,7 +526,7 @@ async function decideGitRead(
     if (a === "--no-optional-locks") out.push(a);
     else if (a === "-c") {
       if (!GIT_CONFIG_VALUES.has(args[i + 1])) {
-        refuse("E4", "git -c is limited to core.fsmonitor=false and diff.autoRefreshIndex=false");
+        refuse("E4", `git -c is limited to ${[...GIT_CONFIG_VALUES].join(", ")}`);
       }
       out.push(a, args[++i]);
     } else if (a === "-C") {

@@ -9,6 +9,9 @@ import { ViewManager } from "../../../src/views/manager.ts";
 import { fixtureState } from "../../fixtures/state.ts";
 import { privateFixture } from "../../helpers/private_fixture.ts";
 
+// Window-level drag-cancellation events are intentionally not reported by devices.
+const DEVICE_UNREPORTED_WINDOW_EVENTS = ["on_window_mouse_move", "on_window_mouse_up"];
+
 const overlays: Record<string, JsonObject> = {
   menu: { tab: "space", target: { id: "s1" } },
   "new-menu": {},
@@ -20,12 +23,13 @@ const overlays: Record<string, JsonObject> = {
   peek: {},
   worktree: { action: "open", space: "s1", folder: ".tmp/fixture-home/project" },
   "machine-add": {},
+  agents: { sortMenu: true },
 };
 
 /** Measured render-time calls of the shipped mods. Any new shape requires review. */
 function documentedCall(folder: string, method: string, args: JsonValue[]): boolean {
   if (method === "hc") {
-    return ["spaces", "picker", "win98", "machine-add"].includes(folder) &&
+    return ["spaces", "picker", "win98", "machine-add", "sheet-side"].includes(folder) &&
       JSON.stringify(args[0]) === JSON.stringify(["machine", "ls", "--json"]);
   }
   if (method !== "exec" || typeof args[0] !== "string" || !Array.isArray(args[1])) return false;
@@ -39,6 +43,7 @@ function documentedCall(folder: string, method: string, args: JsonValue[]): bool
       files: [...common, [...gitStatus, "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"]],
       changes: [
         ...common,
+        [...gitStatus, "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"],
         [...changesPrefix, "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"],
         [...changesPrefix, "rev-parse", "--verify", "HEAD"],
         [...changesPrefix, "diff", "HEAD", "--numstat", "-z", "--no-renames"],
@@ -50,6 +55,12 @@ function documentedCall(folder: string, method: string, args: JsonValue[]): bool
         ["symbolic-ref", "-q", "HEAD"],
         ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"],
         [...gitStatus, "--porcelain=v2", "--branch"],
+      ],
+      "sheet-side": [
+        ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+        ["rev-parse", "--path-format=absolute", "--show-toplevel"],
+        ["symbolic-ref", "-q", "HEAD"],
+        ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"],
       ],
       menu: [...common, ["rev-parse", "--path-format=absolute", "--git-common-dir"]],
       worktree: [
@@ -141,6 +152,8 @@ async function renderLayout(name: string, appHome = "fixtures/generic-home", pri
     for (const [folder, props] of Object.entries(overlays)) {
       specs.set(`${folder}:overlay:fixture`, { props: { ...props, overlay: "fixture" }, placement: null });
     }
+    specs.set("sheet-side:overlay:machines", { props: { menu: "machines", overlay: "machines" }, placement: null });
+    specs.set("sheet-side:overlay:space", { props: { menu: "space", space: "s1", overlay: "space" }, placement: null });
   }
   if (privateRun === false && name === "win98") {
     for (const role of ["menu", "dialog", "mines", "sol"]) {
@@ -225,7 +238,11 @@ async function renderLayout(name: string, appHome = "fixtures/generic-home", pri
           ...handlers,
           tree: (host, message) => {
             const converted = toElementTree(message.tree);
-            if (converted.diagnostics.length) errors.push(`${message.copy}: ${JSON.stringify(converted.diagnostics)}`);
+            const unexpected = converted.diagnostics.filter((d) =>
+              !DEVICE_UNREPORTED_WINDOW_EVENTS.includes(d.method) ||
+              d.message !== "a gpui-kit event devices do not report"
+            );
+            if (unexpected.length) errors.push(`${message.copy}: ${JSON.stringify(unexpected)}`);
             if (containsError(converted.tree)) errors.push(`${message.copy}: rendered an error node`);
             trees.set(message.copy, converted.tree as unknown as JsonValue);
             handlers.tree?.(host, message);
@@ -275,6 +292,17 @@ Deno.test("render-time shape comparison rejects unknown commands and wrong folde
   assert(documentedCall("spaces", "hc", [["machine", "ls", "--json"], {}]));
   assert(!documentedCall("tabs", "hc", [["machine", "ls", "--json"], {}]));
   assert(!documentedCall("spaces", "hc", [["machine", "rm", "fixture", "--json"], {}]));
+  assert(documentedCall("sheet-side", "hc", [["machine", "ls", "--json"], {}]));
+  for (
+    const argv of [
+      ["rev-parse", "--path-format=absolute", "--show-toplevel"],
+      ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+      ["symbolic-ref", "-q", "HEAD"],
+      ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"],
+    ]
+  ) assert(documentedCall("sheet-side", "exec", ["git", argv, {}]), argv.join(" "));
+  assert(!documentedCall("sheet-side", "hc", [["label", "t1", "other=1"], {}]));
+  assert(!documentedCall("sheet-side", "exec", ["git", ["status", "--delete"], {}]));
   assert(documentedCall("worktree", "exec", ["git", ["worktree", "list", "--porcelain"], {}]));
   assert(!documentedCall("files", "exec", ["git", ["worktree", "list", "--porcelain"], {}]));
   assert(!documentedCall("worktree", "exec", ["git", ["worktree", "add", "unexpected"], {}]));

@@ -11,7 +11,8 @@ repository root.
 The review fixes (an independent review of the first complete candidate) amended rows S11, S16, S19 and S33, added row
 S37, the "Cross-site top-level navigation" paragraph of §2 and the matching §4 notes. The declared-script confinement
 (2026-11-11) added the "Declared script" command of §1.2, "Declared scripts (rule E1)" in §1.3, rows S38–S42 and the
-matching §4 notes.
+matching §4 notes. Herdr 0.1.20 support (2026-12-04) added row S45 (rule E17, pinning an agent) and the E17 case of
+the §4 "S19 residual" entry.
 
 ---
 
@@ -359,6 +360,7 @@ Layers: **D** Deno flags · **S** Seatbelt · **P** bridge policy · **X** proce
 | S42 | declared script called while the bridge has no sandbox (`HERDR_RELAY_DEV=insecure-no-sandbox`, a platform without one, before the supervisor prepared it) | P (E1 `<file name> needs the sandbox, which this bridge runs without`); `runScoped` throws rather than spawn a declared script without `confine` | integration (`packages/bridge/test/security/declared_runner_confinement_test.ts`) |
 | S43 | declared scripts (E1) decided and run by the policy under the bridge's production `deno run` flags (`bridgeArgs`, its `--deny-read` list) in a scratch home where `~/.ssh` is a link to `~/dotfiles/ssh` and `~/.config` a link to `~/dotfiles/config`: the workbench scan; with `allow.read: ["~/**"]`, a read of `~/dotfiles/ssh/…` itself, through `~/safe/ssh` (→ `~/.ssh`), `~/safe/keys` (→ `~/dotfiles/ssh`) and `~/safe/gh` (→ `~/dotfiles/config/gh`); a declaration reading `~/.ssh/**`; the resolver child unable to run | P never resolves a deny-listed path; the resolver child does (§1.2, §1.3 rule 9): the scan exits 0; the target's own path **D** (its real path is in the script's `--deny-read`), the three aliases **S** — `EPERM`; the `~/.ssh/**` declaration is refused (`~/.ssh/** is not readable by the bridge`); without the resolver every declared script is refused (`credential folders could not be resolved`) | integration (`packages/bridge/test/security/declared_runner_prod_flags_test.ts`) |
 | S44 | under the same flags and scratch home, a mod's `readTextFile` in its space folders: `~/dotfiles`, which holds `~/.ssh`'s target (`~/dotfiles/ssh/id_test`) and `.config/gh`'s (`~/dotfiles/config/gh/hosts.yml`), and one outside `~` (`$TMPDIR/herdr-relay/space`, readable to the bridge) holding the target of `~/.aws` (`…/space/aws/credentials`); a plain file in each; the same reads, in and outside `~`, while the resolver child cannot run | P (read policy, [POLICY.md](POLICY.md) §2.1): the three targets refused (`read`, `path is on the bridge's deny list`), both plain files read; without the resolver every read refused, outside `~` too (`credential folders could not be resolved`) | integration (`packages/bridge/test/security/declared_runner_prod_flags_test.ts`) |
+| S45 | `hc(['label', <t>, 'herdr.pinned=2'])`, `hc(['label', <t>, 'other=1'])`, `hc(['label', <t>, 'herdr.pinned=1', <extra>])`, `hc(['label'])`; `hc(['label', <t>, 'herdr.pinned=1'])` from a `read` device or from no device, for an address the core does not list (`missing`, `-x`), or from a folder whose profile does not enable E17 (`cockpit`, `machine-add`); each through `hc()` and through `exec('hc', …)` | P (E17, [POLICY.md](POLICY.md) §2.3): only `hc label <terminal> herdr.pinned=1` and `herdr.pinned=` run, for a connected `act` device and a terminal the core lists, under a profile that enables E17 (built-in: `herdr-shipped`); the `read`-device refusal carries the toast "read-only device"; `hc kill …` stays an E7 refusal. Residual: a pin click on an agent whose `sheet-side` pin write is in flight is written with the origin of the click that started that write (§4 "S19 residual") | unit (`packages/bridge/test/unit/policy/hc_label_pin_0120_test.ts`) |
 
 Regression rule: any Deno upgrade re-runs `deno task test:security`; any macOS upgrade re-runs the Seatbelt derivation check (zero denials for benign, S03/S36 still blocked) and `deno task test:security` (S38–S41, S43 and S44 still blocked, the probe scan still exits 0).
 
@@ -379,7 +381,18 @@ Regression rule: any Deno upgrade re-runs `deno task test:security`; any macOS u
   (`packages/bridge/src/views/origins.ts:1-15,22-29,45-56,63-76`;
   `packages/bridge/src/views/manager.ts:98-104,352-387,491-497,633-682`;
   `packages/bridge/src/server/server.ts:14-17,54-57,87-88,231,245-260`). Closing it would need one host per device.
-  Accepted.
+  What is new with Herdr 0.1.19 and 0.1.20 is that a shipped mod reaches it in normal use, not only a misbehaving one:
+  the shipped `sheet-side` runs one pin write per agent at a time (`writePin`,
+  `fixtures/generic-home/mods/sheet-side/agents.js:125-160`). A click on an agent whose `hc label` is still in flight
+  only replaces the pending value, and the `cx.spawn` task the first click started then writes that value with the
+  first click's origin (a task inherits it: `packages/modhost/src/runtime.js:123-127,404-417`). E17 decides by that
+  origin (`packages/bridge/src/policy/exec.ts:322-338`), and a `read` device's click reaches the handler, since only its
+  `key` and `input` events are refused (`packages/bridge/src/auth/scope.ts:18-25`). So, while an `act` device's pin
+  write for an agent is in flight, a `read` device's pin click on the same agent is carried out with the `act` device's
+  origin token; the other way round, an `act` device's click that lands while a `read` device's (refused) write for
+  that agent is in flight is refused too. Bounds: the same agent only, only while that agent's `hc label` is in flight,
+  only the `herdr.pinned` label (E17's two forms), only with both devices connected. The mod is Herdr's unmodified
+  code, and the bridge sees one request with one origin. Accepted.
 - **Behaviour change (origin tokens):** a handler, timer or task still running more than 30 s after the event or command that started it no longer names its device: its `emit`/`rpc` counts as `read` from no device (no toast, no `open <url>`, no `act`-only row such as E5), logged `origin downgraded …` and recorded with policy rule `origin`.
 - **Behaviour change (review fix, S19):** the same holds once the device's socket closes, also across a resume — a
   handler still running when its device reconnects no longer names it (downgrade reasons "session not connected",
@@ -401,7 +414,7 @@ Regression rule: any Deno upgrade re-runs `deno task test:security`; any macOS u
   had opened it **[I]** (its later `fetch`es are same-origin), and a `?terminal=` in the link focuses that terminal in
   this device's session only: `pane.focus` is a session command, so the Mac's focus never moves
   (`packages/web/src/app/env.ts:39-55`; `packages/web/src/app/client.ts:97-102,197-199,500-504`;
-  `packages/bridge/src/policy/commands.json:19`). Nothing else in the URL is acted on, and the linking page gets no
+  `packages/bridge/src/policy/commands.json:20`). Nothing else in the URL is acted on, and the linking page gets no
   answer or cookie from the bridge. Accepted.
 - **Declared scripts' `ps` (accepted; §1.3).** `/bin/ps` runs outside the script's Seatbelt profile because macOS
   starts no setuid program inside one. A script declared with `allow.run: ["ps"]` sees every process of the user with

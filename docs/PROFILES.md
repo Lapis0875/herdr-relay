@@ -31,10 +31,10 @@ A profile can:
 - keep the mod's overlays in the Herdr window (`overlay`).
 
 Outside `scripts`, a profile cannot add a program, an argument form, a write or a network destination, or loosen a
-row's checks. Rows are code (`bridge/policy/exec.table.ts:28-149`, `bridge/policy/exec.ts:226-335`). A profile only
+row's checks. Rows are code (`bridge/policy/exec.table.ts:29-165`, `bridge/policy/exec.ts:237-362`). A profile only
 enables rows and names values the rows look up (`protocol/profile.ts:1-9`). A declared script gets no more than its
 schema can express: reads under `~`, folders under `~/.cache` to write, and `ps` (§4.2). `writeTextFile` is refused
-for every folder (`bridge/herdr/source.ts:16-18`); only scripts write: a declared script into its `~/.cache` folders,
+for every folder (`bridge/herdr/source.ts:19-21`); only scripts write: a declared script into its `~/.cache` folders,
 and the code-defined picture runner (E15) into `data/cockpit/show`.
 
 The bridge's own Deno permissions stay the outer bound. Its `--allow-read` is `$HOME`, `/tmp` and its own files, and its
@@ -47,8 +47,8 @@ refused, in `~` or not (`credential folders could not be resolved`).
 Profiles do not affect:
 
 - the host-state functions (`spaces()`, `terminals()`, `theme()`, …), which every folder gets
-  (`bridge/herdr/source.ts:12-15`);
-- the `run()` pass-through (E9, `bridge/policy/exec.ts:841-860`);
+  (`bridge/herdr/source.ts:13-18`);
+- the `run()` pass-through (E9, `bridge/policy/exec.ts:883-936`);
 - the static asset route ([POLICY.md](POLICY.md) §2.1).
 
 ## 2. Default: a folder without a profile
@@ -58,7 +58,7 @@ Every folder no profile names gets `DEFAULT_PROFILE` (`bridge/policy/profiles.ts
 | Request | Outcome |
 |---|---|
 | `readTextFile`, `watchFolder` | `<appHome>/mods/<folder>/**`, `<appHome>/data/<folder>/**` and every space folder (`bridge/policy/read.ts:72-90`); files ≤ 1 MiB (`read.ts:167`) |
-| `exec`, `hc` | refused: `no profile for <folder>: exec and hc are off` (`bridge/policy/exec.ts:238`) |
+| `exec`, `hc` | refused: `no profile for <folder>: exec and hc are off` (`bridge/policy/exec.ts:249`) |
 | `net.connect` | refused: `no profile for <folder>: net is off` (`bridge/herdr/net.ts:132`) |
 | `openOverlay` | opens on devices (`overlay: "device"`) |
 
@@ -106,7 +106,7 @@ A profile that every user of a mod needs can also be proposed as a built-in unde
 
 Contract: `PolicyProfile` in `protocol/profile.ts:164-214`; JSON Schema
 `packages/protocol/schema/policy-profile.schema.json`. Unknown keys are rejected at every level
-(`"additionalProperties": false`, schema lines 56, 83, 107, 139, 143, 188, 203, 218, 272, 279). `id` and `folders`
+(`"additionalProperties": false`, schema lines 56, 83, 107, 140, 144, 189, 204, 219, 273, 280). `id` and `folders`
 are required. After the schema, `profileProblems` (`protocol/profile.ts:226-261`) checks what the schema cannot.
 
 | Field | Type, limits, default | Effect | Example |
@@ -114,21 +114,21 @@ are required. After the schema, `profileProblems` (`protocol/profile.ts:226-261`
 | `$schema` | string; ignored by the bridge (`profile.ts:172`) | editor validation only | `"$schema": "../../protocol/schema/policy-profile.schema.json"` (from `packages/bridge/profiles/`) |
 | `id` | required; `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`; `default` is reserved (`profile.ts:42-45,229`) | reported in `hello.hosts[].profile` and every policy record (§9) | `"id": "status-board"` |
 | `description` | string | not read by the bridge; for readers | `"description": "Read-only dashboard: hc reads and one config file"` |
-| `folders` | required; ≥ 1 exact mod folder names (`^[A-Za-z0-9][A-Za-z0-9._-]*$`, `protocol/control.ts:61`); no duplicates (`profile.ts:230-231`) | the folders this profile governs; no wildcards | `"folders": ["status-board"]` |
+| `folders` | required; ≥ 1 exact mod folder names (`^[A-Za-z0-9][A-Za-z0-9._-]*$`, `protocol/control.ts:63`); no duplicates (`profile.ts:230-231`) | the folders this profile governs; no wildcards | `"folders": ["status-board"]` |
 | `priority` | integer 0–1000; default 0 built-in, 10 user (`profile.ts:174-178`) | wins when several profiles name a folder (§5) | `"priority": 20` |
-| `requires.herdr` | comparators `>=` `<=` `>` `<` `=` (none means `=`), space-separated, all must hold (`profile.ts:113-114,295-315`) | once the mirror mod reports Herdr's version, a mismatch is logged and the profile **still applies** (`bridge/policy/profiles.ts:172-181`, `bridge/herdr/source.ts:308-309`) | `"requires": { "herdr": ">=0.1.13 <0.2.0" }` |
+| `requires.herdr` | comparators `>=` `<=` `>` `<` `=` (none means `=`), space-separated, all must hold (`profile.ts:113-114,295-315`) | once the mirror mod reports Herdr's version, a mismatch is logged and the profile **still applies** (`bridge/policy/profiles.ts:172-181`, `bridge/herdr/source.ts:281-285`) | `"requires": { "herdr": ">=0.1.13 <0.2.0" }` |
 | `reads.appHome` | patterns relative to `<appHome>`, ≤ 512 characters (§4.1) | adds read roots (`bridge/policy/read.ts:80`) | `"reads": { "appHome": ["icons/**", "layouts/*.svg", "data/{folder}/cache.json"] }` |
 | `reads.spaces` | boolean; default `true` | `false` drops the space folders from the roots (`read.ts:77-79`) | `"reads": { "spaces": false }` |
 | `reads.extra` | paths starting `~/`, `/`, `$cockpit.cache/` or `$cockpit.home/`, ≤ 1024 characters | adds read roots; a `$cockpit.*` path is dropped while `<appHome>/cockpit.json` names no `cache`/`home` (`read.ts:55-66,81-84`) | `"reads": { "extra": ["~/.config/status-board/config.json"] }` |
 | `writes.appHome` | as `reads.appHome` | **grants nothing**: no bridge code reads it. It records what the profile's scripts and the picture runner (E15) write (`profile.ts:187-189`); a declared script's write access is its `allow.write` (§4.2) | `"writes": { "appHome": ["data/cockpit/show/**"] }` |
 | `writes.extra` | as `reads.extra` | as `writes.appHome` | `"writes": { "extra": ["~/.cache/workbench/**"] }` |
-| `exec.rows` | any of `E1 E2 E4 E5 E6 E7 E10 E11 E14 E15` (`profile.ts:48`); default none | a row not listed is refused: `<row> is not enabled for <folder> (profile <id>)` (`bridge/policy/exec.ts:248-250`); §6 lists what each row still checks | `"exec": { "rows": ["E6", "E7"] }` |
-| `exec.git.gitDirUnderRoots` | boolean; default `false` | E4 also accepts `--git-dir <dir>` and `git config --file <f>` / `--blob <rev:path>`, with values under the read roots (`exec.ts:477-481,564-598`) | `"exec": { "rows": ["E4"], "git": { "gitDirUnderRoots": true } }` |
+| `exec.rows` | any of `E1 E2 E4 E5 E6 E7 E10 E11 E14 E15 E17` (`profile.ts:48`); default none | a row not listed is refused: `<row> is not enabled for <folder> (profile <id>)` (`bridge/policy/exec.ts:259-261`); §6 lists what each row still checks | `"exec": { "rows": ["E6", "E7"] }` |
+| `exec.git.gitDirUnderRoots` | boolean; default `false` | E4 also accepts `--git-dir <dir>` and `git config --file <f>` / `--blob <rev:path>`, with values under the read roots (`exec.ts:532-541,623-657`) | `"exec": { "rows": ["E4"], "git": { "gitDirUnderRoots": true } }` |
 | `scripts` | object: path relative to `<appHome>` inside `mods/<folder>/` → a script spec (§4.2): `{subcommands, maxArgs?, allow?}` runs as E1, `{refuse}` is refused as E2. The folder must be one of `folders` and the form's row enabled | `node <that path> …` runs under `deno run` with the spec's permissions and its own Seatbelt profile, or is refused with the spec's reason (§6) | `"scripts": { "mods/workbench/tools/scan.mjs": { "subcommands": ["tree"], "allow": { "write": ["~/.cache/workbench/**"] } } }` |
 | `shLiterals` | object: lowercase 64-hex SHA-256 → `listing` (E14), `picture-remote` or `picture-local` (E15); the row must be enabled (`profile.ts:200-203,219-224`) | `sh -c <literal>` with that hash is replaced by bridge-native code (§7) | `"shLiterals": { "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing" }` |
 | `net.hubPortFrom` | `"cockpit.json"` (the only value, `protocol/profile.ts:72-73,204-211`) | `net.connect` to `127.0.0.1`/`localhost` at the port `<cockpit cache>/hub.json` names, ≤ 16 connections per folder (`bridge/herdr/net.ts:49,114-164`) | `"net": { "hubPortFrom": "cockpit.json" }` |
-| `net.writes` | `"act"` (default) or `"cockpit-hub"`; only beside `net.hubPortFrom` (`protocol/profile.ts:75-84,204-211`; schema lines 177-183) | how each `net.write` is decided for the device the call came from (`bridge/policy/profiles.ts:77-85`, `bridge/herdr/net.ts:212-256`). `act`: the write is sent as written only for a connected `act`-scope device; a `read` device, a downgraded origin and a mod's own task (`init`, a timer) send nothing. `cockpit-hub`: the bridge reads the cockpit hub's newline-delimited JSON requests and decides each by its `op` — reads for anyone, actions for a connected `act` device, changes only the Herdr window makes for no one, `open_url` as a link on the device ([POLICY.md](POLICY.md) §2.8, `bridge/policy/hub.table.ts`). A refused write sends nothing, rejects with the reason and closes the connection. The built-in `cockpit` uses `cockpit-hub` (`packages/bridge/profiles/cockpit.json:23`); `cockpit-hub` fits only a client that speaks the cockpit hub's request format, such as a fork of the cockpit mod | `"net": { "hubPortFrom": "cockpit.json", "writes": "act" }` |
-| `overlay` | `"device"` (default) or `"host-only"` (`profile.ts:70,212`) | `host-only`: opening the mod's overlay from a device toasts `<mod> opens only in the Herdr window` and creates no copy (`bridge/views/overlays.ts:8-10,61`, `bridge/herdr/source.ts:588-591`) | `"overlay": "host-only"` |
+| `net.writes` | `"act"` (default) or `"cockpit-hub"`; only beside `net.hubPortFrom` (`protocol/profile.ts:75-84,204-211`; schema lines 178-184) | how each `net.write` is decided for the device the call came from (`bridge/policy/profiles.ts:77-85`, `bridge/herdr/net.ts:212-256`). `act`: the write is sent as written only for a connected `act`-scope device; a `read` device, a downgraded origin and a mod's own task (`init`, a timer) send nothing. `cockpit-hub`: the bridge reads the cockpit hub's newline-delimited JSON requests and decides each by its `op` — reads for anyone, actions for a connected `act` device, changes only the Herdr window makes for no one, `open_url` as a link on the device ([POLICY.md](POLICY.md) §2.8, `bridge/policy/hub.table.ts`). A refused write sends nothing, rejects with the reason and closes the connection. The built-in `cockpit` uses `cockpit-hub` (`packages/bridge/profiles/cockpit.json:23`); `cockpit-hub` fits only a client that speaks the cockpit hub's request format, such as a fork of the cockpit mod | `"net": { "hubPortFrom": "cockpit.json", "writes": "act" }` |
+| `overlay` | `"device"` (default) or `"host-only"` (`profile.ts:70,212`) | `host-only`: opening the mod's overlay from a device toasts `<mod> opens only in the Herdr window` and creates no copy (`bridge/views/overlays.ts:8-10,61`, `bridge/herdr/source.ts:650-653`) | `"overlay": "host-only"` |
 
 ### 4.1 Path patterns (`reads`, `writes`)
 
@@ -259,28 +259,29 @@ priority 10 already beats a built-in's 0.
 
 ## 6. Exec rows a profile can enable
 
-Every request is classified to one row by its argv (`bridge/policy/exec.table.ts:408-477`). The profile only decides
+Every request is classified to one row by its argv (`bridge/policy/exec.table.ts:508-583`). The profile only decides
 whether the row is on. These checks always apply:
 
-- `options.on` (another machine) is refused (`exec.ts:253`);
-- `cwd` must be a folder under the read roots (`exec.ts:255-257`);
+- `options.on` (another machine) is refused (`exec.ts:264`);
+- `cwd` must be a folder under the read roots (`exec.ts:266-268`);
 - the timeout defaults to 30 s and is capped at 60 s (`bridge/policy/spawn.ts:13-35`);
-- programs are named as on `PATH` (`git`, `hc`); a path is E16, except cockpit.json's `bin` (`exec.table.ts:444-445`).
+- programs are named as on `PATH` (`git`, `hc`); a path is E16, except cockpit.json's `bin` (`exec.table.ts:552-553`).
 
 | Row | Request | Checks code still applies under the profile |
 |---|---|---|
 | E1 | `node <script> <subcommand> [<argument>…]`, `<script>` declared in the run form | `<script>`'s real path is a run-form `scripts` key inside the calling folder, whose host is running, else E3; the subcommand is one of `subcommands`; at most `maxArgs` arguments, none starting with `-`; the bridge runs with its sandbox; each `allow.read` path resolves inside the real `~`; each writable cache folder resolves to a folder inside the real `~/.cache`, outside `<appHome>` and `<state>`. Runs under `deno run` with the spec's permissions inside its own Seatbelt profile, never node (§4.2; `bridge/policy/exec.ts`, `bridge/policy/scripts.ts`, `bridge/hosts/seatbelt-script.template.sb`) |
 | E2 | `node <script> …`, `<script>` declared in the refuse form | always refused with the spec's `refuse` text, for every device and scope; nothing runs (§4.2; `bridge/policy/exec.ts`) |
-| E4 | `git` read forms | read-only subcommands (`exec.table.ts:221-236`); denied options before `--`, also any abbreviation of a denied long option of at least 3 characters (`--out=x`, `--git-d`) (`exec.table.ts:241-277`, `exec.ts:491-493`); `--git-dir`, `config --file`/`--blob` by full spelling only; `git branch` only lists, every option by its full spelling, a name only as a pattern of `--list`/`-l`/`--contains`/`--merged`/… (`exec.ts:605-630`); `git diff` only inside a work tree owned by the owner of `$HOME`, with relative operands without `..` (`exec.ts:639-678`); `-C`/`cwd` under the read roots; `--no-ext-diff --no-textconv` added to `diff`/`show`/`log`; cleared environment (`exec.ts:453-558`). `git worktree add\|remove` is a named refusal with a toast (`exec.ts:414-433`). Details: [POLICY.md](POLICY.md) §2.3 E4 |
-| E5 | `git add -A`, `git commit -m <msg>` | `act`-scope device session; `cwd` is the repository root (`exec.ts:286-298`) |
-| E6 | `hc machine ls --json` | cleared environment `{HOME, PATH}` (`exec.ts:299-311`) |
-| E7 | `hc ls --json`, `hc terminal list --json`, `hc terminal get <id> --json`, `hc schema`, `hc --version` | every other form refused; `hc machine add\|rm` is a named refusal with a toast (`exec.table.ts:302-311`, `exec.ts:299-311,414-433`) |
-| E10 | `env HOME=… HERDR_APP_HOME=… COCKPIT_FRONTEND=app [K=V…] <bin> hub start` | `<bin>` is `<appHome>/cockpit.json`'s `bin` and the program the bridge's `--allow-run=cockpit` resolved; each assignment matches cockpit.json; `DYLD_*`, `LD_*`, `NODE_OPTIONS`, `PATH` never pass (`exec.ts:686-724`, `exec.table.ts:317-322`) |
-| E11 | `open <http(s) url>` (`xdg-open` on Linux) | opened on the device that triggered it (U3), never on the Mac (`exec.ts:314-326`) |
-| E14 | `sh -c <pinned listing literal> files <dir>` | `<dir>` under the read roots; answered by the native listing (`exec.ts:327-330`, `bridge/policy/listing.ts:1-12`); Herdr's own literal also needs a known Herdr version (§7) |
-| E15 | `sh -c <pinned picture literal> sh <appHome>/data/cockpit/show/<key> <src>` | destination fixed by code to `data/cockpit/show`; remote `<src>` http(s) only; local `<src>` under the read roots; runs `fetch-picture.ts` (`exec.ts:726-773`, `scripts.ts:146-174`) |
+| E4 | `git` read forms | read-only subcommands (`exec.table.ts:248-269`); denied options before `--`, also any abbreviation of a denied long option of at least 3 characters (`--out=x`, `--git-d`) (`exec.table.ts:278-314`, `exec.ts:550-552`); `--git-dir`, `config --file`/`--blob` by full spelling only; `git branch` only lists, every option by its full spelling, a name only as a pattern of `--list`/`-l`/`--contains`/`--merged`/… (`exec.ts:659-689`); `git diff` only inside a work tree owned by the owner of `$HOME`, with relative operands without `..` (`exec.ts:691-737`); `-C`/`cwd` under the read roots; `--no-ext-diff --no-textconv` added to `diff`/`show`/`log`; cleared environment (`exec.ts:512-617`). `git worktree add\|remove` is a named refusal with a toast (`exec.ts:455-475`). Details: [POLICY.md](POLICY.md) §2.3 E4 |
+| E5 | `git add -A`, `git commit -m <msg>` | `act`-scope device session; `cwd` is the repository root (`exec.ts:300-312`) |
+| E6 | `hc machine ls --json` | cleared environment `{HOME, PATH}` (`exec.ts:313-321,477-492`) |
+| E7 | `hc ls --json`, `hc terminal list --json`, `hc terminal get <id> --json`, `hc schema`, `hc --version` | every other form refused; `hc machine add\|rm` is a named refusal with a toast (`exec.table.ts:401-412`, `exec.ts:313-321,455-475`); `hc label` is E17 |
+| E10 | `env HOME=… HERDR_APP_HOME=… COCKPIT_FRONTEND=app [K=V…] <bin> hub start` | `<bin>` is `<appHome>/cockpit.json`'s `bin` and the program the bridge's `--allow-run=cockpit` resolved; each assignment matches cockpit.json; `DYLD_*`, `LD_*`, `NODE_OPTIONS`, `PATH` never pass (`exec.ts:745-783`, `exec.table.ts:417-425`) |
+| E11 | `open <http(s) url>` (`xdg-open` on Linux) | opened on the device that triggered it (U3), never on the Mac (`exec.ts:341-353`) |
+| E14 | `sh -c <pinned listing literal> files <dir>` | `<dir>` under the read roots; answered by the native listing (`exec.ts:354-357`, `bridge/policy/listing.ts:1-12`); Herdr's own literal also needs a known Herdr version (§7) |
+| E15 | `sh -c <pinned picture literal> sh <appHome>/data/cockpit/show/<key> <src>` | destination fixed by code to `data/cockpit/show`; remote `<src>` http(s) only; local `<src>` under the read roots; runs `fetch-picture.ts` (`exec.ts:785-831`, `scripts.ts:146-174`) |
+| E17 | `hc label <address> herdr.pinned=1`, `hc label <address> herdr.pinned=` | exactly these two forms, every other `hc label` form refused; a connected `act`-scope device session (a `read` device is refused with the toast "read-only device"); `<address>` is a terminal the core lists; cleared environment `{HOME, PATH}` (`exec.table.ts:413-414`, `exec.ts:322-338,477-492`). Built-in: `herdr-shipped`, for the shipped `sheet-side`'s pin and unpin ([COMPATIBILITY.md](COMPATIBILITY.md) §9); its serialized pin writes reach the S19 residual ([SECURITY.md](SECURITY.md) §4) |
 
-Never enabled by any profile (`exec.ts:239-247`): E3 (`node` with flags or a script the profile does not declare), E8
+Never enabled by any profile (`exec.ts:249-258`): E3 (`node` with flags or a script the profile does not declare), E8
 (`herdr-app` from a mod), E12 (another platform's opener), E13 (editors, `open -a`), E16 (anything else: `sh`, `bash`,
 `curl`, `cat`, …). E9 is the bridge's own `run()` pass-through, not a mod exec.
 
@@ -290,7 +291,7 @@ beyond it need a change to the bridge's code, not a profile.
 ## 7. Why `sh -c` literals are hash-pinned per Herdr version
 
 The bridge never runs a shell for a mod. `sh -c …` is E16 unless the SHA-256 of the exact string after `-c` is pinned
-(`exec.table.ts:462-471`). A pinned literal is not executed either: E14 answers with a native directory listing that
+(`exec.table.ts:568-577`). A pinned literal is not executed either: E14 answers with a native directory listing that
 reproduces Herdr's `files` script byte for byte (`listing.ts:1-12`), and E15 runs `fetch-picture.ts` in a scoped
 `deno run` (`scripts.ts:154-174`). The hash names *which script the native code stands in for*:
 
@@ -299,11 +300,11 @@ reproduces Herdr's `files` script byte for byte (`listing.ts:1-12`), and E15 run
 - The kind (`listing`, `picture-remote`, `picture-local`) says which replacement answers. Pinning your own unrelated
   script as `listing` gets a directory listing back, not your script's output.
 
-Herdr's own literals are additionally pinned **per Herdr version** (`HERDR_SH_LITERALS`, `exec.table.ts:169-200`:
-0.1.13 to 0.1.16). The native listing reproduces what Herdr 0.1.16's `files/main.js:28` prints (the same file
-as in 0.1.13, 0.1.14 and 0.1.15). A later Herdr may change that script or its output format, and a pin that outlived it would
-answer in the old format. So when a profile pins a hash that is one of Herdr's literals (any profile, any folder), the
-bridge also requires (`exec.ts:435-451`):
+Herdr's own literals are additionally pinned **per Herdr version** (`HERDR_SH_LITERALS`, `exec.table.ts:182-219`:
+0.1.13 to 0.1.16 and 0.1.20). The native listing reproduces what Herdr's `files` listing literal prints (at
+`files/main.js:28` in 0.1.13 to 0.1.16 and at `files/main.js:73` in 0.1.20, byte-identical). A later Herdr may change
+that script or its output format, and a pin that outlived it would answer in the old format. So when a profile pins a
+hash that is one of Herdr's literals (any profile, any folder), the bridge also requires (`exec.ts:494-510`):
 
 - the running Herdr version is known: the mirror mod's `updates().app.version`, else `herdr-app --version` at start
   (`bridge/herdr/version.ts:130-133`); otherwise `the running Herdr version is not known: its sh -c literals stay off`;
@@ -316,7 +317,7 @@ and reports a missing pin ([COMPATIBILITY.md](COMPATIBILITY.md)). Literals that 
 literals, your own) are the profile's alone and have no version check.
 
 **Getting the hash.** It is the SHA-256 of the UTF-8 bytes of the runtime string (after JavaScript unescaping, not the
-source text) (`exec.table.ts:360-363,464`). The easiest source is the bridge's own log: an unpinned `sh -c` is
+source text) (`exec.table.ts:463-466,570`). The easiest source is the bridge's own log: an unpinned `sh -c` is
 refused and recorded with its argv (`decision.ts:57-73`). This prints the hash of every `sh -c` a folder issued:
 
 ```sh
@@ -383,7 +384,7 @@ exec("git", ["-C", space.folder, "log", "--oneline", "-n", "20"]);
 
 The bridge runs
 `git -C <real path> log --no-ext-diff --no-textconv --oneline -n 20` with the environment cleared to `HOME`, `PATH`,
-`GIT_TERMINAL_PROMPT=0` and `GIT_OPTIONAL_LOCKS=0` (`exec.ts:543-551`). The two added flags stop a configured external
+`GIT_TERMINAL_PROMPT=0` and `GIT_OPTIONAL_LOCKS=0` (`exec.ts:601-616`). The two added flags stop a configured external
 diff or textconv filter from running.
 
 Refused, with the reason the mod receives on stderr:
@@ -469,11 +470,11 @@ script's real path to be inside the calling folder, whose host is running (§4.2
 
 **Step 4: the hashes.** Both literals are byte-identical to known ones (`main.js`):
 
-- the listing literal is Herdr's own `files/main.js:28` literal,
-  `a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231` (`exec.table.ts:159-161,177-200`). It is a Herdr
-  literal, so E14 also needs the running Herdr to be 0.1.13 to 0.1.16 (§7);
+- the listing literal is Herdr's own `files` listing literal (`files/main.js:28` in 0.1.13 to 0.1.16, `:73` in 0.1.20),
+  `a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231` (`exec.table.ts:172-174,190-219`). It is a Herdr
+  literal, so E14 also needs the running Herdr to be 0.1.13 to 0.1.16 or 0.1.20 (§7);
 - the picture literal is cockpit's curl + sips variant,
-  `36d9dd22119b98c3137469d3a81cb794dddef92e72b28b4927a743832c5f3077` → `picture-remote` (`exec.table.ts:163`).
+  `36d9dd22119b98c3137469d3a81cb794dddef92e72b28b4927a743832c5f3077` → `picture-remote` (`exec.table.ts:176`).
 
 **Step 5: the read roots.** Call 4 lists `<app>` itself. A read root that contains `<appHome>` is only `**`
 (§4.1), so `reads.appHome` is `["**"]`. No call reads a space folder, so `reads.spaces` is `false`. Calls 1, 3 and 5
@@ -514,7 +515,7 @@ or by the script spec.
 - `~/.cache/workbench`, if it exists, is a real folder inside `~/.cache`, not a link into the app home (E1);
 - `<appHome>/cockpit.json` has `"bin": "<user>/.local/bin/cockpit"`, and that is the `cockpit` the bridge's
   `--allow-run` resolved (E10);
-- the running Herdr is 0.1.13 to 0.1.16 (E14).
+- the running Herdr is 0.1.13 to 0.1.16 or 0.1.20 (E14).
 
 **Step 8: the outcome.** Loaded through `ProfileSet.load` as a 0600 user file, with the context of step 7:
 

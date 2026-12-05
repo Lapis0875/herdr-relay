@@ -66,6 +66,16 @@
               "type": "null"
             }
           ]
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -261,6 +271,20 @@
             "type": "string"
           }
         },
+        "layoutOptions": {
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "description": "layoutOptions(): the shown layout's option values (declared defaults, valid settings.json choices applied)"
+        },
         "commands": {
           "type": "array",
           "items": {
@@ -321,6 +345,7 @@
         "focused",
         "layout",
         "layouts",
+        "layoutOptions",
         "commands",
         "window",
         "theme",
@@ -561,6 +586,16 @@
           ]
         },
         "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "program_background": {
           "anyOf": [
             {
               "type": "string"
