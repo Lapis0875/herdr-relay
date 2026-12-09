@@ -3,27 +3,56 @@
  * surfaces, reading its app home only: `herdr.d.ts`, the newest `gpui-kit.d.ts` among the shipped mods' folders,
  * `installed.json` (Herdr's hash of every shipped file), and what `herdr-app commands` lists. {@link compatReport}
  * compares them with the pins of the running version, else of the newest pinned one (`./pins.ts`). The outcome goes
- * to devices as `hello.compat` ({@link helloCompat}: a banner when the version is untested or anything drifted) and
- * to `herdr-relay doctor` as {@link compatSummary} lines.
+ * to devices as `hello.compat` ({@link helloCompat}: the version, whether it was tested, the drift; devices show none
+ * of it) and to `herdr-relay doctor` and the log as {@link compatSummary} lines. The device banner comes only from
+ * what is blocked on devices (`./impact.ts`).
  *
  * Commands: every name `herdr-app commands` lists that `../policy/commands.json` does not classify is counted and
- * reported as drift; devices are refused such a name (deny by default, `../session/commands.ts`).
+ * reported as drift; devices are refused such a name (deny by default, `../session/commands.ts`), which is also an
+ * impact entry. The capture's entries are `commands()` until the mirror mod reports the live list.
  *
  * Drift is a difference observed. A surface that cannot be read (no `installed.json`, `herdr-app` not on PATH) is a
  * note for doctor, not drift. Drift details name files and commands, never paths: they reach devices.
  */
 
-import type { CompatDrift, CompatSurface, HelloCompat } from "@herdr-relay/protocol";
+import {
+  type CommandInfo,
+  CommandInfoSchema,
+  type CompatDrift,
+  type CompatImpact,
+  type CompatSurface,
+  definition,
+  type HelloCompat,
+  is,
+  type JsonValue,
+  pruneToSchema,
+} from "@herdr-relay/protocol";
 import { join } from "@std/path";
 import { messageOf } from "../core/errors.ts";
+import type { SurfaceReport } from "../hosts/mod.ts";
 import { herdrVersionOf } from "../policy/mod.ts";
 import { classifyCommand } from "../session/mod.ts";
+import { impactBanner } from "./impact.ts";
 import { compareVersions, CONTRACT_PINS, type ContractPins, SUPPORTED_FROM, testedVersions } from "./pins.ts";
 
-/** What `herdr-app commands` gave at start; `malformed`: it ran but did not print the JSON command list. */
+/**
+ * What `herdr-app commands` gave: its names (sorted, each once) and `list`, its entries that are a `CommandInfo` once
+ * the properties the protocol does not declare are dropped (at most {@link COMMANDS_LIST_MAX}, in its order);
+ * `malformed`: it ran but did not print the JSON command list.
+ */
 export type CommandsCapture =
-  | { ok: true; names: string[] }
+  | { ok: true; names: string[]; list: CommandInfo[] }
   | { ok: false; reason: string; malformed: boolean };
+
+/** Entries of a {@link CommandsCapture} `list` at most. */
+export const COMMANDS_LIST_MAX = 512;
+
+/** What `herdr-relay doctor` adds to {@link compatSummary}: what is blocked on devices and the mod hosts' surface. */
+export interface CompatSummaryExtra {
+  impact: readonly CompatImpact[];
+  /** The module surface from Herdr's declarations (`../hosts/surface.ts`); null: not read. */
+  surface: SurfaceReport | null;
+}
 
 /** `installed.json`: shipped mod (or `layout:<name>`) → file → hash. */
 export type InstalledHashes = Record<string, Record<string, string>>;
@@ -55,8 +84,6 @@ export interface CompatReport {
   notes: string[];
   /** `herdr-app commands`: how many names it listed and those herdr-relay does not classify (null: no list). */
   commands: { listed: number; unclassified: string[] } | null;
-  /** The device banner (absent: tested and nothing drifted). */
-  banner?: string;
 }
 
 /** Longest drift detail (the protocol's bound). */
@@ -66,7 +93,11 @@ const NAMES_SHOWN = 6;
 /** A mod folder name read from `installed.json` that may be joined under `<appHome>/mods/`. */
 const MOD_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
 
-/** Parses `herdr-app commands` output: a JSON list of `{name, args, about}`; only the names are read. */
+/**
+ * Parses `herdr-app commands` output: a JSON list of `{name, args, about}`. Every entry needs a name; `list` keeps the
+ * entries that are a `CommandInfo` after pruning (a newer Herdr's extra properties go), at most
+ * {@link COMMANDS_LIST_MAX}.
+ */
 export function parseCommandsCapture(stdout: string): CommandsCapture {
   let value: unknown;
   try {
@@ -77,7 +108,13 @@ export function parseCommandsCapture(stdout: string): CommandsCapture {
   if (!Array.isArray(value) || !value.every((c) => typeof c?.name === "string" && c.name !== "")) {
     return { ok: false, reason: "herdr-app commands did not print its JSON command list", malformed: true };
   }
-  return { ok: true, names: [...new Set(value.map((c): string => c.name))].sort() };
+  const list: CommandInfo[] = [];
+  for (const entry of value as JsonValue[]) {
+    if (list.length >= COMMANDS_LIST_MAX) break;
+    const pruned = pruneToSchema(CommandInfoSchema.json, entry, definition).value;
+    if (is(CommandInfoSchema, pruned)) list.push(pruned);
+  }
+  return { ok: true, names: [...new Set(value.map((c): string => c.name))].sort(), list };
 }
 
 /** Reads the contract surfaces of `appHome` (nothing is written). */
@@ -148,26 +185,30 @@ export function compatReport(
   } else if (obs.commands.malformed) {
     drift.push(entry("commands", obs.commands.reason));
   }
-  const report: CompatReport = { herdrVersion, tested, testedWith, comparedWith, drift, notes: obs.notes, commands };
-  const banner = bannerOf(report);
-  return banner === undefined ? report : { ...report, banner };
+  return { herdrVersion, tested, testedWith, comparedWith, drift, notes: obs.notes, commands };
 }
 
-/** `hello.compat`. */
+/** `hello.compat` without what is blocked on devices (`HerdrSource.compat` adds `impact` and `banner`). */
 export function helloCompat(report: CompatReport): HelloCompat {
-  const out: HelloCompat = { herdrVersion: report.herdrVersion, tested: report.tested, drift: report.drift };
-  if (report.banner !== undefined) out.banner = report.banner;
-  return out;
+  return { herdrVersion: report.herdrVersion, tested: report.tested, drift: report.drift };
 }
 
-/** `herdr-relay doctor`'s Herdr compatibility lines (the first names the version and whether it was tested). */
-export function compatSummary(report: CompatReport): string[] {
+/**
+ * `herdr-relay doctor`'s Herdr compatibility lines (the first names the version and whether it was tested); with
+ * `extra`, also the names Herdr declares that the mod hosts do not implement, the static-shim fallback, what is blocked
+ * on devices and the device banner.
+ */
+export function compatSummary(report: CompatReport, extra?: CompatSummaryExtra): string[] {
   const tested = report.testedWith.join(", ") || "none";
+  const version = report.herdrVersion;
   const lines = [
-    `Herdr ${report.herdrVersion ?? "version unknown"}: ${
+    `Herdr ${version ?? "version unknown"}: ${
       report.tested ? "tested" : "not tested"
     } (herdr-relay was tested with Herdr ${tested})`,
   ];
+  if (version !== null && compareVersions(version, SUPPORTED_FROM) < 0) {
+    lines.push(`Herdr ${version} is older than herdr-relay supports (${SUPPORTED_FROM} or newer)`);
+  }
   if (report.comparedWith !== null && report.drift.length === 0) {
     lines.push(`no drift from Herdr ${report.comparedWith}'s pinned contract`);
   }
@@ -177,8 +218,15 @@ export function compatSummary(report: CompatReport): string[] {
       `commands: ${report.commands.listed} listed by herdr-app commands, ${report.commands.unclassified.length} unclassified (refused on devices)`,
     );
   }
+  const surface = extra?.surface ?? null;
+  for (const m of surface?.modules ?? []) {
+    if (m.missing.length > 0) lines.push(`declared but not implemented (${m.specifier}): ${shortList(m.missing)}`);
+  }
+  if (surface?.fallback) lines.push(`declarations: static shims in use (${surface.fallback})`);
+  for (const i of extra?.impact ?? []) lines.push(`blocked on devices: ${i.detail}`);
   for (const note of report.notes) lines.push(`not compared: ${note}`);
-  if (report.banner !== undefined) lines.push(`device banner: ${report.banner}`);
+  const banner = extra === undefined ? undefined : impactBanner(version, extra.impact);
+  if (banner !== undefined) lines.push(`device banner: ${banner}`);
   return lines;
 }
 
@@ -267,39 +315,22 @@ function listOf(label: string, names: readonly string[]): string {
   return names.length === 0 ? "" : `${label} ${shortList(names)}`;
 }
 
-/** The first {@link NAMES_SHOWN} names, then "and N more". */
+/**
+ * The first {@link NAMES_SHOWN} names, then "and N more". Only a {@link LISTED_NAME} is named (a command, a mod folder,
+ * an `installed.json` key, an identifier); any other string is counted, never named, as drift reaches devices.
+ */
 function shortList(names: readonly string[]): string {
-  const shown = names.slice(0, NAMES_SHOWN).join(", ");
-  return names.length > NAMES_SHOWN ? `${shown} and ${names.length - NAMES_SHOWN} more` : shown;
+  const named = names.filter((n) => LISTED_NAME.test(n));
+  const shown = named.slice(0, NAMES_SHOWN);
+  const rest = names.length - shown.length;
+  if (shown.length === 0) return `${rest} not shown`;
+  return rest > 0 ? `${shown.join(", ")} and ${rest} more` : shown.join(", ");
 }
+
+/** A name a drift or summary list may name: no path separator, no space, no control character. */
+const LISTED_NAME = /^[A-Za-z0-9_][A-Za-z0-9._:-]{0,127}$/;
 
 /** A drift entry, its detail bounded for the protocol. */
 function entry(surface: CompatSurface, detail: string): CompatDrift {
   return { surface, detail: detail.length > DETAIL_MAX ? `${detail.slice(0, DETAIL_MAX - 1)}…` : detail };
-}
-
-/** The device banner: why this Herdr was not tested, then which surfaces drifted. */
-function bannerOf(r: CompatReport): string | undefined {
-  const newest = r.testedWith.at(-1);
-  const tested = r.testedWith.join(", ") || "none";
-  let head: string | undefined;
-  if (r.herdrVersion === null) {
-    head = `herdr-relay cannot tell which Herdr version is running; it was tested with Herdr ${tested}.`;
-  } else if (!r.tested) {
-    const v = r.herdrVersion;
-    if (compareVersions(v, SUPPORTED_FROM) < 0) {
-      head = `Herdr ${v} is older than herdr-relay supports (${SUPPORTED_FROM} or newer).`;
-    } else if (newest !== undefined && compareVersions(v, newest) > 0) {
-      head = `Herdr ${v} is newer than herdr-relay was tested with (${newest}).`;
-    } else {
-      head = `herdr-relay was not tested with Herdr ${v} (tested: ${tested}).`;
-    }
-  }
-  const surfaces = [...new Set(r.drift.map((d) => d.surface))];
-  if (surfaces.length === 0) return head;
-  const tail = r.tested
-    ? `This Herdr ${r.herdrVersion} differs from the one herdr-relay was tested with (${surfaces.join(", ")}); ` +
-      "some views or commands may not work."
-    : `Changed since Herdr ${r.comparedWith}: ${surfaces.join(", ")}.`;
-  return head === undefined ? tail : `${head} ${tail}`;
 }

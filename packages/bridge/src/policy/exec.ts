@@ -2,11 +2,11 @@
  * The exec policy (POLICY.md §2.3): `herdr.exec(command, argv, {cwd, on, timeout})` and `herdr.hc(argv)` RPCs, and
  * the bridge's own `herdr-app do` pass-through (E9) and `herdr-app --version` probe. Deny by default; each request is
  * classified to one row of `EXEC_TABLE`, checked against the requesting folder's policy profile (PROFILES.md: which
- * rows, declared scripts and `sh -c` literals it enables, its read roots; Herdr's own literals also against the running
- * Herdr version), checked at argument level, logged, and then run as a plan: an allowlisted program, the native E14
- * listing, a scoped `deno run`, or (E11) a URL handed back to the originating device. Changes only the Herdr window
- * makes (`git worktree add|remove`, `hc machine add|rm`) are named refusals that also toast the device.
- * Migrated from the Deno spike's `policyExec`.
+ * rows, declared scripts and `sh -c` literals it enables, a literal by its sha256 alone, and its read roots), checked
+ * at argument level, logged, and then run as a plan: an allowlisted program, the native E14 listing, a scoped `deno
+ * run`, or (E11) a URL handed back to the originating device. Changes only the Herdr window makes (`git worktree
+ * add|remove`, `hc machine add|rm`) are named refusals that also toast the device. Migrated from the Deno spike's
+ * `policyExec`.
  */
 
 import { dirname, join, normalize, resolve } from "@std/path";
@@ -52,10 +52,6 @@ import {
   HC_PIN_LABELS,
   HC_READ_FORMS,
   HC_TERMINAL_ID,
-  HERDR_SH_LITERALS,
-  herdrShLiteral,
-  herdrVersionOf,
-  isHerdrShLiteral,
   LISTING_SCRIPT_ARG0,
   NO_PROFILE_RULES,
   OPEN_URL,
@@ -97,12 +93,6 @@ export interface PolicyContext {
   log: PolicyLog;
   /** U1 and U3; defaults to `USER_DECISIONS`. */
   decisions?: UserDecisions;
-  /**
-   * The running Herdr's version (the mirror's `updates().app.version`, else the bridge's `herdr-app --version` at
-   * start); null or absent while unknown. Under a profile, a pin of one of Herdr's own `sh -c` literals (E14) holds
-   * only while this is a version that ships it (`HERDR_SH_LITERALS`).
-   */
-  herdrVersion?: string | null;
   /** Which programs open things on this computer (E11) and which are another platform's (E12); default the host's. */
   platform?: Platform;
   /**
@@ -116,8 +106,8 @@ export interface PolicyContext {
    * The requesting folder's profile and read roots (PROFILES.md): only its enabled rows, declared scripts and `sh -c`
    * literals pass, within its roots; the `default` profile refuses every exec and hc. Set by {@link policyContext},
    * the only way the bridge builds a context. Absent (a test of the rows themselves, warned once): every row with the
-   * known literals and no declared script, `roots` as the read roots, no Herdr version check and no `--git-dir`. E9
-   * (`run()` pass-through, no folder) is never profile-gated.
+   * known literals and no declared script, `roots` as the read roots and no `--git-dir`. E9 (`run()` pass-through, no
+   * folder) is never profile-gated.
    */
   profileFor?(folder: string): Promise<FolderPolicy>;
 }
@@ -262,7 +252,6 @@ async function decide(
   const structural = structuralChange(shape);
   if (structural !== null) return { kind: "refuse", rule: r, ...structural };
   if (opts.on !== undefined && opts.on !== null && opts.on !== "") refuse(r, "remote machines are out of scope");
-  if (profile !== null) checkHerdrLiteral(ctx, shape);
   const cwd = typeof opts.cwd === "string" && opts.cwd !== ""
     ? await resolveDirUnderRoots(roots, opts.cwd, "cwd")
     : null;
@@ -489,24 +478,6 @@ function hcSpawn(
   const env = { HOME: ctx.paths.home, PATH: ctx.env.PATH };
   const spec = { command: "hc", args: [...args], cwd: cwd ?? undefined, env, clearEnv: true, timeoutMs };
   return { kind: "spawn", rule, spec };
-}
-
-/**
- * A profile's pin of one of Herdr's own `sh -c` literals holds only while the running Herdr is a version that ships
- * that literal as that kind (`HERDR_SH_LITERALS`); other pinned literals (a user's, cockpit's) are the profile's alone.
- */
-function checkHerdrLiteral(ctx: PolicyContext, shape: ExecShape): void {
-  const literal = shape.literal;
-  if (literal === undefined || !isHerdrShLiteral(literal)) return;
-  const version = ctx.herdrVersion ? herdrVersionOf(ctx.herdrVersion) : null;
-  if (version === null) refuse(shape.rule, "the running Herdr version is not known: its sh -c literals stay off");
-  if (!Object.hasOwn(HERDR_SH_LITERALS, version)) {
-    refuse(shape.rule, `Herdr ${version} is not a version this bridge knows: its sh -c literals stay off`);
-  }
-  const expected = shape.rule === "E14" ? "listing" : `picture-${shape.picture}`;
-  if (herdrShLiteral(version, literal) !== expected) {
-    refuse(shape.rule, `this sh -c literal is not one Herdr ${version} ships`);
-  }
 }
 
 async function decideGitRead(

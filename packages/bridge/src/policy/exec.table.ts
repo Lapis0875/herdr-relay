@@ -2,11 +2,10 @@
  * The exec allowlist as data (POLICY.md §2.3, rows E1–E17): which row describes a request, and the constants each
  * row's argument check uses. Derived from every `exec`/`hc` call site in Herdr's shipped mods (`fixtures/generic-home`,
  * Herdr 0.1.14, re-derived for 0.1.15, 0.1.16 and 0.1.20) and the cockpit mod; the scripts a mod folder may run (E1) or
- * gets a named refusal for (E2) are what its policy profile declares. Deciding a row (paths, scope, cockpit.json,
- * the folder's policy profile, the running Herdr version) and running it live in `exec.ts`; the U1 and U3 switches in
- * `user-decisions.ts`; which programs open things on this computer (E11/E12) in `../platform.ts`. Tables looked up by a
- * mod's strings are `Set`s (or read with `Object.hasOwn`): a plain object would also answer `constructor`, `__proto__`,
- * `toString`….
+ * gets a named refusal for (E2) are what its policy profile declares. Deciding a row (paths, scope, cockpit.json, the
+ * folder's policy profile) and running it live in `exec.ts`; the U1 and U3 switches in `user-decisions.ts`; which
+ * programs open things on this computer (E11/E12) in `../platform.ts`. Tables looked up by a mod's strings are `Set`s
+ * (or read with `Object.hasOwn`): a plain object would also answer `constructor`, `__proto__`, `toString`….
  */
 
 import type { EXEC_RULES, ShLiteralKind } from "@herdr-relay/protocol";
@@ -136,7 +135,7 @@ export const EXEC_TABLE: readonly ExecRow[] = [
   {
     rule: "E14",
     callers: "files/main.js:73–75",
-    form: "sh -c <L1> files <path> (sha256 pinned by the profile and by the running Herdr version)",
+    form: "sh -c <L1> files <path> (sha256 pinned by the profile)",
     decision: "conditional",
     executedAs: "native directory listing (listing.ts), no shell",
   },
@@ -166,8 +165,9 @@ export const EXEC_TABLE: readonly ExecRow[] = [
 
 // ---------------------------------------------------------------------------------------------------------------------
 // E14 / E15: the pinned shell literals (sha256 of the string the mod passes after `-c`). A folder's profile names the
-// literals it may use (`shLiterals`); these are the shipped `files` mod's and the cockpit mod's literals, which the
-// built-in profiles pin, and what a context without profiles classifies by.
+// literals it may use (`shLiterals`), each by its hash alone: a pinned literal runs whatever Herdr version runs, and a
+// literal with any other byte has another hash and stays E16. These are the shipped `files` mod's and the cockpit
+// mod's literals, which the built-in profiles pin, and what a context without profiles classifies by.
 
 export const KNOWN_SH_LITERALS: Readonly<Record<string, ShLiteralKind>> = {
   // `files/main.js:73` directory listing (`files/main.js:28` in Herdr 0.1.13 to 0.1.16).
@@ -178,60 +178,6 @@ export const KNOWN_SH_LITERALS: Readonly<Record<string, ShLiteralKind>> = {
   "74851efd9c03019f3b5f242f13e1e192a4962adbd8ffcd621eca9a282156aecc": "picture-local", // cp + sips
   "14b0ce7719094c3578c5ba7a24960b9c1b28c8e8ab17f10587c1ca7066fae43c": "picture-local", // cp + file
 };
-
-/**
- * Herdr's own `sh -c` literals by release (E14): what `mods/files/main.js` passes in each listed Herdr version. 0.1.14,
- * 0.1.15, 0.1.16 and 0.1.20 are checked against their contracts (`fixtures/contract/<ver>/`; `fixtures/generic-home`
- * holds the shipped mods synced at the newest tag); other versions are listed only from the literal itself (no
- * contract pins: their compat stays "not tested"). A profile's pin of one of these runs only while the running Herdr
- * is a listed version that ships it: no known version, a version not listed here, or a literal that version does not
- * ship is refused (the mod shows its own error).
- */
-export const HERDR_SH_LITERALS: Readonly<Record<string, Readonly<Record<string, ShLiteralKind>>>> = {
-  // `defaults/mods/files/main.js` at herdrdev/herdr-app v0.1.13 is git blob fc3c7582c31371b675966b41aa69ebde0a07cc92
-  // (GitHub contents API, 2026-11-10), the same blob as v0.1.14 and v0.1.15.
-  "0.1.13": {
-    // `files/main.js:28` directory listing.
-    "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
-  },
-  "0.1.14": {
-    // `files/main.js:28` directory listing.
-    "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
-  },
-  // `defaults/mods/files/main.js` at v0.1.15 is still git blob fc3c7582c31371b675966b41aa69ebde0a07cc92 (GitHub contents
-  // API, 2026-11-11; `files/main.js` is not in the v0.1.14...v0.1.15 compare).
-  "0.1.15": {
-    // `files/main.js:28` directory listing.
-    "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
-  },
-  // `defaults/mods/files/main.js` at v0.1.16 is still git blob fc3c7582c31371b675966b41aa69ebde0a07cc92 (GitHub
-  // contents API, 2026-11-17; `files/main.js` is not in the v0.1.15...v0.1.16 compare).
-  "0.1.16": {
-    // `files/main.js:28` directory listing.
-    "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
-  },
-  // `defaults/mods/files/main.js` at v0.1.20 holds the listing literal at `files/main.js:73`, byte-identical to
-  // 0.1.16's (`fixtures/contract/0.1.20/`). 0.1.17 to 0.1.19 are not listed: their literal stays off.
-  "0.1.20": {
-    // `files/main.js:73` directory listing.
-    "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
-  },
-};
-
-const HERDR_LITERAL_HASHES: ReadonlySet<string> = new Set(
-  Object.values(HERDR_SH_LITERALS).flatMap((literals) => Object.keys(literals)),
-);
-
-/** Whether `sha256` is one of Herdr's own literals (of any listed release), so the running version must ship it. */
-export function isHerdrShLiteral(sha256: string): boolean {
-  return HERDR_LITERAL_HASHES.has(sha256);
-}
-
-/** What Herdr `version` ships for `sha256` (undefined: that version is not listed, or does not ship it). */
-export function herdrShLiteral(version: string, sha256: string): ShLiteralKind | undefined {
-  const literals = Object.hasOwn(HERDR_SH_LITERALS, version) ? HERDR_SH_LITERALS[version] : undefined;
-  return literals !== undefined && Object.hasOwn(literals, sha256) ? literals[sha256] : undefined;
-}
 
 /** The `major.minor.patch[-pre]` in a Herdr version string (`0.1.14`, `v0.1.14`, `herdr-app 0.1.14`), or null. */
 export function herdrVersionOf(text: string): string | null {

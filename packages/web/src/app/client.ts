@@ -1,9 +1,10 @@
 /**
  * The device's connection to the bridge (PROTOCOL.md §1): `GET api/hello` decides pairing vs app; each socket starts
  * with a one-time ticket (`GET api/ticket`), sends `hello {since}` and applies the bridge's `t`-messages, validated
- * with `@herdr-relay/protocol`, to the store. Reconnects back off 1 → 2 → 5 → 10 → 30 s (SECURITY.md §2) and resume
- * from the last `seq`; while the socket is down the last data stays on screen, marked stale, and is cached in
- * IndexedDB for the next launch. Requests carry ids; their acks resolve the returned promise or time out at 15 s.
+ * with `@herdr-relay/protocol` (properties a newer bridge adds are dropped, the rest applied), to the store. Reconnects
+ * back off 1 → 2 → 5 → 10 → 30 s (SECURITY.md §2) and resume from the last `seq`; while the socket is down the last
+ * data stays on screen, marked stale, and is cached in IndexedDB for the next launch. Requests carry ids; their acks
+ * resolve the returned promise or time out at 15 s.
  */
 
 import {
@@ -11,7 +12,7 @@ import {
   type BridgeHello,
   type BridgeMessage,
   type ClientMessage,
-  decodeBridgeMessage,
+  decodeBridgeMessageTolerant,
   decodeTerminalFrame,
   type EventKind,
   type JsonObject,
@@ -43,6 +44,8 @@ const CACHE_WAIT_MS = 400;
  * patches after its ack; a change that left the graph as it was sends none).
  */
 const SIZING_HOLD_MS = 2_000;
+/** Distinct sets of dropped properties reported on the console; later new sets are applied without a report. */
+const DROPPED_REPORTS_MAX = 32;
 
 /** A request message before the client assigns its `id`. */
 type Request = ClientMessage extends infer M ? M extends { id: number } ? Omit<M, "id"> : never : never;
@@ -104,6 +107,8 @@ export class BridgeClient {
   /** Nodes whose `sizing` the bridge confirmed: the next `patch.screens` carries them. */
   readonly #sizingDone = new Set<string>();
   #sizingSeq = 0;
+  /** The sets of dropped properties already reported (`JSON.stringify` of the pointer list). */
+  readonly #droppedReported = new Set<string>();
 
   /**
    * Reads the cache and checks access in parallel, then connects. The cache only fills the screen until the bridge
@@ -424,12 +429,13 @@ export class BridgeClient {
   // --- bridge messages -----------------------------------------------------------------------------------------------
 
   #text(data: string): void {
-    const r = decodeBridgeMessage(data);
+    const r = decodeBridgeMessageTolerant(data);
     if (!r.ok) {
       const e = r.errors[0];
       console.warn(`herdr-relay: dropped an invalid bridge message (${e ? `${e.path || "/"}: ${e.message}` : "?"})`);
       return;
     }
+    if (r.dropped.length > 0) this.#reportDropped(r.dropped);
     try {
       this.#apply(r.value);
     } catch (e) {
@@ -441,6 +447,15 @@ export class BridgeClient {
       return;
     }
     this.#scheduleSave();
+  }
+
+  /** Names, once per distinct set, the properties of a bridge message this page does not know and did not apply. */
+  #reportDropped(dropped: readonly string[]): void {
+    const key = JSON.stringify(dropped);
+    if (this.#droppedReported.has(key) || this.#droppedReported.size >= DROPPED_REPORTS_MAX) return;
+    this.#droppedReported.add(key);
+    const shown = dropped.slice(0, 5).join(", ") + (dropped.length > 5 ? ` and ${dropped.length - 5} more` : "");
+    console.warn(`herdr-relay: ignored properties of a bridge message this page does not know (${shown})`);
   }
 
   #apply(m: BridgeMessage): void {
@@ -504,6 +519,10 @@ export class BridgeClient {
         setState((s) => ({
           hello: s.hello ? { ...s.hello, theme: m.theme, settings: m.settings, fonts: m.fonts } : s.hello,
         }));
+        return;
+      case "compat":
+        // What is blocked on devices (after `hello`, then on change): kept in `hello`, as `look` is, for the cache.
+        setState((s) => ({ hello: s.hello ? { ...s.hello, compat: m.compat } : s.hello }));
         return;
       case "clipboard":
         // Browsers write the clipboard only in a user gesture: offer it with a Copy button.

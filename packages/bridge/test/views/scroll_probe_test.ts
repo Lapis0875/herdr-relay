@@ -22,7 +22,7 @@ Deno.test({
       join(mod, "main.js"),
       `
 import { View, div } from "gpui-kit";
-import { ScrollHandle } from "gpui-base";
+import { ScrollHandle, VirtualListScrollHandle } from "gpui-base";
 export default class Probe extends View {
   render() {
     const a = ScrollHandle.new(), b = ScrollHandle.new(), released = ScrollHandle.new();
@@ -34,7 +34,17 @@ export default class Probe extends View {
     let useThrows = false, releaseThrows = false;
     try { released.scroll_to_item(0); } catch (e) { useThrows = e instanceof TypeError; }
     try { released.release(); } catch (e) { releaseThrows = e instanceof TypeError; }
-    return div().child(first).child(second).child(JSON.stringify([result, useThrows, releaseThrows]));
+    const positions = [ScrollHandle, VirtualListScrollHandle].map((factory) => {
+      const handle = factory.new();
+      const values = [handle.offset(), handle.content_size(), handle.viewport_size()];
+      const fresh = handle.offset() !== handle.offset();
+      handle.release();
+      const throws = ["offset", "content_size", "viewport_size"].map((method) => {
+        try { handle[method](); return false; } catch (e) { return e instanceof TypeError; }
+      });
+      return [values, fresh, throws];
+    });
+    return div().child(first).child(second).child(JSON.stringify([result, useThrows, releaseThrows])).child(JSON.stringify(positions));
   }
 }`,
     );
@@ -107,6 +117,12 @@ export default class Probe extends View {
       assert(tree.includes('"scrollTo":{"seq":1,"index":0}'));
       assert(tree.includes('"scrollTo":{"seq":2,"index":1}'));
       assert(tree.includes("[true,true,true]"));
+      assert(tree.includes(
+        JSON.stringify([
+          [[{ x: 0, y: 0 }, { width: 0, height: 0 }, { width: 0, height: 0 }], true, [true, true, true]],
+          [[{ x: 0, y: 0 }, { width: 0, height: 0 }, { width: 0, height: 0 }], true, [true, true, true]],
+        ]).replaceAll('"', '\\"'),
+      ));
     } finally {
       manager.stop();
       await supervisor.stop();

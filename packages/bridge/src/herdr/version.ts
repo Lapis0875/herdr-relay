@@ -6,13 +6,15 @@
  *
  * {@link HerdrVersion} runs `--version` and `commands` at start, observes the app home's contract surfaces
  * (`../compat/check.ts`) and logs the version and the compat outcome whenever either changes; it runs all three again
- * after `herdr.d.ts` or `installed.json` changes ({@link watchContractFiles}, one run per burst). The version is a
- * fresh mirror report's `updates().app.version`, else `herdr-app --version`'s, else unknown: a stale or cached mirror
- * report never decides (it is logged once as "last seen"), since the window may have been updated since.
+ * after `herdr.d.ts`, `gpui-kit.d.ts` or `installed.json` changes ({@link watchContractFiles}, one run per burst). The
+ * version is a fresh mirror report's `updates().app.version`, else `herdr-app --version`'s, else unknown: a stale or
+ * cached mirror report never decides (it is logged once as "last seen"), since the window may have been updated since.
+ * The `herdr-app commands` entries of the last observation ({@link HerdrVersion.capture}) are `commands()` until the
+ * mirror mod reports the live list, when every name it listed has a readable entry.
  * {@link herdrAppRunning} is the lease's liveness probe, asked at most once per lapse.
  */
 
-import type { HelloCompat } from "@herdr-relay/protocol";
+import type { CommandInfo, HelloCompat } from "@herdr-relay/protocol";
 import { join } from "@std/path";
 import { messageOf } from "../core/errors.ts";
 import {
@@ -21,6 +23,7 @@ import {
   type CompatReport,
   compatReport,
   compatSummary,
+  type CompatSummaryExtra,
   helloCompat,
   observeCompat,
   parseCommandsCapture,
@@ -95,8 +98,11 @@ export async function herdrAppRunning(o: HerdrAppEnv): Promise<boolean> {
 
 /** A burst of changes to {@link CONTRACT_FILES} is observed again once, this long after its last change. */
 export const HERDR_REOBSERVE_DEBOUNCE_MS = 1_000;
-/** The app home files whose change makes {@link HerdrVersion} observe again (Herdr rewrites them when it updates). */
-export const CONTRACT_FILES: readonly string[] = ["herdr.d.ts", "installed.json"];
+/**
+ * The app home files whose change makes {@link HerdrVersion} observe again (Herdr rewrites them when it updates; the
+ * mod hosts' module surface is generated from the two declaration files, `../hosts/surface.ts`).
+ */
+export const CONTRACT_FILES: readonly string[] = ["herdr.d.ts", "gpui-kit.d.ts", "installed.json"];
 
 /**
  * Watches `appHomeReal` (the real path: events name real paths; not recursively) and calls `changed` for every event
@@ -136,6 +142,16 @@ export function watchContractFiles(
   };
 }
 
+/** A successful `herdr-app commands` capture as {@link HerdrVersion.capture} gives it. */
+export interface CommandsRead {
+  /** Every name it listed, sorted, each once. */
+  names: readonly string[];
+  /** Its entries that are a `CommandInfo` once pruned (at most `COMMANDS_LIST_MAX`). */
+  list: readonly CommandInfo[];
+  /** Names with no entry in `list`: when not 0, `list` is not Herdr's whole `commands()`. */
+  unread: number;
+}
+
 /** What the mirror mod reported of Herdr's version. */
 export interface MirrorVersion {
   /** `updates().app.version` (empty: none). */
@@ -162,6 +178,11 @@ export interface HerdrVersionOptions extends HerdrAppEnv {
   debounceMs?: number;
   /** Called after {@link HerdrVersion.note} logged a change of the version or of its compat outcome. */
   onChange?: () => void;
+  /**
+   * Called after a re-observation (a change of {@link CONTRACT_FILES}) was applied, before it is noted: the capture
+   * and the contract files may have changed.
+   */
+  onReobserved?: () => void;
 }
 
 /** The running Herdr's version and how it compares with the versions herdr-relay was tested with. */
@@ -176,6 +197,8 @@ export class HerdrVersion {
   #lastSeen: string | undefined = undefined;
   /** The app home's contract surfaces at the last observation (null: not observed yet). */
   #observed: CompatObservation | null = null;
+  /** What `herdr-app commands` gave at the last observation ({@link capture}). */
+  #capture: CommandsRead | null = null;
   /** The last report and the version it is for. */
   #reported: { version: string | null; report: CompatReport } | null = null;
   #stopWatch: (() => void) | null = null;
@@ -234,7 +257,7 @@ export class HerdrVersion {
   }
 
   /**
-   * The running Herdr's version (E14 pins, compat, a profile's `requires.herdr`): a fresh mirror report's, else
+   * The running Herdr's version (compat, a profile's `requires.herdr`): a fresh mirror report's, else
    * `herdr-app --version`'s, else null.
    */
   current(): string | null {
@@ -266,7 +289,7 @@ export class HerdrVersion {
     if (this.#noted !== undefined && this.#noted.version === version && this.#noted.lines === lines) return;
     this.#noted = { version, lines };
     const from = this.source() === "mirror" ? "mirror mod" : "herdr-app --version";
-    this.#o.log(version ? `Herdr ${version} (${from})` : "Herdr version unknown: Herdr's own sh -c literals stay off");
+    this.#o.log(version ? `Herdr ${version} (${from})` : "Herdr version unknown");
     for (const line of summary) this.#o.log(`compat: ${line}`);
     this.#o.onChange?.();
   }
@@ -277,10 +300,26 @@ export class HerdrVersion {
     return report === null ? undefined : helloCompat(report);
   }
 
-  /** `herdr-relay doctor`'s compat lines for the current version (empty until {@link start} has run). */
-  summary(): string[] {
+  /**
+   * `herdr-relay doctor`'s compat lines for the current version, with `extra`'s (empty until {@link start} has run).
+   */
+  summary(extra?: CompatSummaryExtra): string[] {
     const report = this.#reportFor(this.current());
-    return report === null ? [] : compatSummary(report);
+    return report === null ? [] : compatSummary(report, extra);
+  }
+
+  /**
+   * What `herdr-app commands` listed at the last observation: its names and the entries that are a `CommandInfo`;
+   * `unread` counts the names with no such entry (an entry a newer Herdr shapes otherwise, or past
+   * `COMMANDS_LIST_MAX`). Null: not observed yet, or the capture failed. The same object until the next observation.
+   */
+  capture(): CommandsRead | null {
+    return this.#capture;
+  }
+
+  /** The names `herdr-app commands` listed at the last observation that herdr-relay does not classify. */
+  unclassified(): readonly string[] {
+    return this.#reportFor(this.current())?.commands?.unclassified ?? [];
   }
 
   /** The fresh mirror report's version, or null. */
@@ -315,6 +354,10 @@ export class HerdrVersion {
     this.#applied = generation;
     this.#probed = probe.version;
     this.#observed = observed;
+    if (commands.ok) {
+      const read = new Set(commands.list.map((c) => c.name)).size;
+      this.#capture = { names: commands.names, list: commands.list, unread: commands.names.length - read };
+    } else this.#capture = null;
     this.#reported = null;
     return true;
   }
@@ -328,7 +371,9 @@ export class HerdrVersion {
     } catch (e) {
       return this.#o.log(`observing Herdr again: ${messageOf(e)}`);
     }
-    if (applied) this.note();
+    if (!applied) return;
+    this.#o.onReobserved?.();
+    this.note();
   }
 
   #reportFor(version: string | null): CompatReport | null {

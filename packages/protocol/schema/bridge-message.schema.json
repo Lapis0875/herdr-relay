@@ -481,6 +481,9 @@
         },
         {
           "$ref": "#/$defs/Sound"
+        },
+        {
+          "$ref": "#/$defs/CompatUpdate"
         }
       ],
       "discriminator": {
@@ -546,6 +549,93 @@
       "required": [
         "surface",
         "detail"
+      ],
+      "additionalProperties": false
+    },
+    "CompatImpact": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "enum": [
+            "command",
+            "mod-load",
+            "mod-call"
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "kind",
+        "detail"
+      ],
+      "additionalProperties": false
+    },
+    "CompatStatus": {
+      "type": "object",
+      "properties": {
+        "herdrVersion": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tested": {
+          "type": "boolean"
+        },
+        "drift": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CompatDrift"
+          },
+          "maxItems": 8
+        },
+        "impact": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CompatImpact"
+          },
+          "maxItems": 8
+        },
+        "banner": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        }
+      },
+      "required": [
+        "herdrVersion",
+        "tested",
+        "drift"
+      ],
+      "additionalProperties": false
+    },
+    "CompatUpdate": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "compat"
+        },
+        "compat": {
+          "$ref": "#/$defs/CompatStatus"
+        }
+      },
+      "required": [
+        "t",
+        "compat"
       ],
       "additionalProperties": false
     },
