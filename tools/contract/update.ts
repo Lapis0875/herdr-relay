@@ -10,10 +10,13 @@
  * 3. Re-hashes `fixtures/contract/<ver>/` into `packages/bridge/src/compat/pins.json` (other versions are kept);
  *    `--check` only compares.
  * 4. Checks what the pins cannot hold: every listed command has a class in `packages/bridge/src/policy/commands.json`;
- *    Herdr's own `sh -c` listing literal (E14, `mods/files/main.js` at that tag) is pinned for the version in
- *    `HERDR_SH_LITERALS` (`policy/exec.table.ts`) and in the `herdr-shipped` profile; the bundled `herdr/commands.json`
- *    matches the newest pinned capture. E15's literals are cockpit's (`show.js`), not Herdr's: no Herdr tag changes
- *    them. Each problem is printed with the entry to add; the exit code is 1 when there is any.
+ *    Herdr's own `sh -c` listing literal (E14, `mods/files/main.js` at that tag) is a reviewed literal
+ *    (`KNOWN_SH_LITERALS`, `policy/exec.table.ts`) pinned in the `herdr-shipped` profile (by its hash alone: a pin
+ *    holds on every Herdr version); every shipped mod `installed.json` lists is named by a built-in profile or, as
+ *    `fixtures/generic-home` holds it, verifies as Herdr's own copy (`policy/shipped.ts`) and so gets the
+ *    `herdr-shipped` profile automatically; the bundled `herdr/commands.json` matches the newest pinned capture. E15's
+ *    literals are cockpit's (`show.js`), not Herdr's: no Herdr tag changes them. Each problem is printed with the entry
+ *    to add or the decision to make; the exit code is 1 when there is any.
  */
 
 import { join } from "@std/path";
@@ -24,14 +27,19 @@ import {
   type VersionPins,
 } from "../../packages/bridge/src/compat/pins.ts";
 import { observeCompat, parseCommandsCapture } from "../../packages/bridge/src/compat/check.ts";
-import { HERDR_SH_LITERALS, herdrVersionOf } from "../../packages/bridge/src/policy/exec.table.ts";
+import { herdrVersionOf, KNOWN_SH_LITERALS } from "../../packages/bridge/src/policy/exec.table.ts";
+import { type ProfileEntry, ProfileSet } from "../../packages/bridge/src/policy/profiles.ts";
+import {
+  AUTO_SHIPPED_PROFILE_ID,
+  type ShippedCheck,
+  verifyShippedFolder,
+} from "../../packages/bridge/src/policy/shipped.ts";
 import { classifyCommand } from "../../packages/bridge/src/session/commands.ts";
 import bundled from "../../packages/bridge/src/herdr/commands.json" with { type: "json" };
 
 const ROOT = new URL("../../", import.meta.url);
 const PINS_FILE = new URL("packages/bridge/src/compat/pins.json", ROOT);
 const GENERIC_HOME = new URL("fixtures/generic-home/", ROOT);
-const SHIPPED_PROFILE = new URL("packages/bridge/profiles/herdr-shipped.json", ROOT);
 const CONTRACT_FILES = ["herdr.d.ts", "gpui-kit.d.ts", "installed.json", "herdr-app-commands.json"] as const;
 
 const PINS_COMMENT = [
@@ -130,7 +138,7 @@ async function syncFixtures(tag: string): Promise<void> {
   if (!status.success) throw new Error(`tools/fixtures/sync.ts --tag ${tag} failed`);
 }
 
-/** What the pins cannot hold: classes, the E14 literal, the bundled commands list. */
+/** What the pins cannot hold: classes, the E14 literal, the shipped mods' profiles, the bundled commands list. */
 async function crossChecks(tag: string, version: string, pins: VersionPins, newest: boolean): Promise<string[]> {
   const problems: string[] = [];
   const unclassified = pins.commands.filter((n) => classifyCommand(n).class === "unknown");
@@ -143,28 +151,27 @@ async function crossChecks(tag: string, version: string, pins: VersionPins, newe
   }
   const manifest = JSON.parse(await Deno.readTextFile(new URL("MANIFEST.json", GENERIC_HOME)));
   if (manifest.tag !== tag) {
-    console.log(`skipped the E14 literal check: fixtures/generic-home is at ${manifest.tag}, not ${tag}`);
+    console.log(
+      `skipped the E14 literal and shipped-mod checks: fixtures/generic-home is at ${manifest.tag}, not ${tag}`,
+    );
   } else {
     if (await sha256(await Deno.readFile(new URL("herdr.d.ts", GENERIC_HOME))) !== pins.herdrDts) {
       problems.push(`fixtures/generic-home/herdr.d.ts differs from fixtures/contract/${version}/herdr.d.ts`);
     }
+    const builtins = (await ProfileSet.load({ log: () => {} })).entries.filter((e) => e.source === "builtin");
     const literal = listingLiteral(await Deno.readTextFile(new URL("mods/files/main.js", GENERIC_HOME)));
     if (literal === null) {
       problems.push("fixtures/generic-home/mods/files/main.js: no `const script = '…'` listing literal (E14) found");
     } else {
       const hash = await sha256(new TextEncoder().encode(literal));
-      if (HERDR_SH_LITERALS[version]?.[hash] !== "listing") {
-        problems.push(
-          `packages/bridge/src/policy/exec.table.ts HERDR_SH_LITERALS lacks "${version}": { "${hash}": "listing" }`,
-        );
+      if (KNOWN_SH_LITERALS[hash] !== "listing") {
+        problems.push(`packages/bridge/src/policy/exec.table.ts KNOWN_SH_LITERALS lacks "${hash}": "listing"`);
       }
-      const profiles: { id: string; shLiterals?: Record<string, string> }[] = JSON.parse(
-        await Deno.readTextFile(SHIPPED_PROFILE),
-      );
-      if (profiles.find((p) => p.id === "herdr-shipped")?.shLiterals?.[hash] !== "listing") {
+      if (builtins.find((e) => e.profile.id === "herdr-shipped")?.profile.shLiterals?.[hash] !== "listing") {
         problems.push(`packages/bridge/profiles/herdr-shipped.json shLiterals lacks "${hash}": "listing"`);
       }
     }
+    problems.push(...await shippedWithoutProfile(tag, pins, builtins));
   }
   const bundledNames = bundled.commands.map((c) => c.name).sort();
   if (newest && JSON.stringify(bundledNames) !== JSON.stringify(pins.commands)) {
@@ -172,6 +179,37 @@ async function crossChecks(tag: string, version: string, pins: VersionPins, newe
       `packages/bridge/src/herdr/commands.json (served before the mirror reports) differs from Herdr ${version}'s ` +
         `herdr-app commands: regenerate it from fixtures/contract/${version}/herdr-app-commands.json`,
     );
+  }
+  return problems;
+}
+
+/**
+ * The shipped mods of `tag` (`installed.json`) that would get no profile: no built-in profile names them, and as
+ * `fixtures/generic-home` (synced at `tag`) holds them they do not verify as Herdr's own copy (`policy/shipped.ts`), or
+ * there is no built-in `herdr-shipped` profile to give them. Such a mod runs under the default profile (no exec, hc or
+ * net), which is a decision to make, not a default to drift into.
+ */
+async function shippedWithoutProfile(
+  tag: string,
+  pins: VersionPins,
+  builtins: readonly ProfileEntry[],
+): Promise<string[]> {
+  const named = new Set(builtins.flatMap((e) => e.profile.folders));
+  const auto = builtins.some((e) => e.profile.id === AUTO_SHIPPED_PROFILE_ID);
+  const home = await Deno.realPath(GENERIC_HOME);
+  const problems: string[] = [];
+  for (const [folder, files] of Object.entries(pins.installed)) {
+    if (folder.startsWith("layout:") || named.has(folder)) continue;
+    const check: ShippedCheck = auto
+      ? await verifyShippedFolder(home, folder, files)
+      : { ok: false, reason: `no built-in profile is ${AUTO_SHIPPED_PROFILE_ID}` };
+    if (!check.ok) {
+      problems.push(
+        `mods/${folder} (shipped in ${tag}) would get no profile: no built-in profile names it, and it does not get ` +
+          `${AUTO_SHIPPED_PROFILE_ID} automatically (fixtures/generic-home/mods/${folder}: ${check.reason}); name it ` +
+          `in a packages/bridge/profiles/*.json profile, or fix the fixture`,
+      );
+    }
   }
   return problems;
 }
@@ -221,7 +259,9 @@ async function main(args: string[]): Promise<number> {
   const newest = testedVersions({ versions: { ...CONTRACT_PINS.versions, [version]: pins } }).at(-1) === version;
   problems.push(...await crossChecks(tag, version, pins, newest));
   for (const p of problems) console.error(`problem: ${p}`);
-  if (problems.length === 0) console.log(`Herdr ${version}: contract pins, classes and the E14 literal agree`);
+  if (problems.length === 0) {
+    console.log(`Herdr ${version}: contract pins, classes, the E14 literal and the shipped mods' profiles agree`);
+  }
   return problems.length === 0 ? 0 : 1;
 }
 

@@ -40,6 +40,8 @@ export interface SeatbeltInput {
   modhost: string;
   /** Real path of `<appHome>/mods/<folder>`. */
   folder: string;
+  /** Real path of `<run>/surface/<digest>` (the host's module surface, read-only), or null/absent when it has none. */
+  surface?: string | null;
   /** Real path of `<run>/deno-dir/<folder>`. */
   denoDir: string;
   /** The bridge's control port on 127.0.0.1. */
@@ -106,7 +108,7 @@ export function seatbeltProfile(template: string, input: SeatbeltInput): string 
     DENO_EXEC: filters("literal", [runtime.exec, runtime.real]),
     DENO_FILES: filters("literal", runtime.files),
     DENO_LINK_RULES: allowRule("file-read-metadata", "literal", runtime.links),
-    READ_TREES: filters("subpath", [input.modhost, input.folder]),
+    READ_TREES: filters("subpath", [input.modhost, input.folder, ...(input.surface ? [input.surface] : [])]),
     DENO_DIR: filters("subpath", [input.denoDir]),
     CTL: `"localhost:${input.ctlPort}"`,
   });
@@ -283,6 +285,7 @@ export function seatbeltSandbox(trueBin: string): Sandbox {
             runtime,
             modhost: host.modhost,
             folder: host.folder,
+            surface: host.surface,
             denoDir: host.denoDir,
             ctlPort: host.ctlPort,
             cwd: host.folder,

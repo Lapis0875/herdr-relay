@@ -1,0 +1,283 @@
+{
+  "v": 1,
+  "modules": {
+    "gpui-kit": {
+      "file": "gpui-kit.js",
+      "names": [
+        "Background",
+        "PathBuilder",
+        "View",
+        "div",
+        "image",
+        "list",
+        "makeStorage",
+        "makeWindowGlobal",
+        "svg",
+        "uniform_list"
+      ],
+      "default": false
+    },
+    "gpui": {
+      "file": "gpui-kit.js",
+      "names": [
+        "Background",
+        "PathBuilder",
+        "View",
+        "div",
+        "image",
+        "list",
+        "makeStorage",
+        "makeWindowGlobal",
+        "svg",
+        "uniform_list"
+      ],
+      "default": false
+    },
+    "gpui-base": {
+      "file": "gpui-base.js",
+      "names": [
+        "Accordion",
+        "AccordionHeader",
+        "AccordionItem",
+        "AccordionPanel",
+        "AccordionTrigger",
+        "Avatar",
+        "AvatarFallback",
+        "AvatarImage",
+        "Button",
+        "CalendarState",
+        "Checkbox",
+        "Collapsible",
+        "Combobox",
+        "DatePicker",
+        "DockArea",
+        "Editor",
+        "EditorState",
+        "HoverCard",
+        "Input",
+        "InputState",
+        "Link",
+        "NumberInput",
+        "OtpInput",
+        "OtpState",
+        "Pagination",
+        "Popover",
+        "Popup",
+        "Progress",
+        "ProgressIndicator",
+        "ProgressTrack",
+        "Radio",
+        "RadioGroup",
+        "ScrollHandle",
+        "Scrollbar",
+        "Select",
+        "Slider",
+        "SliderIndicator",
+        "SliderState",
+        "SliderThumb",
+        "SliderTrack",
+        "Switch",
+        "Tab",
+        "Table",
+        "TableBody",
+        "TableCaption",
+        "TableCell",
+        "TableHead",
+        "TableHeader",
+        "TableRow",
+        "Tabs",
+        "TextView",
+        "Textarea",
+        "TextareaState",
+        "Toggle",
+        "ToggleGroup",
+        "VirtualListScrollHandle",
+        "dock_area",
+        "dock_content",
+        "h_flex",
+        "h_resizable",
+        "h_virtual_list",
+        "pagination_items",
+        "resizable_panel",
+        "set_theme",
+        "v_flex",
+        "v_resizable",
+        "v_virtual_list"
+      ],
+      "default": false
+    },
+    "herdr": {
+      "file": "herdr.js",
+      "names": [
+        "agents",
+        "appHome",
+        "checking",
+        "closeOverlay",
+        "commands",
+        "exec",
+        "feedbackAttachImages",
+        "feedbackClearImages",
+        "feedbackPasteImage",
+        "feedbackPickImages",
+        "feedbackPreview",
+        "focused",
+        "fonts",
+        "hc",
+        "home",
+        "keys",
+        "knownAgents",
+        "layout",
+        "layoutOptions",
+        "layouts",
+        "machines",
+        "nextCommand",
+        "notify",
+        "openOverlay",
+        "panes",
+        "pickFiles",
+        "pickFolder",
+        "placement",
+        "playSound",
+        "presentUpdateNotes",
+        "props",
+        "readTextFile",
+        "run",
+        "sendFeedback",
+        "setAgentOrder",
+        "setBadge",
+        "setShared",
+        "setWindowTitle",
+        "settings",
+        "shared",
+        "spaces",
+        "telemetry",
+        "terminalRows",
+        "terminals",
+        "theme",
+        "themes",
+        "updates",
+        "watchFolder",
+        "window",
+        "writeTextFile"
+      ],
+      "default": false
+    },
+    "net": {
+      "file": "net.js",
+      "names": [
+        "connect"
+      ],
+      "default": true
+    },
+    "buffer": {
+      "file": "buffer.js",
+      "names": [
+        "Buffer"
+      ],
+      "default": true
+    },
+    "crypto": {
+      "file": "crypto.js",
+      "names": [
+        "createHash",
+        "randomBytes",
+        "randomUUID",
+        "webcrypto"
+      ],
+      "default": false
+    },
+    "path": {
+      "file": "path.js",
+      "names": [
+        "basename",
+        "dirname",
+        "join",
+        "resolve"
+      ],
+      "default": true
+    },
+    "url": {
+      "file": "url.js",
+      "names": [
+        "URL",
+        "URLSearchParams"
+      ],
+      "default": false
+    },
+    "zlib": {
+      "file": "zlib.js",
+      "names": [
+        "deflateSync",
+        "gunzipSync",
+        "gzipSync",
+        "inflateSync"
+      ],
+      "default": false
+    },
+    "console": {
+      "file": "console.js",
+      "names": [],
+      "default": true
+    },
+    "os": {
+      "file": "os.js",
+      "names": [
+        "EOL",
+        "arch",
+        "platform"
+      ],
+      "default": true
+    },
+    "process": {
+      "file": "process.js",
+      "names": [
+        "arch",
+        "exit",
+        "nextTick",
+        "platform",
+        "run"
+      ],
+      "default": true
+    },
+    "fs/promises": {
+      "file": "fs-promises.js",
+      "names": [
+        "exists",
+        "mkdir",
+        "readFile",
+        "readdir",
+        "rmdir",
+        "unlink",
+        "writeFile"
+      ],
+      "default": false
+    },
+    "websocket": {
+      "file": "websocket.js",
+      "names": [
+        "WebSocket"
+      ],
+      "default": false
+    },
+    "gpui-component": {
+      "file": "gpui-component.js",
+      "names": [],
+      "default": false
+    },
+    "gpui-fps": {
+      "file": "gpui-fps.js",
+      "names": [
+        "fps_monitor",
+        "fps_monitor_visible",
+        "hide_fps_monitor",
+        "show_fps_monitor"
+      ],
+      "default": false
+    },
+    "gpui-shell": {
+      "file": "gpui-shell.js",
+      "names": [],
+      "default": false
+    }
+  }
+}

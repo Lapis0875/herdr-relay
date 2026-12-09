@@ -2,7 +2,8 @@
 
 A device never runs mod code. The bridge runs each mod folder in a sandboxed host on the Mac and decides every request
 that leaves that host — `exec`, `hc`, `readTextFile`, `watchFolder`, `net.*` — under the folder's **policy profile**.
-A folder that no profile names gets `default`: it reads its own files and nothing runs. A profile is a JSON data file
+A folder that no profile names gets `default`: it reads its own files and nothing runs, unless it is Herdr's own
+unedited copy of a shipped mod, which gets the built-in `herdr-shipped` profile (§5). A profile is a JSON data file
 that names mod folders and opts them into more.
 
 This guide is for mod authors and for users who install a mod. Section 10 writes a complete profile for
@@ -13,7 +14,7 @@ tree this document was written against.
 
 Contents: [1 Limits](#1-what-a-profile-can-and-cannot-do) · [2 Default](#2-default-a-folder-without-a-profile) ·
 [3 Files](#3-where-profiles-live) · [4 Fields](#4-field-reference) · [5 Precedence](#5-precedence) ·
-[6 Rows](#6-exec-rows-a-profile-can-enable) · [7 `sh -c` pins](#7-why-sh--c-literals-are-hash-pinned-per-herdr-version) ·
+[6 Rows](#6-exec-rows-a-profile-can-enable) · [7 `sh -c` pins](#7-why-sh--c-literals-are-hash-pinned) ·
 [8 Examples](#8-examples) · [9 Testing](#9-testing-a-profile) · [10 workbench](#10-worked-example-workbench)
 
 ---
@@ -53,7 +54,8 @@ Profiles do not affect:
 
 ## 2. Default: a folder without a profile
 
-Every folder no profile names gets `DEFAULT_PROFILE` (`bridge/policy/profiles.ts:35-42`):
+Every folder no profile names gets `DEFAULT_PROFILE` (`bridge/policy/profiles.ts:40-47`), except Herdr's own copy of
+a shipped mod, which gets `herdr-shipped` (§5):
 
 | Request | Outcome |
 |---|---|
@@ -243,7 +245,13 @@ example `<file>: /scripts/mods~1my-mod~1scan.mjs: does not match any allowed sha
 
 ## 5. Precedence
 
-When several profiles name the same folder, exactly one applies (`bridge/policy/profiles.ts:71-79,101-110`):
+The profile that governs a folder is, in order (`bridge/policy/profiles.ts:176-190`):
+
+1. a profile that names the folder;
+2. else the built-in `herdr-shipped` profile, while the folder is Herdr's own copy of a shipped mod (below);
+3. else `default` (§2).
+
+When several profiles name the same folder, exactly one applies (`profiles.ts:91-100,119-129`):
 
 1. the highest `priority` (default 0 built-in, 10 user);
 2. then a user profile before a built-in;
@@ -254,8 +262,41 @@ Each overlap is logged once at load:
 
 Ids never replace each other. A user file in which any profile reuses an id already loaded (built-in or an earlier
 user file in name order) is ignored whole: `<file>: profile id <id> is already used; ignored`
-(`profiles.ts:131-135`). To override a built-in, name its folders in a profile with a new id; the user default
+(`profiles.ts:150-155`). To override a built-in, name its folders in a profile with a new id; the user default
 priority 10 already beats a built-in's 0.
+
+**Herdr's own copies of its shipped mods** (`bridge/policy/shipped.ts`). Herdr records the files it installed for
+each shipped mod in `<appHome>/installed.json`, with its own hash of each file, and treats a folder as shipped only
+while its files match. The bridge applies the same test, more strictly. A folder verifies when all of these hold:
+
+- `<appHome>/installed.json` is a regular file of at most 1 MiB and lists the folder (a name matching
+  `^[A-Za-z0-9_][A-Za-z0-9._-]*$`) with 1 to 512 files, each a plain relative path (no empty segment, none starting
+  with `.`, no backslash or NUL) with a 16-hex hash;
+- `<appHome>/mods/<folder>` is a folder, not a link, and is its own real path directly under the app home's real
+  `mods/`;
+- a walk of the folder, which skips names starting with `.` and, at the top, `gpui-kit.d.ts` and `jsconfig.json`
+  unless listed (gpui-shell writes them), finds only folders and regular files (any link fails), exactly the listed
+  files, at most 4096 entries, each file at most 8 MiB and all of them at most 16 MiB;
+- each file's 64-bit FNV-1a hash is the listed one (Herdr's `fingerprint`, upstream `src/mods.rs` at `v0.1.21`).
+
+The bridge verifies a folder before every start of its host, and every folder it verified again when Herdr rewrites
+`herdr.d.ts`, `gpui-kit.d.ts` or `installed.json`; a folder whose result changed restarts under its new profile. The
+checks of one folder run one after another in the order they were asked for, so a check that finishes late never
+replaces the result of a newer one (`bridge/policy/shipped.ts:154-161`). An error while the bridge follows a change of
+those files is logged as `following Herdr's contract files: <message>`, and the next change is still followed. The log
+says `profiles: mods/<folder>: <reason>; not taken as Herdr's own copy` when a folder
+`installed.json` lists does not verify (once per reason) or a verified one stops matching, `profiles: mods/<folder>:
+as Herdr installed it again (installed.json)` when it matches again, and `profiles: <reason>: no mod folder is taken
+as Herdr's own copy` when `installed.json` cannot be used.
+
+So a mod a new Herdr ships runs with the rows already reviewed for Herdr's mods (§6, [POLICY.md](POLICY.md) §2.7)
+without a herdr-relay update; a call shape none of them describes stays refused. For a folder no profile names, an
+edited copy (one changed byte, an added or removed file), a mod of the same name you wrote, a folder that is a link and
+a folder `installed.json` does not list get `default`. A profile that names the folder always applies first, verified
+or not: the folders `herdr-shipped` names (`files`, `changes`, …) keep it even when edited, as before; `worktree` and
+`machine-add` keep their own profiles, and your profile for a folder replaces `herdr-shipped` as before. FNV-1a is not
+collision-resistant: it tells Herdr's bytes from an edit, not from a forgery made on purpose, and whoever can write the
+app home can already get `herdr-shipped` by naming a folder `files` ([SECURITY.md](SECURITY.md) §4).
 
 ## 6. Exec rows a profile can enable
 
@@ -277,7 +318,7 @@ whether the row is on. These checks always apply:
 | E7 | `hc ls --json`, `hc terminal list --json`, `hc terminal get <id> --json`, `hc schema`, `hc --version` | every other form refused; `hc machine add\|rm` is a named refusal with a toast (`exec.table.ts:401-412`, `exec.ts:313-321,455-475`); `hc label` is E17 |
 | E10 | `env HOME=… HERDR_APP_HOME=… COCKPIT_FRONTEND=app [K=V…] <bin> hub start` | `<bin>` is `<appHome>/cockpit.json`'s `bin` and the program the bridge's `--allow-run=cockpit` resolved; each assignment matches cockpit.json; `DYLD_*`, `LD_*`, `NODE_OPTIONS`, `PATH` never pass (`exec.ts:745-783`, `exec.table.ts:417-425`) |
 | E11 | `open <http(s) url>` (`xdg-open` on Linux) | opened on the device that triggered it (U3), never on the Mac (`exec.ts:341-353`) |
-| E14 | `sh -c <pinned listing literal> files <dir>` | `<dir>` under the read roots; answered by the native listing (`exec.ts:354-357`, `bridge/policy/listing.ts:1-12`); Herdr's own literal also needs a known Herdr version (§7) |
+| E14 | `sh -c <pinned listing literal> files <dir>` | `<dir>` under the read roots; answered by the native listing (`exec.ts:343-346`, `bridge/policy/listing.ts:1-12`); the literal by its hash alone, on every Herdr version (§7) |
 | E15 | `sh -c <pinned picture literal> sh <appHome>/data/cockpit/show/<key> <src>` | destination fixed by code to `data/cockpit/show`; remote `<src>` http(s) only; local `<src>` under the read roots; runs `fetch-picture.ts` (`exec.ts:785-831`, `scripts.ts:146-174`) |
 | E17 | `hc label <address> herdr.pinned=1`, `hc label <address> herdr.pinned=` | exactly these two forms, every other `hc label` form refused; a connected `act`-scope device session (a `read` device is refused with the toast "read-only device"); `<address>` is a terminal the core lists; cleared environment `{HOME, PATH}` (`exec.table.ts:413-414`, `exec.ts:322-338,477-492`). Built-in: `herdr-shipped`, for the shipped `sheet-side`'s pin and unpin ([COMPATIBILITY.md](COMPATIBILITY.md) §9); its serialized pin writes reach the S19 residual ([SECURITY.md](SECURITY.md) §4) |
 
@@ -288,10 +329,10 @@ Never enabled by any profile (`exec.ts:249-258`): E3 (`node` with flags or a scr
 E1 and E2 are a mod's own scripts. What a declared script may get is fixed by the spec's schema (§4.2): permissions
 beyond it need a change to the bridge's code, not a profile.
 
-## 7. Why `sh -c` literals are hash-pinned per Herdr version
+## 7. Why `sh -c` literals are hash-pinned
 
 The bridge never runs a shell for a mod. `sh -c …` is E16 unless the SHA-256 of the exact string after `-c` is pinned
-(`exec.table.ts:568-577`). A pinned literal is not executed either: E14 answers with a native directory listing that
+(`exec.table.ts:514-523`). A pinned literal is not executed either: E14 answers with a native directory listing that
 reproduces Herdr's `files` script byte for byte (`listing.ts:1-12`), and E15 runs `fetch-picture.ts` in a scoped
 `deno run` (`scripts.ts:154-174`). The hash names *which script the native code stands in for*:
 
@@ -300,24 +341,22 @@ reproduces Herdr's `files` script byte for byte (`listing.ts:1-12`), and E15 run
 - The kind (`listing`, `picture-remote`, `picture-local`) says which replacement answers. Pinning your own unrelated
   script as `listing` gets a directory listing back, not your script's output.
 
-Herdr's own literals are additionally pinned **per Herdr version** (`HERDR_SH_LITERALS`, `exec.table.ts:182-219`:
-0.1.13 to 0.1.16 and 0.1.20). The native listing reproduces what Herdr's `files` listing literal prints (at
-`files/main.js:28` in 0.1.13 to 0.1.16 and at `files/main.js:73` in 0.1.20, byte-identical). A later Herdr may change
-that script or its output format, and a pin that outlived it would answer in the old format. So when a profile pins a
-hash that is one of Herdr's literals (any profile, any folder), the bridge also requires (`exec.ts:494-510`):
-
-- the running Herdr version is known: the mirror mod's `updates().app.version`, else `herdr-app --version` at start
-  (`bridge/herdr/version.ts:130-133`); otherwise `the running Herdr version is not known: its sh -c literals stay off`;
-- that version is listed in `HERDR_SH_LITERALS`; otherwise `Herdr <v> is not a version this bridge knows: its sh -c
-  literals stay off`;
-- that version ships this literal as this kind; otherwise `this sh -c literal is not one Herdr <v> ships`.
+Because the hash pins the exact script, a pin holds on every Herdr version: a literal is allowed when the folder's
+profile enables its row (E14 or E15) and pins its hash as that kind, and the running Herdr version is not consulted
+(`exec.ts:343-346`). Herdr's own `files` listing literal (`a3163594…`, at `files/main.js:28` in 0.1.13 to 0.1.16 and
+at `files/main.js:73` in 0.1.20 and 0.1.21) is pinned in `herdr-shipped` and is byte-identical in every release from
+0.1.13 to 0.1.21 ([COMPATIBILITY.md](COMPATIBILITY.md) §1), so the `files` mod lists folders on all of them and on any
+later release that keeps it. A release that changes the script, its output format included, changes its bytes: the
+new hash is pinned nowhere, and the listing is refused (E16) until a herdr-relay update reviews it. For Herdr's own
+mods such a refusal shows on devices as blocked ([COMPATIBILITY.md](COMPATIBILITY.md) §4).
 
 `deno task contract:update --tag v<ver>` re-extracts the listing literal from `mods/files/main.js` at each Herdr tag
-and reports a missing pin ([COMPATIBILITY.md](COMPATIBILITY.md)). Literals that are not Herdr's (cockpit's four picture
-literals, your own) are the profile's alone and have no version check.
+and reports it when the reviewed literals (`KNOWN_SH_LITERALS`) or the `herdr-shipped` profile lack it
+([COMPATIBILITY.md](COMPATIBILITY.md) §5). Literals that are not Herdr's (cockpit's four picture literals, your own)
+work the same way.
 
 **Getting the hash.** It is the SHA-256 of the UTF-8 bytes of the runtime string (after JavaScript unescaping, not the
-source text) (`exec.table.ts:463-466,570`). The easiest source is the bridge's own log: an unpinned `sh -c` is
+source text) (`exec.table.ts:409-412,516`). The easiest source is the bridge's own log: an unpinned `sh -c` is
 refused and recorded with its argv (`decision.ts:57-73`). This prints the hash of every `sh -c` a folder issued:
 
 ```sh
@@ -470,9 +509,9 @@ script's real path to be inside the calling folder, whose host is running (§4.2
 
 **Step 4: the hashes.** Both literals are byte-identical to known ones (`main.js`):
 
-- the listing literal is Herdr's own `files` listing literal (`files/main.js:28` in 0.1.13 to 0.1.16, `:73` in 0.1.20),
-  `a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231` (`exec.table.ts:172-174,190-219`). It is a Herdr
-  literal, so E14 also needs the running Herdr to be 0.1.13 to 0.1.16 or 0.1.20 (§7);
+- the listing literal is Herdr's own `files` listing literal (`files/main.js:28` in 0.1.13 to 0.1.16, `:73` in 0.1.20
+  and 0.1.21), `a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231` (`exec.table.ts:172-174`). Its hash
+  pins it on every Herdr version (§7);
 - the picture literal is cockpit's curl + sips variant,
   `36d9dd22119b98c3137469d3a81cb794dddef92e72b28b4927a743832c5f3077` → `picture-remote` (`exec.table.ts:176`).
 
@@ -515,7 +554,6 @@ or by the script spec.
 - `~/.cache/workbench`, if it exists, is a real folder inside `~/.cache`, not a link into the app home (E1);
 - `<appHome>/cockpit.json` has `"bin": "<user>/.local/bin/cockpit"`, and that is the `cockpit` the bridge's
   `--allow-run` resolved (E10);
-- the running Herdr is 0.1.13 to 0.1.16 or 0.1.20 (E14).
 
 **Step 8: the outcome.** Loaded through `ProfileSet.load` as a 0600 user file, with the context of step 7:
 
@@ -530,8 +568,7 @@ or by the script spec.
 Calls the profile still refuses: `node <app>/mods/workbench/tools/scan.mjs purge` (`scan.mjs purge: unknown
 subcommand`), `… scan.mjs tree a b c d` (`scan.mjs takes at most 3 arguments after its subcommand`),
 `… scan.mjs tree --all` (`scan.mjs arguments may not start with -`), and `node -e …` or any script the profile does
-not declare (E3). With an unknown Herdr version, call 4 is refused
-(`the running Herdr version is not known: its sh -c literals stay off`). Under `HERDR_RELAY_DEV=insecure-no-sandbox`,
-call 1 is refused (`scan.mjs needs the sandbox, which this bridge runs without`). If no profile names the folder, all
-five are refused (`no profile for workbench: exec and hc are off`). No built-in profile names `workbench`, so this file
-applies alone.
+not declare (E3). Call 4 does not depend on the running Herdr version, known or not (§7). Under
+`HERDR_RELAY_DEV=insecure-no-sandbox`, call 1 is refused (`scan.mjs needs the sandbox, which this bridge runs
+without`). If no profile names the folder, all five are refused (`no profile for workbench: exec and hc are off`). No
+built-in profile names `workbench`, so this file applies alone.

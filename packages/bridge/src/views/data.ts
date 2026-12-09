@@ -20,9 +20,9 @@
 import type {
   ClickState,
   CommandInfo,
+  CompatStatus,
   Emit,
   Fonts,
-  HelloCompat,
   HostState,
   JsonObject,
   JsonValue,
@@ -64,7 +64,9 @@ export type HerdrChange =
    * One shared key changed (fast path to the hosts). `session` is the D8 overlay it was set in (a session id), or
    * `null` for `shared.json` itself. `hostState`/`snapshot` must already return the new value.
    */
-  | { kind: "shared"; key: string; value: JsonValue; session: string | null };
+  | { kind: "shared"; key: string; value: JsonValue; session: string | null }
+  /** `compat()` changed (what is blocked on devices, the version or the drift): devices get a `compat` message. */
+  | { kind: "compat" };
 
 /** The look a device gets in the bridge `hello`. */
 export interface ClientLook {
@@ -117,9 +119,11 @@ export interface HerdrData {
   /** Where `mod`'s overlays may open (its policy profile's `overlay`); absent: every mod opens on devices. */
   overlayFor?(mod: string): OverlayPlacement;
   /**
-   * `hello.compat`: the running Herdr against the contract pins (COMPATIBILITY.md); absent: `hello` goes without it.
+   * `hello.compat`: the running Herdr against the contract pins (COMPATIBILITY.md) and, when something is blocked on
+   * devices, `impact` and `banner`; absent: `hello` goes without it. `hello` carries it without `impact`; a `compat`
+   * message carries the whole value.
    */
-  compat?(): HelloCompat | undefined;
+  compat?(): CompatStatus | undefined;
   /**
    * A mod's `playSound(path)` from a connected device session: the `sound.src` to send that device (the file passed
    * the asset policy and the session is under its sound rate), or null (refused and logged, or over the rate). Absent:

@@ -27,8 +27,8 @@ export interface ContractPins {
 export const CONTRACT_PINS: ContractPins = { versions: pinsFile.versions };
 
 /**
- * The oldest Herdr herdr-relay supports at all (the shipped profiles' `requires.herdr`); older ones get the
- * "unsupported" banner and the bridge still runs.
+ * The oldest Herdr herdr-relay supports at all (the shipped profiles' `requires.herdr`); for an older one the doctor
+ * and the log say so and the bridge still runs.
  */
 export const SUPPORTED_FROM = "0.1.13";
 

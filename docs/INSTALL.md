@@ -11,7 +11,7 @@ launcher; a Homebrew formula is prepared but not published). Device operations: 
 |---|---|---|
 | macOS | the Seatbelt profile was derived on 27.0; on any other version run its check (§8) | — |
 | Deno | **2.9 or newer** | `brew install deno` or the official installer (`~/.deno/bin`) |
-| Herdr app | 0.1.13 or newer (tested: 0.1.14, 0.1.15, 0.1.16 and 0.1.20), with `herdr-app` and `hc` on `PATH` | herdr.dev |
+| Herdr app | 0.1.13 or newer (tested: 0.1.14, 0.1.15, 0.1.16, 0.1.20 and 0.1.21), with `herdr-app` and `hc` on `PATH` | herdr.dev |
 | herdr-core | 0.1.19 or newer (comes with Herdr) | — |
 | Tailscale | the macOS app, logged in, MagicDNS and HTTPS certificates on for the tailnet | tailscale.com |
 | `sandbox-exec` | built into macOS | — |
@@ -181,9 +181,10 @@ herdr-relay doctor
 One line per check, `ok`, `info`, `warn` or `FAIL`, then a count; exit 1 when anything failed. It only reads: `deno`
 (2.9 or newer), the platform against the last start, the sandbox (`sandbox-exec` works), the access mode (Tailscale),
 Tailscale login and `tailscale serve status`, Herdr compatibility (`herdr-app --version`, `herdr-app commands`, the app
-home's contract files), the lock cache, the paired devices file, the mirror mod (installed against bundled version),
-the running bridge with its mirror status, and autostart (`info` while off; `warn` when `autostart.json` is invalid or
-names another launcher, or when it is on and no bridge runs).
+home's contract files, the names Herdr declares that mods cannot use yet, and the commands devices are refused), the
+lock cache, the paired devices file, the mirror mod (installed against bundled version), the running bridge with its
+mirror status, and autostart (`info` while off; `warn` when `autostart.json` is invalid or names another launcher, or
+when it is on and no bridge runs).
 
 ### Notifications
 
@@ -217,10 +218,17 @@ names another launcher, or when it is on and no bridge runs).
 4. Restart the bridge (`launchctl kickstart -k gui/$(id -u)/io.github.lapis0875.herdr-relay` under launchd;
    `hc kill herdr-relay` with autostart, after which the mirror mod starts the new one; an exit 3 `not_found … was
    removed` from `hc kill` still means it worked, §9).
-5. Reload the device app on each device: in a browser, reload the page; a Home Screen app, close it and open it again.
-   A page loaded before the upgrade keeps the old client, which checks the bridge's messages against the shapes it was
-   built with and drops the ones a newer bridge extends (for example each `snapshot` once agents carry `since`), so its
-   lists stop updating. The reload fetches the new client.
+5. Reload the device app on each device once if its page was loaded from a herdr-relay build before 2026-12-09: in a
+   browser, reload the page; a Home Screen app, close it and open it again. Such a page checks the bridge's messages
+   against the shapes it was built with and drops every message a newer bridge extends, so its lists stop updating.
+   From that build on a reload is optional: a page loaded before an upgrade drops only the properties it does not know
+   and applies the rest, so it keeps updating; it lacks only what the new client adds until it is reloaded.
+
+After Herdr updates, nothing needs doing: the bridge notices the new version without a restart, restarts the mod
+hosts when Herdr's declarations changed, and devices keep updating without a reload. They show a banner only while
+something is blocked on them (commands herdr-relay has not classified yet, or one of Herdr's mods that did not load,
+made a call herdr-relay refuses or uses an API herdr-relay does not support yet); `herdr-relay doctor` lists what
+differs from the tested versions ([COMPATIBILITY.md](COMPATIBILITY.md) §2, §4).
 
 After a macOS or Deno upgrade, `start` and `doctor` say what changed. The mod-host Seatbelt profile was derived for one
 macOS and one Deno; re-run its check in `<repo>`:

@@ -13,6 +13,11 @@ export interface HostLaunch {
   folder: string;
   /** `<repo>/packages/modhost`: readable. */
   modhost: string;
+  /**
+   * `<run>/surface/<digest>`, the module surface generated from Herdr's declarations (`surface.ts`): readable; null
+   * when the host uses `<modhost>/deno.json`.
+   */
+  surface: string | null;
   /** `<run>/deno-dir/<name>`: the host's `DENO_DIR`, readable and writable. */
   denoDir: string;
   /** The bridge's control port on 127.0.0.1: the host's only connection. */

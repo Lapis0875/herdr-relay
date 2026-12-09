@@ -20,8 +20,11 @@
  * `overlay.close`) is kept in the session's ring (the last {@link RESUME_RING}); a client `hello {session, since}` from
  * the same paired device, scope and device class gets `hello {resumed: true, seq: since}` and the kept messages after
  * `since` — or, when the ring no longer reaches back to `since`, `hello` + `snapshot` + its overlays + every view as
- * `view.tree`, in the same session. `ack`, `toast`, `look`, `clipboard` and `sound` are not kept (`hello` carries the
- * look).
+ * `view.tree`, in the same session. `ack`, `toast`, `look`, `clipboard`, `sound` and `compat` are not kept (`hello`
+ * carries the look; every `hello` is followed by `compat` when something is blocked on devices).
+ *
+ * Compat: `hello.compat` is {@link HerdrData.compat} without `impact`; when `impact` is not empty, a `compat` message
+ * with the whole value follows the `hello`, and every change of the value goes to every attached device as `compat`.
  *
  * Look, clipboard and sound: `look()` changing after `hello` goes out as `look`; a mod's `write_to_clipboard(text)` as
  * `clipboard` to the device of its origin (without one, the lead's); a mod's `playSound(path)` as `sound` to the
@@ -30,7 +33,8 @@
  * `run()`: a mod's `run` emit and a device `command` are decided by the device's {@link Session} (POLICY.md §2.4):
  * session commands change that session (navigator, layout clicks, focus, peek, overlays); `<folder>.<command>` reaches
  * the `nextCommand()` of that folder's copies on the device's screen; passthrough goes to {@link HerdrData.passthrough};
- * refusals are acked (commands) or toasted (mod runs). A `run` without an origin (init, render, a timer no device
+ * refusals are acked (commands) or toasted (mod runs); a mod's run of a name no class covers is also recorded in the
+ * policy log (rule `run.unknown`, with the folder's profile). A `run` without an origin (init, render, a timer no device
  * started) acts on no device: a device's navigator, layout clicks and focus change only from its own `nav`, `command`
  * and handler events (Herdr: screens do not share them).
  *
@@ -92,7 +96,14 @@ import { messageOf } from "../core/errors.ts";
 import type { HostHandlers, HostRef, HostSupervisor } from "../hosts/mod.ts";
 import { logDecision, type PolicyLog } from "../policy/decision.ts";
 import type { RequestMessage, SessionConnection, SessionHandler } from "../server/mod.ts";
-import { parseAction, type RunContext, type RunOutcome, Session, type SessionOutcome } from "../session/mod.ts";
+import {
+  classifyCommand,
+  parseAction,
+  type RunContext,
+  type RunOutcome,
+  Session,
+  type SessionOutcome,
+} from "../session/mod.ts";
 import { LayoutProfileStore } from "../session/profiles.ts";
 import { type CopySpec, layoutBlocks, paneHeaderFolders, shownCopies } from "./copies.ts";
 import type { ClientLook, HerdrChange, HerdrData, ResolvedOrigin, SnapshotState } from "./data.ts";
@@ -517,8 +528,13 @@ export class ViewManager implements SessionHandler {
     };
     if (resumed) msg.resumed = true;
     const compat = this.#data.compat?.();
-    if (compat) msg.compat = compat;
+    if (compat) {
+      // Pages built before the `compat` message validate `hello` closed: `impact` travels only in that message.
+      const { impact: _impact, ...hello } = compat;
+      msg.compat = hello;
+    }
     d.conn?.send(msg);
+    if (compat?.impact?.length) d.conn?.send({ t: "compat", compat });
   }
 
   /** Sends a message that changes what the device holds, and keeps it for a resume. */
@@ -815,6 +831,11 @@ export class ViewManager implements SessionHandler {
         for (const d of this.#devices.values()) if (c.session === null || c.session === d.id) d.state = true;
         this.#schedule();
         return;
+      case "compat": {
+        const compat = this.#data.compat?.();
+        if (compat) { for (const d of this.#devices.values()) d.conn?.send({ t: "compat", compat }); }
+        return;
+      }
     }
   }
 
@@ -1085,7 +1106,7 @@ export class ViewManager implements SessionHandler {
     const origin = this.#resolve(h, m);
     switch (m.method) {
       case "run":
-        return this.#emitRun(m, origin);
+        return this.#emitRun(h, m, origin);
       case "openOverlay":
         return this.#openOverlay(h, m, origin);
       case "closeOverlay": {
@@ -1116,9 +1137,11 @@ export class ViewManager implements SessionHandler {
    * led to the call. A `run` without an origin (from `init`, `render`, a timer or task no device started) acts on no
    * device: navigation, layout clicks and focus belong to each screen (Herdr), and the Mac window is not ours to drive
    * (`tabs` restoring a space's panel from its `localStorage` while rendering once closed every phone's panel route).
-   * `layout.resize` over the session's {@link LAYOUT_RATE_PER_S} is dropped without a toast.
+   * `layout.resize` over the session's {@link LAYOUT_RATE_PER_S} is dropped without a toast. A refused name that no
+   * class covers is also a policy record (rule `run.unknown`, the folder's profile): it counts as blocked on devices
+   * for a mod Herdr ships (`../compat/impact.ts`).
    */
-  #emitRun(m: Emit, origin: ResolvedOrigin | null): void {
+  #emitRun(h: HostRef, m: Emit, origin: ResolvedOrigin | null): void {
     const [name, args] = m.args;
     if (typeof name !== "string" || name === "") return this.#log(`${m.copy}: run without a command name`);
     if (origin === null) {
@@ -1133,7 +1156,23 @@ export class ViewManager implements SessionHandler {
     if (!d) return this.#log(`${m.copy}: run ${name} for session ${origin.session}, which is not open; ignored`);
     const own = isObject(args) ? args : undefined;
     if (this.#isResize(name, own) && !this.#admitLayout(d)) return;
-    const out = d.session.run(name, own, this.#runContext());
+    const ctx = this.#runContext();
+    const out = d.session.run(name, own, ctx);
+    if (
+      out.class === "refused" && this.#policyLog !== null &&
+      classifyCommand(parseAction(name, own, ctx.commands ?? []).name, ctx.modFolders).class === "unknown"
+    ) {
+      logDecision(this.#policyLog, {
+        folder: h.folder,
+        method: "run",
+        argv: [name],
+        decision: "refuse",
+        rule: "run.unknown",
+        reason: out.message,
+        session: origin.session,
+        profile: this.#hosts.info(h.folder)?.status.profile,
+      });
+    }
     this.#outcome(d, out, origin, (ok, error, message) => {
       if (ok) return;
       this.#log(`${m.copy}: run ${name} refused: ${error ?? "refused"}${message ? ` (${message})` : ""}`);

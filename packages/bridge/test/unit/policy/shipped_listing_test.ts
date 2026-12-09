@@ -20,13 +20,8 @@ Deno.test("E14 pins the listing literal in the shipped 0.1.20 files fixture", as
     cockpit: null,
     env: { PATH: "/bin" },
     log: () => {},
-    herdrVersion: "0.1.20",
   }, policies);
   const req = { folder: "files", method: "exec" as const, command: "sh", scope: "act" as const, session: "device" };
   assertEquals((await decideExec(ctx, { ...req, argv: ["-c", literal, "files", appHome] })).kind, "listing");
   assertEquals((await decideExec(ctx, { ...req, argv: ["-c", literal + " ", "files", appHome] })).kind, "refuse");
-  assertEquals(
-    (await decideExec({ ...ctx, herdrVersion: "0.1.19" }, { ...req, argv: ["-c", literal, "files", appHome] })).kind,
-    "refuse",
-  );
 });

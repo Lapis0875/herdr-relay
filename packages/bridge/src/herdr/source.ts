@@ -4,11 +4,14 @@
  *
  * Sources: herdr-core (`doc.get herdr-app` → spaces, tabs, panes; the mirrored terminal list from
  * `events.subscribe` → terminals, agents); appHome files (`./files.ts`: layouts and clicks, settings, keys, programs,
- * themes, `shared.json`, `cockpit.json`, watched); the bundled `herdr-app commands` list (`./commands.json`);
- * `herdr-app --version` and `herdr-app commands` with the compat check, at start and again when Herdr rewrites
- * `herdr.d.ts` or `installed.json` (`./version.ts`: the running Herdr's version for the exec policy and a profile's
- * `requires.herdr` — a fresh mirror report's, else `herdr-app --version`'s — and `hello.compat`);
- * and the mirror mod's snapshot (D5, {@link HerdrSource.mirror}), whose exact values win once it reports them.
+ * themes, `shared.json`, `cockpit.json`, watched); `herdr-app --version` and `herdr-app commands` with the compat check,
+ * at start and again when Herdr rewrites `herdr.d.ts`, `gpui-kit.d.ts` or `installed.json` (`./version.ts`: the running
+ * Herdr's version for a profile's `requires.herdr` and `hello.compat` — a fresh mirror report's, else
+ * `herdr-app --version`'s — and the live `commands()` list); and the mirror mod's snapshot (D5,
+ * {@link HerdrSource.mirror}), whose exact values win once it reports them. `commands()` is the fresh mirror's list, else
+ * `herdr-app commands`'s when every name it lists has a readable entry, else the stale mirror's, else the bundled one
+ * (`./commands.json`). `hello.compat` carries what is blocked on devices (`../compat/impact.ts`) and its banner;
+ * {@link HerdrSource.compatChanged} announces a change.
  *
  * The 50 `herdr` functions and where each is served:
  * - host state (`hostState`, read synchronously by the mod host's shim): `home`, `appHome`, `spaces`, `agents`,
@@ -43,10 +46,10 @@ import {
   applyClicks,
   type CommandInfo,
   CommandInfoSchema,
+  type CompatStatus,
   type Emit,
   type Focused,
   FocusedSchema,
-  type HelloCompat,
   type HostState,
   is,
   type JsonObject,
@@ -66,6 +69,7 @@ import {
   WindowInfoSchema,
 } from "@herdr-relay/protocol";
 import { join } from "@std/path";
+import { impactBanner, type ImpactTracker } from "../compat/impact.ts";
 import {
   type CoreClientEvent,
   type CoreClientListener,
@@ -114,7 +118,7 @@ import { buildModel, type Model, type ProgramTable, programTable, spaceFolders, 
 import { HubProxy } from "./net.ts";
 import { RepoCache } from "./repos.ts";
 import { FolderWatches } from "./watch.ts";
-import { HerdrVersion, watchContractFiles } from "./version.ts";
+import { type CommandsRead, HerdrVersion, watchContractFiles } from "./version.ts";
 
 /** Core changes are announced at most this often. */
 export const STATE_THROTTLE_MS = 250;
@@ -196,6 +200,10 @@ export interface HerdrSourceOptions {
   denied?: DeniedPaths;
   /** Shows a toast on one device session (E11 `open <url>`); returns false when that session is gone. */
   toast?: (session: string, toast: Toast) => boolean;
+  /** What is blocked on devices (`hello.compat.impact` and the banner); fed the unclassified `commands()` from here. */
+  impact?: ImpactTracker;
+  /** Called after a change of Herdr's contract files was observed (the mod hosts' surface and shipped folders). */
+  onContract?: () => void;
   log?: (line: string) => void;
 }
 
@@ -260,6 +268,12 @@ export class HerdrSource implements HerdrData {
   #unsubscribe: (() => void) | null = null;
   #stopFiles: (() => void) | null = null;
   #closed = false;
+  /** `JSON.stringify` of the {@link compat} value last announced. */
+  #compatSent = "null";
+  /** The served {@link commands} list and the capture the impact tracker's unclassified names were last made from. */
+  #commandsNoted: { list: readonly CommandInfo[]; capture: CommandsRead | null } | null = null;
+  /** The line last logged about an incomplete `herdr-app commands` capture ("": none since it was complete). */
+  #captureNoted = "";
 
   private constructor(o: HerdrSourceOptions, files: AppFiles, roots: ReadRoots, profiles: ProfileSet) {
     this.#o = o;
@@ -278,10 +292,20 @@ export class HerdrSource implements HerdrData {
         return this.#mirror && version ? { version, fresh: this.#mirror.fresh } : undefined;
       },
       watch: (changed) => watchContractFiles(roots.appHomeReal, changed, this.#log),
-      // A profile's `requires.herdr` is checked whenever the running Herdr's version is (newly) known.
+      // A profile's `requires.herdr` is checked whenever the running Herdr's version is (newly) known; the unclassified
+      // commands and the compat value follow the outcome.
       onChange: () => {
         const version = this.#version.current();
         if (version) this.#policies.profiles.checkHerdr(version);
+        this.#noteCommands();
+        this.compatChanged();
+      },
+      // The live command list may have changed (M2), and so may the declarations and shipped files.
+      onReobserved: () => {
+        this.#invalidate();
+        this.#noteCommands();
+        this.#emit({ kind: "state" });
+        this.#o.onContract?.();
       },
       log: this.#log,
     });
@@ -340,6 +364,8 @@ export class HerdrSource implements HerdrData {
     const prevShown = this.#shown();
     this.#mirror = snapshot === null ? null : this.#validMirror(snapshot);
     this.#invalidate();
+    // A reported list, or the mirror going stale, changes what `commands()` serves.
+    this.#noteCommands();
     // The version (and through it a profile's `requires.herdr`) follows a fresh report, or the probe once stale.
     this.#version.note();
     if (this.#shown() !== prevShown) void this.#reloadFiles();
@@ -360,8 +386,44 @@ export class HerdrSource implements HerdrData {
       : { spaces, panes, agents, focused };
   }
 
+  /**
+   * Herdr's `commands()` (M2): a fresh mirror report's list, else what `herdr-app commands` listed at the last
+   * observation when every name it listed has a readable entry, else a stale or cached mirror report's, else the
+   * bundled list (the capture failed or is incomplete).
+   */
   commands(): readonly CommandInfo[] {
-    return this.#mirror?.commands ?? BUNDLED_COMMANDS;
+    const mirror = this.#mirror;
+    if (mirror?.fresh && mirror.commands) return mirror.commands;
+    const capture = this.#version.capture();
+    if (capture !== null && capture.unread === 0) return capture.list;
+    return mirror?.commands ?? BUNDLED_COMMANDS;
+  }
+
+  /**
+   * Whenever the served {@link commands} list or the capture changed: logs once why an incomplete capture is not
+   * served, and gives the impact tracker every name the served list or the capture lists that herdr-relay does not
+   * classify (devices are refused them).
+   */
+  #noteCommands(): void {
+    const list = this.commands();
+    const capture = this.#version.capture();
+    if (list === this.#commandsNoted?.list && capture === this.#commandsNoted.capture) return;
+    this.#commandsNoted = { list, capture };
+    // A fresh mirror's list is served before the capture is consulted: nothing to say about the capture then.
+    if (!(this.#mirror?.fresh && this.#mirror.commands)) {
+      const from = list === BUNDLED_COMMANDS ? "the bundled list" : "the mirror mod's last list";
+      const line = capture === null || capture.unread === 0
+        ? ""
+        : `herdr-app commands: ${capture.unread} of ${capture.names.length} entries unreadable; serving ${from}`;
+      if (line !== this.#captureNoted) {
+        this.#captureNoted = line;
+        if (line !== "") this.#log(line);
+      }
+    }
+    if (this.#o.impact === undefined) return;
+    const names = new Set(this.#version.unclassified());
+    for (const c of list) if (classifyCommand(c.name).class === "unknown") names.add(c.name);
+    this.#o.impact.commands([...names].sort());
   }
 
   hostState(folder: string, lead: string | null): HostState {
@@ -640,8 +702,6 @@ export class HerdrSource implements HerdrData {
       decisions: this.#o.decisions,
       platform: this.#o.platform,
       scriptSandbox: this.#o.scriptSandbox?.() ?? null,
-      // The running Herdr's version (E14 pins): a fresh mirror report's, else `herdr-app --version`'s, else null.
-      herdrVersion: this.#version.current(),
       // E17: `hc label` names a terminal the core lists now.
       knownTerminal: (address) => this.#core.terminals.has(address),
     }, this.#policies);
@@ -652,9 +712,24 @@ export class HerdrSource implements HerdrData {
     return this.#policies.profileFor(mod).overlay ?? "device";
   }
 
-  /** `hello.compat`: the running Herdr against the contract pins (undefined until the start-time check ran). */
-  compat(): HelloCompat | undefined {
-    return this.#version.compat();
+  /**
+   * `hello.compat`: the running Herdr against the contract pins and, when something is blocked on devices, `impact`
+   * and the banner (undefined until the start-time check ran).
+   */
+  compat(): CompatStatus | undefined {
+    const compat = this.#version.compat();
+    const impact = this.#o.impact?.list() ?? [];
+    if (compat === undefined || impact.length === 0) return compat;
+    const banner = impactBanner(compat.herdrVersion, impact);
+    return banner === undefined ? { ...compat, impact } : { ...compat, impact, banner };
+  }
+
+  /** Emits `compat` when {@link compat} differs from the value last announced (the bridge calls it on impact changes). */
+  compatChanged(): void {
+    const text = JSON.stringify(this.compat() ?? null);
+    if (text === this.#compatSent) return;
+    this.#compatSent = text;
+    this.#emit({ kind: "compat" });
   }
 
   // -------------------------------------------------------------------------------------------------------------------

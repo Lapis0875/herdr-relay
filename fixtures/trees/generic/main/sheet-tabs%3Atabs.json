@@ -197,28 +197,6 @@
               ]
             }
           ]
-        },
-        {
-          "k": "el",
-          "tag": "Scrollbar",
-          "style": {
-            "position": "absolute",
-            "top": 6,
-            "left": 0,
-            "right": 0,
-            "height": 9
-          },
-          "attrs": {
-            "viewport_from_layout": true
-          },
-          "widget": {
-            "type": "scrollbar",
-            "state": "",
-            "props": {
-              "axis": "horizontal",
-              "target": "tab-scroll"
-            }
-          }
         }
       ]
     },
