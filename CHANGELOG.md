@@ -19,6 +19,10 @@ The first public version.
   folder without a profile reads its own files and runs nothing ([docs/PROFILES.md](docs/PROFILES.md)). A profile
   declares the mod's own scripts: the subcommands a device may run and the reads, cache folder and program each may
   use, or a reason they are refused.
+- Herdr's own copies of its shipped mods get the `herdr-shipped` profile without a profile entry: a folder no profile
+  names gets it while `installed.json` lists it and its files are exactly the ones Herdr installed, so a mod a later
+  Herdr ships runs with the rules already reviewed for Herdr's mods. An edited copy or a mod of the same name gets
+  `default`, and a profile that names the folder still applies first ([docs/PROFILES.md](docs/PROFILES.md) §5).
 - The device app (PWA) for phones and tablets: layouts recomposed per device class, terminals at the Mac's size, a
   stale view while offline, and Web Push when an agent finishes or needs you.
 - Notifications you can check: "Send Test Notification" in the device panel sends one to that device and shows what
@@ -55,10 +59,23 @@ The first public version.
   `herdr-app status` says Herdr is not running; autostart starts it this way ([docs/PROTOCOL.md](docs/PROTOCOL.md) §4).
 - `herdr-relay doctor` reports autostart (off, on, on but no bridge running, or a file that is invalid or names
   another launcher), and `install-mod` ends with `Start the bridge with Herdr: herdr-relay autostart on`.
-- Herdr compatibility: contract pins for Herdr 0.1.14, 0.1.15, 0.1.16 and 0.1.20 (no banner on any of them), drift
-  detection and device banners for other versions ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)). For Herdr 0.1.15's
+- Herdr compatibility: contract pins for Herdr 0.1.14, 0.1.15, 0.1.16, 0.1.20 and 0.1.21, and drift detection in
+  `herdr-relay doctor` and the bridge log ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)). For Herdr 0.1.15's
   spaces sidebar, the git rules also allow `git symbolic-ref [-q] <name>` and
   `git rev-list --left-right --count <range>`, in those read forms only.
+- Herdr versions herdr-relay was not tested with keep working, with every check in place
+  ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §2): mods may import every name the running Herdr declares in
+  `herdr.d.ts` and `gpui-kit.d.ts`, and a name the mod host does not implement fails only where it is used
+  (`not supported remotely: <module>.<name>`); properties Herdr adds to `updates()` and `window()` reach the mods (at
+  most 64 KiB each); new commands and new call shapes stay refused. `herdr-relay doctor` lists the names Herdr
+  declares that the mod host does not implement and what is blocked on devices.
+- Herdr 0.1.21 support ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §10, [docs/PROTOCOL.md](docs/PROTOCOL.md)
+  "Herdr 0.1.21 and version tolerance"): the `files` panel lists folders; the settings dot of the sidebar and of the
+  workspace chrome shows on devices as on the Mac (with the mirror mod; `updates()` carries `available`,
+  `downloading`, `error`, `mode`, `off_because` and `check_failed`); the tab bar no longer throws when tabs overflow,
+  as scroll handles answer `offset()`, `content_size()` and `viewport_size()` (zeros: the mod host knows no device's
+  scroll position), so its overflow chips do not show on devices; `app.download_update` is refused on devices
+  ("Quits or updates Herdr on the Mac — use the Herdr window").
 - Herdr 0.1.16 support ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §8, [docs/PROTOCOL.md](docs/PROTOCOL.md)
   "Herdr 0.1.16 additions"): mods may import `checking()` (false in a relayed copy), `setWindowTitle()` and
   `setBadge()` (no effect: the Mac's own copy owns the title and the Dock badge); `watchFolder()` returns a
@@ -120,16 +137,39 @@ The first public version.
 - A text input's `replace(text)` in a mod replaces its selection (the caret at the end of the value until the mod
   sets one), as Herdr's gpui-kit documents, instead of the whole value.
 - The mirror endpoint tolerates newer Herdr data: properties the protocol does not declare are removed and reported
-  (`dropped` in the answer), a key that does not validate is ignored alone (`ignored`), and only an invalid envelope is
-  answered 400 ([docs/PROTOCOL.md](docs/PROTOCOL.md) §4). Herdr 0.1.18's `panes[].name` and `window.visible` are read.
+  (`dropped` in the answer), except in `updates` and `window`, which keep them; a key that does not validate is ignored
+  alone (`ignored`), and only an invalid envelope is answered 400 ([docs/PROTOCOL.md](docs/PROTOCOL.md) §4). Herdr
+  0.1.18's `panes[].name` and `window.visible` are read.
 - The Herdr version comes from a fresh mirror, else `herdr-app --version`; a stale or cached mirror no longer decides
-  it, and the bridge compares again when Herdr rewrites `herdr.d.ts` or `installed.json`
+  it, and the bridge compares again when Herdr rewrites `herdr.d.ts`, `gpui-kit.d.ts` or `installed.json`
   ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §2). `herdr.writeTextFile` is refused with the same "writes happen in
   the Herdr window" text.
 - `window().active` is `true` in a relayed copy, as `visible` is, whatever the Mac's window shows: since Herdr 0.1.18
   `files` and `changes` skip their git scans while it is `false`.
 - Without a mirror, `settings().font_size` is the layout's number, else `settings.json`'s, else 14, Herdr's default,
   so a device without a mirror draws terminals at 14 px instead of its own 13 px when neither sets a number.
+- The device banner shows only while something is blocked on devices: commands herdr-relay has not classified yet (in
+  Herdr's `commands()` as the bridge serves it or in the last `herdr-app commands` list), or one of Herdr's own mods
+  that did not load, made a call herdr-relay refuses or uses an API herdr-relay does not support yet, listed under the
+  banner. An untested Herdr version or a
+  contract difference alone no longer shows a banner; `herdr-relay doctor` and the bridge log report it
+  ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §4). A new bridge message, `compat`, carries what is blocked
+  ([docs/PROTOCOL.md](docs/PROTOCOL.md)).
+- Herdr's own `sh -c` listing literal is allowed by its hash alone, on every Herdr version, instead of only on the
+  versions listed as shipping it: the `files` panel lists folders on Herdr 0.1.17 to 0.1.19 too, and on any later
+  release that keeps the same script; a changed script is still refused ([docs/PROFILES.md](docs/PROFILES.md) §7).
+- The device app applies a message from a newer bridge after dropping the properties it does not know, instead of
+  dropping the whole message, so a page loaded before a bridge upgrade keeps updating; an unknown message type or a
+  wrong type is still refused. Pages loaded from an earlier build need one reload ([docs/INSTALL.md](docs/INSTALL.md)
+  §8).
+- Until the mirror reports, Herdr's `commands()` (and the `keys.json` `name:value` shorthand) comes from the
+  `herdr-app commands` list the bridge captures at start, not from the list bundled with the bridge.
+- A `herdr-app commands` list with entries herdr-relay cannot read is not served as `commands()`; the bridge serves the
+  mirror mod's last list or the bundled one instead and logs why once.
+- A mod's `run` of a command no class covers is also recorded in the policy log (rule `run.unknown`).
+- `deno task contract:update` checks Herdr's listing literal by hash and reports a shipped mod that would get no
+  profile; the fixture sync takes the shipped mods a tag has, without a fixed list
+  ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §5).
 
 ### Removed
 

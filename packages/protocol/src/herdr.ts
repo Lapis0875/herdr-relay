@@ -196,10 +196,10 @@ export type KeyBindingInfo = Static<typeof KeyBindingInfoSchema>;
 /**
  * `window()`. `visible` (Herdr 0.1.18: whether the platform presents the window) is optional so older shapes validate.
  * The bridge's `HostState` always says `active: true` and `visible: true` (a device is looking). Herdr 0.1.18 returns
- * null without a window.
+ * null without a window. Open: a property a later Herdr adds is kept and reaches mods.
  */
 export const WindowInfoSchema = define("WindowInfo", () =>
-  object({
+  openObject({
     platform: enumOf(["linux", "macos", "windows"]),
     titlebar: enumOf(["system", "none"]),
     buttons: boolean(),
@@ -223,11 +223,20 @@ export const MachineInfoSchema = define(
 );
 export type MachineInfo = Static<typeof MachineInfoSchema>;
 
-/** `updates()`. */
+/**
+ * `updates()`. Herdr 0.1.21 adds `app.available` (a version that can be downloaded), `app.downloading`, `app.error`,
+ * `mode` (the update setting, `auto`, `notify` or `off`; any string here, so a later value still validates),
+ * `off_because` (the environment override that turned updates off) and `check_failed`; they are optional so a 0.1.20
+ * shape validates. Open at the top, in `app`, in `core` and in each `notes` entry: a property a later Herdr adds there
+ * is kept and reaches mods.
+ */
 export const UpdatesInfoSchema = define("UpdatesInfo", () =>
-  object({
-    app: object({ version: string(), ready: nullableString(), updates: boolean() }),
-    notes: array(object({
+  openObject({
+    app: openObject(
+      { version: string(), ready: nullableString(), updates: boolean() },
+      { available: nullableString(), downloading: boolean(), error: nullableString() },
+    ),
+    notes: array(openObject({
       version: string(),
       date: string(),
       items: array(object({
@@ -238,7 +247,7 @@ export const UpdatesInfoSchema = define("UpdatesInfo", () =>
       })),
       spotlight: boolean(),
     })),
-    core: object({
+    core: openObject({
       version: nullableString(),
       managed: nullableString(),
       ready: nullableString(),
@@ -248,7 +257,7 @@ export const UpdatesInfoSchema = define("UpdatesInfo", () =>
     checked: nullableNumber(),
     checks: boolean(),
     checking: boolean(),
-  }));
+  }, { mode: string(), off_because: nullableString(), check_failed: boolean() }));
 export type UpdatesInfo = Static<typeof UpdatesInfoSchema>;
 
 /**

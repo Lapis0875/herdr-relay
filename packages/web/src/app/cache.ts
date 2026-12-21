@@ -5,13 +5,15 @@
  */
 
 import {
-  type BridgeHello,
   BridgeHelloSchema,
+  definition,
   type ElementNode,
+  type JsonValue,
+  pruneToSchema,
   type ScreenGraph,
   validate,
 } from "@herdr-relay/protocol";
-import type { LiveState } from "./store.ts";
+import type { HeldHello, LiveState } from "./store.ts";
 
 const DB_NAME = "herdr-relay";
 const STORE = "cache";
@@ -22,7 +24,8 @@ export interface CacheRecord {
   v: typeof VERSION;
   /** When the data was last confirmed by the bridge (epoch ms). */
   receivedAt: number;
-  hello: BridgeHello;
+  /** Saved as held (with `compat.impact` once a `compat` message came); loaded as the bridge's `hello`, without it. */
+  hello: HeldHello;
   graph: ScreenGraph;
   live: LiveState | null;
   views: Record<string, ElementNode>;
@@ -60,12 +63,18 @@ async function run<T>(mode: IDBTransactionMode, body: (store: IDBObjectStore) =>
   return await promise;
 }
 
-/** The cached record, or `null` when there is none or it does not match this build's protocol. */
+/**
+ * The cached record, or `null` when there is none or it does not match this build's protocol. Properties `hello` does
+ * not declare (a newer bridge's, and `compat.impact`) are dropped first, and the record keeps the rest.
+ */
 export async function loadCache(): Promise<CacheRecord | null> {
   try {
     const rec = await run("readonly", (s) => s.get(KEY)) as CacheRecord | undefined;
     if (!rec || rec.v !== VERSION || typeof rec.receivedAt !== "number") return null;
-    if (!validate(BridgeHelloSchema, rec.hello).ok || !rec.graph || typeof rec.views !== "object") return null;
+    const pruned = pruneToSchema(BridgeHelloSchema.json, rec.hello as unknown as JsonValue, definition).value;
+    const hello = validate(BridgeHelloSchema, pruned);
+    if (!hello.ok || !rec.graph || typeof rec.views !== "object") return null;
+    rec.hello = hello.value;
     return rec;
   } catch {
     return null;

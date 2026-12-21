@@ -17,7 +17,7 @@ Deno.test("version source prefers fresh mirror, ignores stale reports and falls 
       log: () => {},
       mirrorVersion: () => scenario.mirror,
       probe: () => Promise.resolve(scenario.probe),
-      commands: () => Promise.resolve({ ok: true, names: [] }),
+      commands: () => Promise.resolve({ ok: true, names: [], list: [] }),
       debounceMs: 0,
     });
     try {
@@ -47,7 +47,7 @@ Deno.test("version re-observation coalesces watch bursts and notifies the new ve
       probes++;
       return Promise.resolve(observed);
     },
-    commands: () => Promise.resolve({ ok: true, names: [] }),
+    commands: () => Promise.resolve({ ok: true, names: [], list: [] }),
     watch: (callback) => {
       changed = callback;
       return () => {
@@ -92,7 +92,7 @@ Deno.test("start and watch refresh serialize observations", async () => {
     appHome: "fixtures/generic-home",
     PATH: "",
     log: () => {},
-    commands: () => Promise.resolve({ ok: true, names: [] }),
+    commands: () => Promise.resolve({ ok: true, names: [], list: [] }),
     probe: () => {
       calls++;
       inFlight++;
@@ -135,7 +135,7 @@ Deno.test("an observation completing after close does not change version or noti
     appHome: "fixtures/generic-home",
     PATH: "",
     log: () => {},
-    commands: () => Promise.resolve({ ok: true, names: [] }),
+    commands: () => Promise.resolve({ ok: true, names: [], list: [] }),
     probe: () => pending.promise,
     onChange: () => notifications.push(version.current()),
   });
@@ -157,7 +157,9 @@ Deno.test("failed start does not poison a subsequent refresh", async () => {
     log: () => {},
     probe: () => Promise.resolve("0.1.18"),
     commands: () =>
-      ++commands === 1 ? Promise.reject(new Error("capture failed")) : Promise.resolve({ ok: true, names: [] }),
+      ++commands === 1
+        ? Promise.reject(new Error("capture failed"))
+        : Promise.resolve({ ok: true, names: [], list: [] }),
     debounceMs: 0,
   });
   try {

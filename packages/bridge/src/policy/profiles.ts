@@ -11,7 +11,9 @@
  *
  * Resolution: among the profiles naming a folder, the highest `priority` applies (default
  * {@link BUILTIN_PROFILE_PRIORITY} built-in, {@link USER_PROFILE_PRIORITY} user); at equal priority a user profile wins,
- * then the lower id. Overlaps are logged once at load.
+ * then the lower id. Overlaps are logged once at load. A folder no profile names gets the built-in
+ * {@link AUTO_SHIPPED_PROFILE_ID} profile while the lookup given to {@link ProfileSet.useShipped} holds it (Herdr's own
+ * copy of a shipped mod, verified against `installed.json` by `shipped.ts`), else {@link DEFAULT_PROFILE}.
  */
 
 import { fromFileUrl, join } from "@std/path";
@@ -25,6 +27,7 @@ import {
   validateProfileFile,
 } from "@herdr-relay/protocol";
 import { folderRootSpecs, ReadRoots, type ReadRootsInput } from "./read.ts";
+import { AUTO_SHIPPED_PROFILE_ID } from "./shipped.ts";
 
 /** `packages/bridge/profiles`. */
 export const BUILTIN_PROFILES_DIR = fromFileUrl(new URL("../../profiles/", import.meta.url));
@@ -95,6 +98,9 @@ export class ProfileSet {
   readonly entries: readonly ProfileEntry[];
   readonly #byFolder = new Map<string, ProfileEntry>();
   readonly #log: (line: string) => void;
+  /** The built-in {@link AUTO_SHIPPED_PROFILE_ID} profile, or null when the built-ins have none. */
+  readonly #autoShipped: PolicyProfile | null;
+  #shipped: { has(folder: string): boolean } | null = null;
   #herdrChecked: string | null = null;
 
   /** Validates every profile (throws {@link ProfileError}) and resolves each named folder, logging overlaps. */
@@ -121,6 +127,8 @@ export class ProfileSet {
         );
       }
     }
+    const auto = entries.find((e) => e.source === "builtin" && e.profile.id === AUTO_SHIPPED_PROFILE_ID);
+    this.#autoShipped = auto?.profile ?? null;
   }
 
   /** Loads the built-ins (a bad one throws {@link ProfileError}) and the user's profiles (a bad one is logged). */
@@ -160,9 +168,25 @@ export class ProfileSet {
     return new ProfileSet(entries, log);
   }
 
-  /** The profile governing `folder`: the one with precedence among those naming it, else {@link DEFAULT_PROFILE}. */
+  /**
+   * Folders no profile names get the built-in {@link AUTO_SHIPPED_PROFILE_ID} profile while `lookup.has(folder)`
+   * (`shipped.ts` `ShippedFolders`: Herdr's own copy of a shipped mod). A profile naming the folder always applies
+   * over it.
+   */
+  useShipped(lookup: { has(folder: string): boolean }): void {
+    this.#shipped = lookup;
+  }
+
+  /**
+   * The profile governing `folder`: the one with precedence among those naming it, else the built-in
+   * {@link AUTO_SHIPPED_PROFILE_ID} profile when the {@link useShipped} lookup holds `folder`, else
+   * {@link DEFAULT_PROFILE}.
+   */
   profileFor(folder: string): PolicyProfile {
-    return this.#byFolder.get(folder)?.profile ?? DEFAULT_PROFILE;
+    const named = this.#byFolder.get(folder);
+    if (named !== undefined) return named.profile;
+    if (this.#autoShipped !== null && this.#shipped?.has(folder) === true) return this.#autoShipped;
+    return DEFAULT_PROFILE;
   }
 
   /**
@@ -252,11 +276,14 @@ export interface FolderPolicy {
   roots: ReadRoots;
 }
 
-/** Each folder's profile and read roots; roots are resolved on first use and again after {@link update}. */
+/**
+ * Each folder's profile and read roots; roots are resolved on first use, again after {@link update}, and again when
+ * the folder's profile changes (it became, or stopped being, Herdr's own copy of a shipped mod).
+ */
 export class FolderPolicies {
   readonly profiles: ProfileSet;
   #input: ReadRootsInput;
-  #cache = new Map<string, Promise<FolderPolicy>>();
+  #cache = new Map<string, { profile: PolicyProfile; policy: Promise<FolderPolicy> }>();
 
   constructor(profiles: ProfileSet, input: ReadRootsInput) {
     this.profiles = profiles;
@@ -274,19 +301,23 @@ export class FolderPolicies {
     return this.profiles.profileFor(folder);
   }
 
-  /** `folder`'s profile and resolved read roots (a failed resolution is tried again next time). */
+  /**
+   * `folder`'s profile and resolved read roots (a failed resolution is tried again next time; a cached one is used
+   * only while the folder's profile is still the same object).
+   */
   policyFor(folder: string): Promise<FolderPolicy> {
     const cache = this.#cache;
-    const cached = cache.get(folder);
-    if (cached !== undefined) return cached;
     const profile = this.profileFor(folder);
+    const cached = cache.get(folder);
+    if (cached !== undefined && cached.profile === profile) return cached.policy;
     const input = this.#input;
     const specs = folderRootSpecs(input, folder, profile);
-    const p = ReadRoots.resolve(input.appHome, specs, input.denied ?? null).then((roots) => ({ profile, roots }));
-    cache.set(folder, p);
-    p.catch(() => {
-      if (cache.get(folder) === p) cache.delete(folder);
+    const policy = ReadRoots.resolve(input.appHome, specs, input.denied ?? null).then((roots) => ({ profile, roots }));
+    const entry = { profile, policy };
+    cache.set(folder, entry);
+    policy.catch(() => {
+      if (cache.get(folder) === entry) cache.delete(folder);
     });
-    return p;
+    return policy;
   }
 }

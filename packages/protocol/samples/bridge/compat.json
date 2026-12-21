@@ -1,0 +1,10 @@
+{
+  "t": "compat",
+  "compat": {
+    "herdrVersion": "0.1.21",
+    "tested": true,
+    "drift": [],
+    "banner": "A command is unavailable",
+    "impact": [{ "kind": "command", "detail": "A command is unavailable" }]
+  }
+}

@@ -12,13 +12,14 @@ The review fixes (an independent review of the first complete candidate) amended
 S37, the "Cross-site top-level navigation" paragraph of §2 and the matching §4 notes. The declared-script confinement
 (2026-11-11) added the "Declared script" command of §1.2, "Declared scripts (rule E1)" in §1.3, rows S38–S42 and the
 matching §4 notes. Herdr 0.1.20 support (2026-12-04) added row S45 (rule E17, pinning an agent) and the E17 case of
-the §4 "S19 residual" entry.
+the §4 "S19 residual" entry. Herdr 0.1.21 support and version tolerance (2026-12-09) added the module surface (§1.2
+to §1.4, §1.6), rows S46–S49 and the matching §4 notes.
 
 ---
 
 ## Trust zones
 
-Two trust zones on the Mac. The **bridge** (one `deno run`, privileged: secrets, auth, HTTP/WS, `hc connect`, policy, push, tailscale) never loads mod code. **Mod hosts** (one `deno run` process **per mod folder**, under macOS Seatbelt, with `--allow-read=<that folder>` and `--allow-net=127.0.0.1:<ctl>` only) load the unmodified mod through a computed `import()` inside a bridge-authored entry, record element trees, and talk to the bridge over a token-authenticated NDJSON/TCP control channel. Every `exec`/`hc`/`readTextFile`/`net` the mods perform is an RPC the bridge decides with an **argument-level** allowlist; `node <script>` becomes a **scoped `deno run`**, which for a mod's declared script also runs under its own Seatbelt profile (§1.3); the two `sh -c` literals shipped mods use are pinned by hash and replaced by native/scoped implementations. The web client is a PWA built with `deno bundle` (no Vite, no npm build tooling) and served by the bridge; fonts per D10 are vendored with licenses and a checksum manifest.
+Two trust zones on the Mac. The **bridge** (one `deno run`, privileged: secrets, auth, HTTP/WS, `hc connect`, policy, push, tailscale) never loads mod code. **Mod hosts** (one `deno run` process **per mod folder**, under macOS Seatbelt, with `--allow-read=<that folder>` plus the bridge-authored host package and module surface, and `--allow-net=127.0.0.1:<ctl>` only) load the unmodified mod through a computed `import()` inside a bridge-authored entry, record element trees, and talk to the bridge over a token-authenticated NDJSON/TCP control channel. Every `exec`/`hc`/`readTextFile`/`net` the mods perform is an RPC the bridge decides with an **argument-level** allowlist; `node <script>` becomes a **scoped `deno run`**, which for a mod's declared script also runs under its own Seatbelt profile (§1.3); the two `sh -c` literals shipped mods use are pinned by hash and replaced by native/scoped implementations. The web client is a PWA built with `deno bundle` (no Vite, no npm build tooling) and served by the bridge; fonts per D10 are vendored with licenses and a checksum manifest.
 
 ---
 
@@ -105,8 +106,8 @@ upgrade changed `deno.lock`).
 ```
 sandbox-exec -f <run>/seatbelt/<folder>.sb \
   deno run --no-prompt --no-remote --no-npm --no-lock \
-    --config=<repo>/packages/modhost/deno.json \
-    --allow-read=<appHome>/mods/<folder>,<repo>/packages/modhost \
+    --config=<run>/surface/<digest>/deno.json \
+    --allow-read=<appHome>/mods/<folder>,<repo>/packages/modhost,<run>/surface/<digest> \
     --allow-net=127.0.0.1:<ctlPort> \
     --v8-flags=--max-old-space-size=256 \
     <repo>/packages/modhost/src/main.js <ctlPort> <folder>
@@ -114,9 +115,56 @@ env (clearEnv): DENO_DIR=<run>/deno-dir/<folder>  NO_COLOR=1  TZ=<bridge TZ>
 stdin: one line `<token>\n`, then closed.   stdout/stderr: piped to the bridge log, never parsed as protocol.
 ```
 
+`<digest>` is the first 12 hex digits of the module surface's digest (below). Without a surface (the fallback):
+`--config=<repo>/packages/modhost/deno.json --allow-read=<appHome>/mods/<folder>,<repo>/packages/modhost`
+(`packages/bridge/src/hosts/supervisor.ts:5-12,691-716`). A path holding `,` refuses the spawn: Deno splits permission
+lists on commas.
+
 No `--allow-write`, `--allow-env`, `--allow-run`, `--allow-sys`, `--allow-ffi`, `--allow-import`. Measured consequences **[M]**: `Deno.readTextFile` of appHome `settings.json` → `NotCapable`; another mod's `ui.js` → `NotCapable`; `Deno.Command`, `node:child_process`, `Deno.connect` elsewhere, `Deno.listen`, `Deno.env`, `Deno.dlopen`, `import('https://…')`, `npm:`, `jsr:` → blocked; `Deno.permissions.request` → `"denied"` with no prompt. What Deno flags alone do **not** block: a symlink inside the folder (Deno path permissions do not resolve links) **[M]** → Seatbelt + load-time audit (§1.3, §2.2); `Deno.kill(Deno.pid)` → that host dies, supervisor restarts it (§1.6); `caches.open()` writes into `DENO_DIR` **[M]** → throwaway `DENO_DIR` per host per run + bootstrap deletes `caches`; `Deno.stdout.write` → stdout is never protocol **[M]**.
 
-`--config` points at `packages/modhost/deno.json`, whose `imports` alias every bare specifier Herdr's mod runtime declares (`gpui-kit`, `gpui`, `gpui-base`, `gpui-component`, `gpui-fps`, `gpui-shell`, `herdr`, `net`, `buffer`, `crypto`, `path`, `url`, `zlib`, `console`, `os`, `process`, `fs/promises`, `websocket`; Herdr 0.1.18 `gpui-kit.d.ts`) to the shims; the spike measured this resolving for mods under `fixtures/` (outside the config's folder) **[M]**. The new shims add no capability: `crypto`, `path`, `url`, `zlib` compute in the host; `os`/`process` expose only platform and arch constants (no env, argv, cwd, pid or host name); `process.run` is the `exec` RPC under the same policy; `fs/promises` writes, `process.exit`, `websocket` and `pickFiles` are refused in the host. An import Herdr does not declare (e.g. `child_process`) still fails the load. `packages/modhost` is deliberately **not** a workspace member (§3.1) so the root import map cannot leak into the mod realm.
+`--config` points at the module surface the bridge generated from the running Herdr's declarations, or, without one,
+at `packages/modhost/deno.json`. Both alias every bare specifier Herdr's mod runtime declares (Herdr 0.1.18 to 0.1.21:
+`gpui-kit`, `gpui`, `gpui-base`, `gpui-component`, `gpui-fps`, `gpui-shell`, `herdr`, `net`, `buffer`, `crypto`, `path`,
+`url`, `zlib`, `console`, `os`, `process`, `fs/promises`, `websocket`) to the shims; the spike measured this resolving
+for mods under `fixtures/` (outside the config's folder) **[M]**. The shims add no capability: `crypto`, `path`,
+`url`, `zlib` compute in the host; `os`/`process` expose only platform and arch constants (no env, argv, cwd, pid or
+host name); `process.run` is the `exec` RPC under the same policy; `fs/promises` writes, `process.exit`, `websocket`
+and `pickFiles` are refused in the host. An import Herdr does not declare (e.g. `child_process`) still fails the load.
+`packages/modhost` is deliberately **not** a workspace member (§3.1), and both configs carry `"workspace": []`, so the
+root import map cannot leak into the mod realm.
+
+**Module surface (U3; `packages/bridge/src/hosts/surface.ts`, `declarations.ts`).** So that a mod importing a name a
+newer Herdr declares still loads, the bridge reads `<appHome>/herdr.d.ts` and the most recently written
+`gpui-kit.d.ts` (the app home's own or the copy in a folder `installed.json` lists) and writes
+`<run>/surface/<digest>/`: a `deno.json` whose import map sends each declared specifier to a generated `m<N>.js`, and
+those modules, which re-export the shim and bind each declared name the shim lacks to a placeholder
+(`packages/modhost/src/shims/declared.js`) that throws `not supported remotely: <module>.<name>` where it is used.
+
+- **Trusted:** the two declaration files, which Herdr writes into the app home; whoever can change them can already
+  change the mods themselves. A host can neither read them (its read permission and Seatbelt profile cover its folder,
+  `<modhost>` and the surface) nor write them or the surface (S46).
+- **Checked before use:** each file must be a regular file, not a link; its size is checked before it is read (1 MiB
+  for `herdr.d.ts`, 8 MiB for `gpui-kit.d.ts`). The grammar is line-anchored and closed: `export function N`,
+  `export const N` (or `let`, `var`), `export class N` (each optionally `declare`, a class also `abstract`),
+  `export default N;` and `export * from "S";` are read, `export interface` and `export type` are ignored, and any other
+  `export` is counted, never guessed. A name must match `^[A-Za-z_$][A-Za-z0-9_$]{0,63}$` and not be `default`, a
+  module specifier `^[a-z][a-z0-9-]{0,31}(?:/[a-z][a-z0-9-]{0,31})?$`; at most 64 modules and 2,048 names per module
+  are kept. Everything else is dropped and counted.
+- **Generated text:** file names are indices (`m<N>.js`), never declared text. A declared name reaches the code only as
+  a JSON string literal and, after the name pattern, as the export name in `export { v0 as <name> }`; every path is a
+  JSON string literal of a `file:` URL under `<modhost>/src/shims`, or `./m<K>.js`.
+- **Written** by the bridge through `<run>` (directory 0700, files 0600) into a temporary directory renamed into
+  place, whose real path must be that name under the real `<run>`. The digest covers a generator version, the sha256
+  of both declaration files, the real `<modhost>` and the sha256 of the shim manifest
+  (`packages/modhost/src/shims/exports.json`). Earlier surfaces stay until `<run>` is removed.
+- **Fail-closed:** a missing `herdr.d.ts`, a link or oversized file, nothing parsed as a module, an unreadable shim
+  manifest or a write error leaves no surface, and hosts start on `packages/modhost/deno.json`.
+- **What a host gains:** one more read-only tree of bridge-authored files holding no secret; no write, network, run,
+  env or other permission. A placeholder grants nothing: it throws in the host and never reaches the bridge.
+
+A probe outside the repository measured the generated form (2026-12-09) **[M]**: `--config` outside `<modhost>`, an
+import-map entry that is an absolute `file:` URL, and a module's own `export { v0 as name }` beside the shim's
+`export *` all resolve; calling the placeholder threw `not supported remotely: herdr.futureSync`.
 
 **Notes (2026-11-09, measured):**
 - The bridge flags above are the root `deno.json` tasks `start` / `start:dev`. `deno task`'s shell expands `$HOME` and
@@ -172,6 +220,7 @@ Generated per folder into `<run>/seatbelt/<folder>.sb` by `packages/bridge/src/h
 (allow file-read* (subpath "<deno Cellar dir>"))
 (allow file-read* (subpath "<repo>/packages/modhost"))
 (allow file-read* (subpath "<appHome real>/mods/<folder>"))   ; the ONLY mod-visible tree
+(allow file-read* (subpath "<run real>/surface/<digest>"))  ; the module surface, when the bridge generated one (§1.2)
 (allow file-read* file-write* (subpath "<run>/deno-dir/<folder>"))
 (allow file-read-metadata (literal "/") (literal "/Users") (literal "<HOME>") (literal "<appHome real>") (literal "<appHome real>/mods"))
 (allow file-read* (literal "/dev/urandom") (literal "/dev/random") (literal "/dev/null"))
@@ -273,6 +322,9 @@ the script's own folder is readable and its cache folder writable. A real scanne
 
 - Bridge: `DENO_DIR` unset (default `~/Library/Caches/deno`); the bridge has `--no-remote --no-npm` and a lockfile, so the cache is only the TS emit cache.
 - Mod hosts: `DENO_DIR=<run>/deno-dir/<folder>` (fresh, 0700). With `--no-remote --no-npm` and `.js` mods there is nothing to cache; the directory exists so `caches`/`location_data` cannot land in a shared place **[M]**. Deleted with `<run>` on bridge exit.
+- Module surfaces: `<run>/surface/<digest>/` (0700, files 0600), written by the bridge (§1.2), read-only to the hosts
+  through their read permission and Seatbelt profile. A new one is written when Herdr's declarations change; earlier
+  ones stay until `<run>` is deleted on bridge exit.
 - Scoped runners: `DENO_DIR=<run>/deno-dir/scripts` (shared across runs of the same bridge; scripts are user-authored `.mjs`, no transpile). A declared script's profile makes it read-only (§1.3).
 - Bridge state `<state>` = `~/.herdr/herdr-relay/`: `devices.json`, `token`, `vapid.json`, `push.json`, `storage/<folder>.json` (mod `localStorage`, ≤ 1 MiB each), `log/`. Mode 0700, files 0600.
 
@@ -280,10 +332,10 @@ the script's own folder is readable and its cache folder writable. A real scanne
 
 Supervisor (`packages/bridge/src/hosts/supervisor.ts`) per folder:
 
-1. `start`: realpath the folder, run the symlink audit (§2.2) — a folder with an escaping link is **not started** and renders an error block; write the Seatbelt profile; mint a token; spawn; wait for `hello` (≤ 5 s) then send `boot`; wait for `loaded` (≤ 10 s; cockpit graph import measured 37 ms **[M]**); then `create` every copy the view manager owns for that folder and push `state`.
+1. `start`: realpath the folder, run the symlink audit (§2.2) — a folder with an escaping link is **not started** and renders an error block; check whether the folder is Herdr's own copy of a shipped mod (its profile, [PROFILES.md](PROFILES.md) §5) and read Herdr's declarations again when a declaration file's size or time changed (`beforeLaunch`, `packages/bridge/src/app.ts`); take the current module surface (§1.2); write the Seatbelt profile; mint a token; spawn; wait for `hello` (≤ 5 s) then send `boot`; wait for `loaded` (≤ 10 s; cockpit graph import measured 37 ms **[M]**); then `create` every copy the view manager owns for that folder and push `state`.
 2. Running: `ping` every 2 s; 3 missed `pong` → `SIGKILL` → restart. `pong.heap` > 200 MB → log + restart at the next idle moment (V8 cap is 256 MB; the process aborting on OOM is also handled by 3).
 3. Exit for any reason (clean, crash, OOM exit 133 **[M]**, `Deno.kill(Deno.pid)` **[M]**, watchdog): backoff 0 s, 1 s, 5 s, 30 s; > 5 exits within 10 min → `failed`, blocks of that folder render `{k:"error", folder, reason}` on clients, retry every 5 min. Other folders are unaffected (separate processes). Clients receive fresh `view.tree` for the folder's copies after a restart; handler ids are reissued.
-4. Mod folder change (`Deno.watchFs(<appHome>/mods/<folder>)`, debounced 500 ms, as Herdr reloads on save): graceful `exit` + restart with the same copies. Layout change (`layouts/<name>.json` or `.state`): the view manager recomputes copies; folders no longer referenced are stopped after 30 s.
+4. Mod folder change (`Deno.watchFs(<appHome>/mods/<folder>)`, debounced 500 ms, as Herdr reloads on save): graceful `exit` + restart with the same copies. Layout change (`layouts/<name>.json` or `.state`): the view manager recomputes copies; folders no longer referenced are stopped after 30 s. A change of Herdr's contract files (`herdr.d.ts`, `gpui-kit.d.ts`, `installed.json` in the app home, debounced 1 s; one change at a time) that changes the module surface restarts every host the same way, with the reason "Herdr's declarations changed" (`HostSupervisor.restartAll`); otherwise each folder whose shipped-copy result changed restarts alone, under its new profile. The shipped-copy checks of one folder run in the order they were asked for, so a check that finishes late never replaces a newer result, and a folder counts as changed only when its own check changed the stored result. An error while following such a change is logged as `following Herdr's contract files: <message>`; the next change is still followed. A restart asked for while a host is still starting runs once that start settles.
 5. Bridge exit: `exit` to every host, `SIGKILL` after 2 s, remove `<run>`.
 
 ---
@@ -361,8 +413,12 @@ Layers: **D** Deno flags · **S** Seatbelt · **P** bridge policy · **X** proce
 | S43 | declared scripts (E1) decided and run by the policy under the bridge's production `deno run` flags (`bridgeArgs`, its `--deny-read` list) in a scratch home where `~/.ssh` is a link to `~/dotfiles/ssh` and `~/.config` a link to `~/dotfiles/config`: the workbench scan; with `allow.read: ["~/**"]`, a read of `~/dotfiles/ssh/…` itself, through `~/safe/ssh` (→ `~/.ssh`), `~/safe/keys` (→ `~/dotfiles/ssh`) and `~/safe/gh` (→ `~/dotfiles/config/gh`); a declaration reading `~/.ssh/**`; the resolver child unable to run | P never resolves a deny-listed path; the resolver child does (§1.2, §1.3 rule 9): the scan exits 0; the target's own path **D** (its real path is in the script's `--deny-read`), the three aliases **S** — `EPERM`; the `~/.ssh/**` declaration is refused (`~/.ssh/** is not readable by the bridge`); without the resolver every declared script is refused (`credential folders could not be resolved`) | integration (`packages/bridge/test/security/declared_runner_prod_flags_test.ts`) |
 | S44 | under the same flags and scratch home, a mod's `readTextFile` in its space folders: `~/dotfiles`, which holds `~/.ssh`'s target (`~/dotfiles/ssh/id_test`) and `.config/gh`'s (`~/dotfiles/config/gh/hosts.yml`), and one outside `~` (`$TMPDIR/herdr-relay/space`, readable to the bridge) holding the target of `~/.aws` (`…/space/aws/credentials`); a plain file in each; the same reads, in and outside `~`, while the resolver child cannot run | P (read policy, [POLICY.md](POLICY.md) §2.1): the three targets refused (`read`, `path is on the bridge's deny list`), both plain files read; without the resolver every read refused, outside `~` too (`credential folders could not be resolved`) | integration (`packages/bridge/test/security/declared_runner_prod_flags_test.ts`) |
 | S45 | `hc(['label', <t>, 'herdr.pinned=2'])`, `hc(['label', <t>, 'other=1'])`, `hc(['label', <t>, 'herdr.pinned=1', <extra>])`, `hc(['label'])`; `hc(['label', <t>, 'herdr.pinned=1'])` from a `read` device or from no device, for an address the core does not list (`missing`, `-x`), or from a folder whose profile does not enable E17 (`cockpit`, `machine-add`); each through `hc()` and through `exec('hc', …)` | P (E17, [POLICY.md](POLICY.md) §2.3): only `hc label <terminal> herdr.pinned=1` and `herdr.pinned=` run, for a connected `act` device and a terminal the core lists, under a profile that enables E17 (built-in: `herdr-shipped`); the `read`-device refusal carries the toast "read-only device"; `hc kill …` stays an E7 refusal. Residual: a pin click on an agent whose `sheet-side` pin write is in flight is written with the origin of the click that started that write (§4 "S19 residual") | unit (`packages/bridge/test/unit/policy/hc_label_pin_0120_test.ts`) |
+| S46 | declarations planted in the app home (§1.2 "Module surface"): names holding a quote or `*/`, `__proto__`, `constructor` and a reserved word as names, 100 000 names, a 9 MiB `gpui-kit.d.ts`, module specifiers `../x` and `file:///etc/passwd`; a mod that reads `<appHome>/herdr.d.ts` or writes into its surface directory | P (declaration grammar and patterns: the generated files hold only names that pass the name pattern, as JSON strings and export names; the two specifiers are dropped; over-limit input ends in the static config) + D/S (the host's read permission and profile: the read and the write are denied) | integration (`packages/bridge/test/security/surface_injection_test.ts`, which also runs the Seatbelt probe of `packages/bridge/test/views/declared_surface_test.ts`) |
+| S47 | a folder that verified as Herdr's own copy (`installed.json` lists it with matching hashes) gets one file changed, then is checked again and restarted under the real supervisor; an `installed.json` entry for a folder that is a link | P ([PROFILES.md](PROFILES.md) §5): the changed folder gets `default`, so after the restart its `hc machine ls --json` and its git read are refused (`no profile for <folder>: exec and hc are off`); the linked folder gets `default` | integration (`packages/bridge/test/security/shipped_profile_test.ts`) |
+| S48 | a mirror POST whose `updates` is over 64 KiB or has a known field of the wrong type (`checking: "yes"`), with an unknown top-level key; to the device app's decoder, a bridge message with an unknown `t`, one with a known field of the wrong type, and one with a `__proto__` key | P (mirror: that `updates` is `ignored`, the unknown key dropped) + the client's tolerant decoder: the unknown `t` and the wrong type are refused; `__proto__` is removed (`dropped: ["/__proto__"]`) and no prototype changes | integration (`packages/bridge/test/security/tolerant_bounds_test.ts`) |
+| S49 | Herdr's listing literal with no Herdr version known; the same literal plus one space; the literal from a folder whose profile enables E14 without pinning it, or enables E4 only; a user profile that pins it without enabling E14 | P (E14 by hash and row, [PROFILES.md](PROFILES.md) §7): the first is the native listing, the next three are refused; the last profile does not load (a literal's row must be enabled), so its folder gets `default` | integration (`packages/bridge/test/security/literal_hash_only_test.ts`) |
 
-Regression rule: any Deno upgrade re-runs `deno task test:security`; any macOS upgrade re-runs the Seatbelt derivation check (zero denials for benign, S03/S36 still blocked) and `deno task test:security` (S38–S41, S43 and S44 still blocked, the probe scan still exits 0).
+Regression rule: any Deno upgrade re-runs `deno task test:security`; any macOS upgrade re-runs the Seatbelt derivation check (zero denials for benign, S03/S36 still blocked) and `deno task test:security` (S38–S41, S43, S44 and S46 still blocked, the probe scan still exits 0).
 
 ---
 
@@ -423,6 +479,45 @@ Regression rule: any Deno upgrade re-runs `deno task test:security`; any macOS u
   folder, even under `~/**`, nothing through a link that leaves its declared folders, and writes nothing through a link
   that leaves its cache folder; each gets `EPERM`. A declared read that resolves outside `~` is refused when the call
   is decided. Without a sandbox (`insecure-no-sandbox`) no declared script runs: E1 is refused.
+- **Herdr's literals by hash alone (accepted; S49, [PROFILES.md](PROFILES.md) §7).** A pinned `sh -c` literal runs on
+  every Herdr version, not only on versions listed as shipping it. Trusted: the profile's pin (a bridge-owned file or
+  a 0600 user profile) and SHA-256. Checked as before: the exact bytes, the row enabled in the folder's profile, every
+  argument check of E14 and E15. No pin, one different byte, the row not enabled or the `default` profile refuse. A
+  mod gains nothing: it cannot run another literal, and the native listing never starts a shell. Accepted: a Herdr
+  release in which the same script means something else is no longer stopped by its version number; the listing
+  still answers only what that exact script prints.
+- **Module surface from Herdr's declarations (accepted; S46, §1.2).** The bridge parses two app home files and writes
+  modules the hosts load. The files have the same writer as the mods (whoever can write the app home), and the
+  generated code runs only inside the host sandbox, where mod code already runs; the host gains one read-only tree
+  with no secret and no new permission. Residual: a parser fault could carry declared text into generated code; the
+  closed grammar, the name and specifier patterns, JSON string literals, index file names and the fallback to the
+  static config bound it.
+- **Unknown Herdr properties reach mods (accepted; S48).** `updates()` and `window()` keep properties the protocol
+  does not declare, each at most 64 KiB of JSON; the 1 MiB mirror body and the 4 MiB control line stay. They reach only
+  mod code in the hosts; no policy decision reads them (the bridge reads only `updates().app.version`). Known fields
+  keep their types, and an unknown top-level mirror key is still dropped. Devices: the client removes properties it
+  does not know before it applies or caches a message, so nothing unknown is stored or rendered; an unknown `t` or a
+  wrong type is still refused. Behaviour change: a page no longer stops updating on a newer bridge's message.
+- **Automatic `herdr-shipped` for Herdr's own copies (accepted; S47, [PROFILES.md](PROFILES.md) §5).** A folder no
+  profile names gets `herdr-shipped` while `<appHome>/installed.json` lists it and its files match. Trusted:
+  `installed.json` and the folder's bytes, both writable only by whoever can write the app home; a mod in a host
+  cannot write either. The grant is not wider than before: naming a folder `files` already gets `herdr-shipped` with
+  no content check, and an explicit `folders` entry always wins. The checks of one folder run in the order they were
+  asked for, so a check that finishes late (a slow read of a changed folder) never replaces the result of a newer one.
+  Weak point: Herdr's hash is 64-bit FNV-1a, which is not collision-resistant, so a file crafted to match a listed hash
+  passes; its author needs write access to the folder, which already yields the profile by name. Accepted: a mod a
+  future Herdr ships gets rows E4, E5, E6, E7, E11, E14, E17 and device overlays without review; call shapes no row
+  describes stay refused, and for such a mod they show on devices as blocked.
+- **What devices may read about the running Herdr.** `hello.compat.drift` (not shown, still sent) names files, mod
+  folders and commands only when the name matches `^[A-Za-z0-9_][A-Za-z0-9._:-]{0,127}$`; any other string is counted
+  (`and 3 more`, `2 not shown`). What is blocked (`compat` message, banner) names a mod folder only when it matches
+  `^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$` (else no entry), a method or a program given by bare name only when it matches
+  `^[A-Za-z0-9._:+-]{1,64}$` (a program given by path is never named, not even its last part), a command only in
+  Herdr's `<area>.<name>` form, and an API a host reports as unsupported
+  (`error {where: "unknown-api"}`, attributed to the folder of the connection it arrived on) only as `<module>.<name>`
+  with a module specifier of the declaration grammar (§1.2) and an identifier, optionally `.` and one more; others are
+  counted or shown as "an API", never named. No detail holds a path ([COMPATIBILITY.md](COMPATIBILITY.md) §4).
+  `herdr-relay doctor` uses the same filters.
 
 Seatbelt availability on this Mac (measured 2026-11-09): `sandbox-exec -p '(version 1)(allow default)' /usr/bin/true` → exit
 0; `(deny default)(allow process-exec)(allow file-read*)` → exit 0; `(deny default)` → `execvp … Operation not

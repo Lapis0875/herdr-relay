@@ -10,7 +10,9 @@
  *   envelope answers 400 with JSON Pointers — not JSON, not an object, `relayMod` missing or invalid, over the size.
  *   Each other key of {@link MIRROR_POST_SCHEMA} loses the properties a closed protocol schema does not declare (a
  *   newer Herdr's fields, `pruneToSchema`) and is applied when it then validates; one that still does not is ignored
- *   alone. Unknown top-level keys (a newer mod) are dropped. The 200 answer lists the removed properties' pointers
+ *   alone. `updates` and `window` are open objects (U4): the properties a newer Herdr adds stay and reach the mod
+ *   hosts, so each is ignored when its JSON is over {@link MIRROR_OPEN_VALUE_MAX_BYTES}. Unknown top-level keys (a
+ *   newer mod) are dropped. The 200 answer lists the removed properties' pointers
  *   (`dropped`, at most {@link MAX_REPORTED_DROPPED}) and the `ignored` keys; each distinct set is logged once. `window`
  *   may be null (Herdr 0.1.18 without a window): no window state. A body equal to the last one only refreshes
  *   freshness.
@@ -65,6 +67,7 @@ import mirrorMod from "../../../mods/herdr-relay-mirror/mod.json" with { type: "
 import { compareVersions } from "./compat/pins.ts";
 import { messageOf } from "./core/errors.ts";
 import type { MirrorSnapshot } from "./herdr/mod.ts";
+import { utf8Length } from "./policy/hub.ts";
 import { BodyError, json, readJsonObject, type Route, text } from "./server/mod.ts";
 
 /** Mount-relative path of the endpoint. */
@@ -73,6 +76,8 @@ export const MIRROR_PATH = "/mirror";
 export const MIRROR_STALE_MS = 30_000;
 /** Largest POST body (a real snapshot is ~100 KB: commands, keys, fonts, layout, shared, release notes). */
 export const MIRROR_BODY_MAX_BYTES = 1024 * 1024;
+/** Largest `updates` and `window` value (UTF-8 bytes of its JSON): they keep the properties the protocol does not name. */
+export const MIRROR_OPEN_VALUE_MAX_BYTES = 64 * 1024;
 /** `<appHome>`-relative folder of the snapshot cache. */
 export const MIRROR_CACHE_DIR = "data/herdr-relay";
 /** The snapshot cache, in {@link MIRROR_CACHE_DIR}. */
@@ -221,8 +226,9 @@ const ENVELOPE_SCHEMA: JsonObject = {
  * Reads a POST body (or the cached snapshot) tolerantly. Errors only for the envelope (not an object, `relayMod`
  * missing or invalid). Every other key of {@link MIRROR_POST_SCHEMA} is pruned against its schema (`pruneToSchema`:
  * properties a closed protocol schema does not declare go) and kept when it then validates; one that still does not
- * is `ignored` (left out of `post`). An unknown top-level key is dropped. `dropped` holds the JSON Pointers of every
- * removed property of the kept keys and of the unknown keys, in document order.
+ * is `ignored` (left out of `post`). `updates` or `window` over {@link MIRROR_OPEN_VALUE_MAX_BYTES} is `ignored` unread.
+ * An unknown top-level key is dropped. `dropped` holds the JSON Pointers of every removed property of the kept keys
+ * and of the unknown keys, in document order.
  */
 export function readMirrorPost(value: unknown): MirrorReading {
   const errors = validateJson(ENVELOPE_SCHEMA, value, definition);
@@ -236,6 +242,10 @@ export function readMirrorPost(value: unknown): MirrorReading {
     const at = jsonPointer("", key);
     if (!Object.hasOwn(POST_PROPERTIES, key)) {
       dropped.push(at);
+      continue;
+    }
+    if ((key === "updates" || key === "window") && utf8Length(JSON.stringify(raw)) > MIRROR_OPEN_VALUE_MAX_BYTES) {
+      ignored.push({ key, errors: [{ path: at, message: `over ${MIRROR_OPEN_VALUE_MAX_BYTES} bytes` }] });
       continue;
     }
     const schema = POST_PROPERTIES[key] as JsonObject;

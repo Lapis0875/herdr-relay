@@ -14,7 +14,7 @@ const windowInfo = {
   fullscreen: false,
   active: true,
   visible: false,
-};
+} as const;
 const focused = { space: "s", tab: "t", pane: "p", terminal: null, shown: null, agent: null, cwd: null };
 
 Deno.test("pruneToSchema preserves input and returns document-order pointers through refs, arrays and anyOf", () => {
@@ -62,11 +62,16 @@ Deno.test("mirror logs equivalent partial sets once despite document key order",
   await Deno.mkdir(`${app}/data/herdr-relay`, { recursive: true });
   await Deno.mkdir(state);
   const logs: string[] = [];
+  const received: MirrorSnapshot[] = [];
   const endpoint = await MirrorEndpoint.start({
     appHome: app,
     stateDir: state,
     port: 7781,
-    sink: { mirror: () => {} },
+    sink: {
+      mirror: (snapshot) => {
+        if (snapshot) received.push(snapshot);
+      },
+    },
     log: (line) => logs.push(line),
   });
   try {
@@ -99,14 +104,16 @@ Deno.test("mirror logs equivalent partial sets once despite document key order",
       futureA: true,
       relayMod: "1.0.0",
     });
+    assertEquals(received[0].window, { ...windowInfo, future: true });
+    assertEquals(received[1].window, { ...windowInfo, future: true });
     assertEquals(
       first.dropped,
-      ["/futureA", "/window/future", "/futureB"],
+      ["/futureA", "/futureB"],
       "first response preserves dropped document order",
     );
     assertEquals(
       second.dropped,
-      ["/futureB", "/window/future", "/futureA"],
+      ["/futureB", "/futureA"],
       "second response preserves dropped document order",
     );
     assertEquals(first.ignored, ["panes", "focused"], "first response preserves ignored key order");
@@ -245,6 +252,11 @@ Deno.test("cached future fields load stale; relay host window remains visible", 
         "bridge-built host window is visible even when Mac window is hidden",
       );
       assertEquals(source.hostState("probe", null).window.active, true, "relay window stays active");
+      const updates = JSON.parse(await Deno.readTextFile("packages/protocol/samples/shapes/HostState.json")).updates;
+      Object.assign(updates.app, { available: "0.1.22", downloading: true, error: null, future: "app" });
+      Object.assign(updates, { mode: "notify", off_because: null, check_failed: false, future: { flag: true } });
+      source.mirror({ fresh: true, updates });
+      assertEquals(source.hostState("probe", null).updates, updates);
     } finally {
       source.close();
     }

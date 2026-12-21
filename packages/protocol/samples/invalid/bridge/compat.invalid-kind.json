@@ -1,0 +1,9 @@
+{
+  "t": "compat",
+  "compat": {
+    "herdrVersion": "0.1.21",
+    "tested": true,
+    "drift": [],
+    "impact": [{ "kind": "unknown", "detail": "Unavailable" }]
+  }
+}

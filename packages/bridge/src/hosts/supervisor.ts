@@ -3,19 +3,22 @@
  * started under the platform's sandbox provider (`sandbox.ts`; on macOS Seatbelt, `seatbelt.ts`) as
  *
  *   sandbox-exec -f <run>/seatbelt/<folder>.sb <deno> run --no-prompt --no-remote --no-npm --no-lock \
- *     --config=<modhost>/deno.json --allow-read=<folder>,<modhost> --allow-net=127.0.0.1:<ctlPort> \
+ *     --config=<surface>/deno.json --allow-read=<folder>,<modhost>,<surface> --allow-net=127.0.0.1:<ctlPort> \
  *     --v8-flags=--max-old-space-size=256 <modhost>/src/main.js <ctlPort> <folder>
  *
- * with the mod folder (real path) as working directory, a cleared environment (`DENO_DIR=<run>/deno-dir/<folder>`, fresh
- * per spawn; `NO_COLOR=1`; `TZ`), the spawn's token as the only stdin line, and stdout/stderr forwarded to the log.
+ * where `<surface>` is the module surface generated from Herdr's declarations (`surface.ts`, read-only), or, when there
+ * is none, `--config=<modhost>/deno.json --allow-read=<folder>,<modhost>`; with the mod folder (real path) as working
+ * directory, a cleared environment (`DENO_DIR=<run>/deno-dir/<folder>`, fresh per spawn; `NO_COLOR=1`; `TZ`), the
+ * spawn's token as the only stdin line, and stdout/stderr forwarded to the log.
  *
  * Copies drive the lifecycle: the first `create` of a folder's copy starts its host; a folder left without copies is
- * stopped after 30 s. Start: realpath, symlink audit (a refused folder does not start), profile, spawn, `hello`
- * (≤ 5 s), `boot`, `loaded` (≤ 10 s), then `create` of every copy with its persisted `localStorage`. Running: `ping`
- * every 2 s; no `pong` for 3 ping intervals → SIGKILL; heap over 200 MiB → restart when idle. Any exit nobody asked
- * for (crash, OOM exit 133, self-kill, watchdog) restarts after 0 s, 1 s, 5 s, 30 s; more than 5 within 10 min →
- * `failed`, retried every 5 min. A change in the mod folder (500 ms debounce) restarts the host gracefully and clears
- * that history. `state` pushes are debounced (16 ms).
+ * stopped after 30 s. Start: realpath, symlink audit (a refused folder does not start), `beforeLaunch`, the current
+ * surface, profile, spawn, `hello` (≤ 5 s), `boot`, `loaded` (≤ 10 s), then `create` of every copy with its persisted
+ * `localStorage`. Running: `ping` every 2 s; no `pong` for 3 ping intervals → SIGKILL; heap over 200 MiB → restart
+ * when idle. Any exit nobody asked for (crash, OOM exit 133, self-kill, watchdog) restarts after 0 s, 1 s, 5 s, 30 s;
+ * more than 5 within 10 min → `failed`, retried every 5 min. A change in the mod folder (500 ms debounce) restarts the
+ * host gracefully and clears that history; so does {@link HostSupervisor.restartAll} for every host (a new surface).
+ * `state` pushes are debounced (16 ms).
  *
  * Trust: every message is attributed to the folder of the connection it arrived on; a `copy` of another folder is
  * logged `forged-<t>-ignored` and dropped. `storage.set` is answered here; every other RPC goes to `handlers.rpc`.
@@ -57,6 +60,7 @@ import { symlinkAudit, symlinkAuditMessage } from "../policy/symlink.ts";
 import { type ControlConnection, type ControlPeer, ControlServer, mintToken } from "./control.ts";
 import type { Sandbox, SandboxRun } from "./sandbox.ts";
 import { FolderStorage, StorageRefusal } from "./storage.ts";
+import type { SurfaceDir } from "./surface.ts";
 
 /** Timeouts, intervals and thresholds of the lifecycle (SECURITY.md §1.6). */
 export interface SupervisorLimits {
@@ -111,6 +115,8 @@ export const HOST_HEAP_MIB = 256;
 const LOG_LINE_MAX = 2000;
 /** Longest device-visible reason taken from a host's load error. */
 const REASON_MAX = 300;
+/** The start of a `failed` reason when the mod's main.js threw or failed to link while loading. */
+export const LOAD_FAILED = "main.js failed to load: ";
 
 /** One host process of a folder; `generation` grows with every spawn (handler ids and trees of older ones are void). */
 export interface HostRef {
@@ -179,6 +185,16 @@ export interface SupervisorOptions {
    * pass a function that returns known tokens.
    */
   mintToken?: () => string;
+  /**
+   * The module surface hosts start on (`surface.ts` {@link SurfaceDir}), read at every spawn; null or absent: the
+   * static `<modhost>/deno.json`. Its directory is added to the host's read permission and to its sandbox's read trees.
+   */
+  surface?: () => SurfaceDir | null;
+  /**
+   * Runs before every spawn, after the symlink audit, with the folder's name and real path (the bridge verifies
+   * shipped folders here, so `profileOf` answers for what is on disk). A rejection fails the start like any error.
+   */
+  beforeLaunch?: (folder: string, real: string) => Promise<void>;
 }
 
 /** A snapshot of one folder's host, for diagnostics and tests. */
@@ -207,6 +223,9 @@ interface Context {
   profileOf(folder: string): string | undefined;
   /** Mints the token of one spawn. */
   readonly mintToken: () => string;
+  /** The module surface of the next spawn; null: `<modhost>/deno.json`. */
+  surface(): SurfaceDir | null;
+  readonly beforeLaunch: ((folder: string, real: string) => Promise<void>) | null;
   readonly control: ControlServer;
   /** Absolute roots → device-safe labels (longest first). */
   readonly redactions: readonly (readonly [string, string])[];
@@ -340,6 +359,8 @@ export class HostSupervisor {
       policyLog: options.policyLog ?? null,
       profileOf: (folder) => options.profileOf?.(folder),
       mintToken: options.mintToken ?? mintToken,
+      surface: () => options.surface?.() ?? null,
+      beforeLaunch: options.beforeLaunch ?? null,
       control,
       redactions,
       stateFor: options.stateFor,
@@ -445,6 +466,14 @@ export class HostSupervisor {
     this.#hosts.get(folder)?.restart("restart requested");
   }
 
+  /**
+   * Restarts every folder's host that is wanted (running, starting, restarting or `failed`) gracefully, clearing its
+   * exit history; each spawn reads the current surface again (the bridge calls it when Herdr's declarations change).
+   */
+  restartAll(reason: string): void {
+    for (const host of this.#hosts.values()) host.restart(reason);
+  }
+
   /** Bridge exit: `exit` to every host, SIGKILL after the grace time, storage flushed, profiles and DENO_DIRs removed. */
   async stop(): Promise<void> {
     if (this.#ctx.stopped) return;
@@ -480,6 +509,8 @@ class FolderHost {
   #rejects: number[] = [];
   #wanted = false;
   #launching: Promise<void> | null = null;
+  /** A restart asked for while a spawn was in progress, run when that launch settles. */
+  #restartPending: string | null = null;
   #retry: Timer | undefined;
   #idle: Timer | undefined;
   #watcher: Deno.FsWatcher | null = null;
@@ -549,13 +580,18 @@ class FolderHost {
 
   restart(reason: string): void {
     if (!this.#wanted || this.#ctx.stopped) return;
+    const inst = this.#instance;
+    if (inst === null && this.#launching !== null) {
+      // The spawn in progress may already have read what changed (the surface, the folder): restart once it settles.
+      this.#restartPending = reason;
+      return;
+    }
     this.#ctx.log(`${this.folder}: ${reason}; restarting`);
     this.#exits = [];
-    const inst = this.#instance;
     if (inst) {
       this.#setStatus("restarting", reason);
       this.#end(inst, { kind: "restart", reason }, true);
-    } else if (this.#launching === null) {
+    } else {
       this.#clearRetry();
       void this.#launch();
     }
@@ -617,6 +653,9 @@ class FolderHost {
       },
     ).finally(() => {
       this.#launching = null;
+      const pending = this.#restartPending;
+      this.#restartPending = null;
+      if (pending !== null) this.restart(pending);
     });
     return this.#launching;
   }
@@ -649,8 +688,13 @@ class FolderHost {
       }
       throw new LaunchRefusal(reason);
     }
+    if (ctx.beforeLaunch !== null) await ctx.beforeLaunch(folder, real);
+    // Read once: a refresh during the rest of the spawn does not split one host between two surfaces.
+    const surface = ctx.surface();
     // Deno splits permission lists on commas.
-    if (real.includes(",") || ctx.modhost.includes(",")) throw new LaunchRefusal(`mods/${folder}: a path contains ","`);
+    if ([real, ctx.modhost, surface?.dir ?? ""].some((p) => p.includes(","))) {
+      throw new LaunchRefusal(`mods/${folder}: a path contains ","`);
+    }
     this.#storage ??= await FolderStorage.open(ctx.stateDir, folder, ctx.log);
     // The bridge creates it through `<run>` as given; the host (and its sandbox) get its real path.
     const denoDir = join(ctx.run, "deno-dir", folder);
@@ -666,8 +710,8 @@ class FolderHost {
       "--no-remote",
       "--no-npm",
       "--no-lock",
-      `--config=${join(ctx.modhost, "deno.json")}`,
-      `--allow-read=${real},${ctx.modhost}`,
+      `--config=${surface?.config ?? join(ctx.modhost, "deno.json")}`,
+      `--allow-read=${real},${ctx.modhost}${surface ? `,${surface.dir}` : ""}`,
       `--allow-net=127.0.0.1:${port}`,
       `--v8-flags=--max-old-space-size=${HOST_HEAP_MIB}`,
       join(ctx.modhost, "src", "main.js"),
@@ -679,6 +723,7 @@ class FolderHost {
         name: folder,
         folder: real,
         modhost: ctx.modhost,
+        surface: surface?.dir ?? null,
         denoDir: denoDirReal,
         ctlPort: port,
         denoArgs: flags,
@@ -844,7 +889,7 @@ class FolderHost {
     let line = error.split("\n")[0];
     for (const [root, label] of this.#ctx.redactions) line = line.replaceAll(root, label);
     if (line.length > REASON_MAX) line = `${line.slice(0, REASON_MAX)}…`;
-    this.#end(inst, { kind: "load-failed", reason: `main.js failed to load: ${line}` }, true);
+    this.#end(inst, { kind: "load-failed", reason: `${LOAD_FAILED}${line}` }, true);
   }
 
   #loaded(inst: Instance, ref: HostRef): void {

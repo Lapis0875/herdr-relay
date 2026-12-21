@@ -84,8 +84,8 @@ D2Coding 1.4.0 — OFL-1.1 (packages/web/public/fonts/D2Coding/OFL.txt)
   with Reserved Font Names D2Coding and D2Coding-Bold.
 
 
-4. Test fixtures (Herdr 0.1.14, 0.1.15, 0.1.16 and 0.1.20, cockpit)
--------------------------------------------------------------------
+4. Test fixtures (Herdr 0.1.14, 0.1.15, 0.1.16, 0.1.20 and 0.1.21, cockpit)
+---------------------------------------------------------------------------
 
 Used by the tests only, except the program table below; nothing else here is
 served to devices or installed.
@@ -93,14 +93,16 @@ served to devices or installed.
 Herdr shipped mods, layouts, themes, frame images, icons, keys, programs and
 herdr.d.ts — Apache-2.0
   © Herdr contributors. Unmodified copies from
-  https://github.com/herdrdev/herdr-app, tag v0.1.20
-  (commit 4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e).
+  https://github.com/herdrdev/herdr-app, tag v0.1.21
+  (commit 4e6c8b3b3a146925aeae9069d4c06d328c2c44a1).
   Where: fixtures/generic-home/ (file list and SHA-256 in MANIFEST.json,
   attribution in NOTICE.md, license in fixtures/generic-home/LICENSE),
-  fixtures/contract/0.1.20/ (herdr.d.ts, keys.json, installed.json and the
+  fixtures/contract/0.1.21/ (herdr.d.ts, keys.json, installed.json and the
   `herdr-app commands` capture), fixtures/herdr-app-commands.json, and the
   trees recorded from rendering those mods (fixtures/trees/generic/).
-  The same files from tag v0.1.16
+  The same files from tag v0.1.20
+  (commit 4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e): fixtures/contract/0.1.20/,
+  from tag v0.1.16
   (commit 034f8b85f7e6bb71f8ff55cb4a80c548b2578c0f): fixtures/contract/0.1.16/,
   from tag v0.1.15
   (commit 9950887361af3ba218b9ce7a347cb8ec7b66c71d): fixtures/contract/0.1.15/,
@@ -111,7 +113,7 @@ herdr.d.ts — Apache-2.0
 
 Herdr's built-in program table — Apache-2.0
   © Herdr contributors. defaults/programs.json at tag v0.1.16 (the same file
-  at tag v0.1.20), unmodified
+  at tags v0.1.20 and v0.1.21), unmodified
   apart from an added "$comment", in
   packages/bridge/src/herdr/programs.json: the bridge ships it to name and
   draw terminals as Herdr does (Herdr compiles the same file in).
@@ -121,7 +123,7 @@ gpui-kit.d.ts — Apache-2.0
   Where: fixtures/generic-home/gpui-kit.d.ts, one copy in each
   fixtures/generic-home/mods/<mod>/, fixtures/contract/0.1.14/gpui-kit.d.ts,
   fixtures/contract/0.1.15/gpui-kit.d.ts, fixtures/contract/0.1.16/gpui-kit.d.ts,
-  fixtures/contract/0.1.20/gpui-kit.d.ts.
+  fixtures/contract/0.1.20/gpui-kit.d.ts, fixtures/contract/0.1.21/gpui-kit.d.ts.
 
 Icons in fixtures/generic-home/icons/ and in the shipped mods
 (as described by fixtures/generic-home/icons/LICENSES.md):

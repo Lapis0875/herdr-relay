@@ -7,6 +7,7 @@
 import { useSyncExternalStore } from "react";
 import type {
   BridgeHello,
+  CompatStatus,
   DeviceClass,
   ElementNode,
   NodeProfile,
@@ -20,6 +21,9 @@ import type { DeviceView } from "./api.ts";
 
 /** The live state of a `snapshot`, minus its envelope (`patch.state` pointers address this object). */
 export type LiveState = Omit<Snapshot, "t" | "seq">;
+
+/** The bridge's `hello` as the app holds it: a `compat` message replaces `compat`, adding `impact`. */
+export type HeldHello = Omit<BridgeHello, "compat"> & { compat?: CompatStatus };
 
 /** Whether this browser may reach the bridge, and as whom. */
 export type Gate =
@@ -50,7 +54,7 @@ export type ShellPanel = "none" | "device";
 export interface AppState {
   gate: Gate;
   conn: Conn;
-  hello: BridgeHello | null;
+  hello: HeldHello | null;
   /** The bridge's ScreenGraph (`hello.screens`, then `patch.screens`). */
   graph: ScreenGraph | null;
   /** A navigation applied locally and not yet answered by the bridge. */

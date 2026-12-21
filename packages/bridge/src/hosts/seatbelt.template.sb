@@ -27,7 +27,9 @@
 (allow file-read* file-map-executable {{DENO_FILES}})
 {{DENO_LINK_RULES}}
 
-;; The mod host package (bridge-authored entry + shims) and the mod folder: the only trees the host reads.
+;; The mod host package (bridge-authored entry + shims), the mod folder and, when the bridge generated one, the
+;; module surface <run>/surface/<digest> (bridge-authored import map and modules from Herdr's declarations): the only
+;; trees the host reads.
 (allow file-read* {{READ_TREES}})
 
 ;; This host's throwaway DENO_DIR (caches/location_data cannot land anywhere shared).

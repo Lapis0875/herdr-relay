@@ -1,6 +1,6 @@
 {
   "$comment": [
-    "run() command classes (POLICY.md §2.4, D3). Seed: fixtures/herdr-app-commands.json (herdr-app commands, Herdr app 0.1.13, 71 names). 0.1.20: 80 names.",
+    "run() command classes (POLICY.md §2.4, D3). Seed: fixtures/herdr-app-commands.json (herdr-app commands, Herdr app 0.1.13, 71 names). 0.1.20: 80 names. 0.1.21: 81 names (app.download_update).",
     "Loaded and checked by packages/bridge/src/session/commands.ts: a name in two classes is an error; a name in none (and not a loaded mod's `<folder>.<command>`) is refused and logged.",
     "session: applied to the device's own session (navigator, layout clicks, focus, overlays); never sent to the Mac. Herdr: 'Selection, focus, zoom and settled state belong to this screen only'.",
     "structural: refused on devices with a toast; the value names the refusal text in `refusals`. Covers D3 structure plus commands that act on the Mac's own window, dialogs, clipboard or app lifecycle (POLICY.md §2.4 lists app.quit and window.* here). terminal.send_key is mac-window like terminal.paste: a mod could type into a shell around the exec policy.",
@@ -80,6 +80,7 @@
     "app.show_all": "mac-window",
     "app.quit": "mac-app",
     "app.update": "mac-app",
+    "app.download_update": "mac-app",
     "app.restart": "mac-app",
     "app.update_core": "mac-app"
   },

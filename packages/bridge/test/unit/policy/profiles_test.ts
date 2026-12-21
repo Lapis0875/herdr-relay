@@ -128,3 +128,24 @@ Deno.test("0.1.20 sheet mods use the shipped profile", async () => {
     assertEquals(profiles.profileFor(folder).id, "herdr-shipped", folder);
   }
 });
+
+Deno.test("verified shipped fallback preserves explicit and user profile precedence", async () => {
+  await Deno.mkdir(".tmp", { recursive: true });
+  const root = await Deno.makeTempDir({ dir: ".tmp", prefix: "profiles-shipped-" });
+  try {
+    const userDir = join(root, "profiles");
+    await Deno.mkdir(userDir);
+    const file = join(userDir, "user.json");
+    await Deno.writeTextFile(file, JSON.stringify({ id: "user-probe", folders: ["probe"] }));
+    await Deno.chmod(file, 0o600);
+    const profiles = await ProfileSet.load({ userDir, log: () => {} });
+    profiles.useShipped({ has: (folder) => ["worktree", "machine-add", "probe", "new-shipped"].includes(folder) });
+    assertEquals(profiles.profileFor("worktree").id, "herdr-shipped-worktree");
+    assertEquals(profiles.profileFor("machine-add").id, "herdr-shipped-machine-add");
+    assertEquals(profiles.profileFor("probe").id, "user-probe");
+    assertEquals(profiles.profileFor("new-shipped").id, "herdr-shipped");
+    assertEquals(profiles.profileFor("unknown").id, "default");
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

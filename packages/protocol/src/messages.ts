@@ -14,6 +14,7 @@
  *   it did; `look` (theme/settings/fonts changed after `hello`), `clipboard` (a mod's `write_to_clipboard`) and `sound`
  *   (a mod's `playSound`, played on the device its call came from);
  * - bridge `hello.compat` (COMPATIBILITY.md): the running Herdr against the contract herdr-relay pins per version;
+ *   bridge `compat`: that value with `impact` (what is blocked on devices), after `hello` and whenever it changes;
  * - client `layout` (set/reset this device's layout profile) and `ScreenGraph.overridden` (the nodes it resizes);
  * - client `push.test` (one test notification to this device's own push subscriptions, acked with what the push
  *   services answered).
@@ -40,14 +41,17 @@ import {
   boolean,
   decode,
   define,
+  definition,
   enumOf,
   integer,
   jsonObjectRef,
+  type JsonValue,
   literal,
   nullable,
   nullValue,
   number,
   object,
+  pruneToSchema,
   record,
   type Same,
   type Static,
@@ -115,17 +119,47 @@ export const CompatDriftSchema = define(
 );
 export type CompatDrift = Static<typeof CompatDriftSchema>;
 
+/** What a {@link CompatImpact} reports as blocked: unclassified commands, a mod that failed to load, a refused call. */
+export const COMPAT_IMPACT_KINDS = ["command", "mod-load", "mod-call"] as const;
+export type CompatImpactKind = (typeof COMPAT_IMPACT_KINDS)[number];
+
+/**
+ * One thing devices cannot do now with the running Herdr: `command` (commands herdr-relay has not classified yet, so
+ * it refuses them), `mod-load` (a mod Herdr ships did not load), `mod-call` (a mod Herdr ships made a call herdr-relay
+ * refuses); `folder` names the mod folder of the last two. `detail` is the line the banner lists.
+ */
+export const CompatImpactSchema = define("CompatImpact", () =>
+  object(
+    { kind: enumOf(COMPAT_IMPACT_KINDS), detail: string({ minLength: 1, maxLength: 300 }) },
+    { folder: string({ minLength: 1, maxLength: 128 }) },
+  ));
+export type CompatImpact = Static<typeof CompatImpactSchema>;
+
+const compatBase = {
+  herdrVersion: nullable(nonEmpty()),
+  tested: boolean(),
+  drift: array(CompatDriftSchema, { maxItems: 8 }),
+};
+const compatBanner = () => string({ minLength: 1, maxLength: 300 });
+
 /**
  * The running Herdr against the versions herdr-relay was tested with (COMPATIBILITY.md): `herdrVersion` (null: not
  * known yet), `tested` (a version herdr-relay pins contract files for), `drift` (surfaces that differ from the pins
- * of that version, else of the newest one), `banner` (what the device shows; present when untested or drifted).
+ * of that version, else of the newest one); devices show neither, `herdr-relay doctor` and the log do. `impact` (what
+ * is blocked on devices now, at most 8 entries) and `banner` (what the device shows) are present exactly when something
+ * is blocked. A `compat` message carries it whole; `hello` carries it without `impact` ({@link HelloCompatSchema}).
  */
-export const HelloCompatSchema = define("HelloCompat", () =>
-  object({
-    herdrVersion: nullable(nonEmpty()),
-    tested: boolean(),
-    drift: array(CompatDriftSchema, { maxItems: 8 }),
-  }, { banner: string({ minLength: 1, maxLength: 300 }) }));
+export const CompatStatusSchema = define(
+  "CompatStatus",
+  () => object(compatBase, { impact: array(CompatImpactSchema, { maxItems: 8 }), banner: compatBanner() }),
+);
+export type CompatStatus = Static<typeof CompatStatusSchema>;
+
+/**
+ * `hello.compat`: {@link CompatStatusSchema} without `impact`, which only a `compat` message carries. A page built
+ * before that message validates `hello` closed: it keeps showing `banner` and ignores the `compat` message.
+ */
+export const HelloCompatSchema = define("HelloCompat", () => object(compatBase, { banner: compatBanner() }));
 export type HelloCompat = Static<typeof HelloCompatSchema>;
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -376,7 +410,8 @@ const theme = () => record(string(), { description: "theme colour name → #rrgg
  * `resumed: true` answers a client `hello {session, since}` whose session continues: `seq` repeats `since`, the
  * messages sent after it follow (patches, view trees, overlays) and the client keeps what it holds. Otherwise (absent
  * or false) the client drops its views, overlays and live state; a `snapshot` and the `view.tree`s follow. `compat`
- * ({@link HelloCompatSchema}) is absent only while the bridge has not checked the running Herdr.
+ * ({@link HelloCompatSchema}: no `impact`, a `compat` message follows with it) is absent only while the bridge has not
+ * checked the running Herdr.
  */
 export const BridgeHelloSchema = define("BridgeHello", () =>
   object({
@@ -496,6 +531,15 @@ export const SoundSchema = define(
   () => object({ t: literal("sound"), src: string({ pattern: SOUND_SRC_PATTERN }) }),
 );
 
+/**
+ * The whole {@link CompatStatusSchema}, `impact` included: sent after `hello` when something is blocked on devices, and
+ * to every device again whenever the value changes; the client replaces `hello.compat` with it.
+ */
+export const CompatUpdateSchema = define(
+  "CompatUpdate",
+  () => object({ t: literal("compat"), compat: CompatStatusSchema }),
+);
+
 /** Every bridge → client text message, discriminated on `t`. */
 export const BridgeMessageSchema = define("BridgeMessage", () =>
   tagged("t", [
@@ -512,6 +556,7 @@ export const BridgeMessageSchema = define("BridgeMessage", () =>
     LookSchema,
     ClipboardTextSchema,
     SoundSchema,
+    CompatUpdateSchema,
   ]));
 export type BridgeMessage = Static<typeof BridgeMessageSchema>;
 export type BridgeHello = Static<typeof BridgeHelloSchema>;
@@ -528,6 +573,7 @@ export type Look = Static<typeof LookSchema>;
 /** Named apart from the DOM's `Clipboard`. */
 export type ClipboardText = Static<typeof ClipboardTextSchema>;
 export type Sound = Static<typeof SoundSchema>;
+export type CompatUpdate = Static<typeof CompatUpdateSchema>;
 
 export const BRIDGE_MESSAGE_TYPES = [
   "hello",
@@ -543,6 +589,7 @@ export const BRIDGE_MESSAGE_TYPES = [
   "look",
   "clipboard",
   "sound",
+  "compat",
 ] as const;
 const _bridgeTypesComplete: Same<(typeof BRIDGE_MESSAGE_TYPES)[number], BridgeMessage["t"]> = true;
 
@@ -557,6 +604,26 @@ export const decodeClientMessage = (text: string): Validation<ClientMessage> => 
 export const parseBridgeMessage = (value: unknown): Validation<BridgeMessage> => validate(BridgeMessageSchema, value);
 /** Parses and validates one bridge text frame. */
 export const decodeBridgeMessage = (text: string): Validation<BridgeMessage> => decode(BridgeMessageSchema, text);
+
+/**
+ * Parses and validates one bridge text frame, tolerating properties a newer bridge adds. A frame that validates comes
+ * back as it is with `dropped: []`. Only one that does not is pruned ({@link pruneToSchema}: properties a closed schema
+ * does not declare go, at any depth) and the pruned value validated; `dropped` holds the JSON Pointers of the removed
+ * properties. An unknown `t`, a missing property or a wrong type of a known one stays invalid.
+ */
+export function decodeBridgeMessageTolerant(text: string): Validation<BridgeMessage> & { dropped: string[] } {
+  let value: JsonValue;
+  try {
+    value = JSON.parse(text);
+  } catch (e) {
+    return { ok: false, errors: [{ path: "", message: `invalid JSON: ${(e as Error).message}` }], dropped: [] };
+  }
+  const strict = validate(BridgeMessageSchema, value);
+  if (strict.ok) return { ...strict, dropped: [] };
+  const pruned = pruneToSchema(BridgeMessageSchema.json, value, definition);
+  const r = validate(BridgeMessageSchema, pruned.value);
+  return r.ok ? { ...r, dropped: pruned.dropped } : { ...strict, dropped: [] };
+}
 
 /** Encodes a terminal binary frame: `[u32 channel, big-endian][bytes]`. */
 export function encodeTerminalFrame(channel: number, bytes: Uint8Array): Uint8Array {

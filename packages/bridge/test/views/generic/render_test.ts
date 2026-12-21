@@ -2,12 +2,15 @@ import { delay } from "@std/async";
 import { assert, assertEquals } from "@std/assert";
 import { resolve } from "@std/path";
 import { type JsonObject, type JsonValue, toElementTree } from "@herdr-relay/protocol";
+import { ImpactTracker } from "../../../src/compat/impact.ts";
 import { HostSupervisor } from "../../../src/hosts/supervisor.ts";
 import { layoutBlocks, paneHeaderFolders } from "../../../src/views/copies.ts";
 import type { HerdrData } from "../../../src/views/data.ts";
 import { ViewManager } from "../../../src/views/manager.ts";
 import { fixtureState } from "../../fixtures/state.ts";
 import { privateFixture } from "../../helpers/private_fixture.ts";
+/** The folders of the generic layouts rendered so far (by the tests below, in file order). */
+const rendered = new Set<string>();
 
 // Window-level drag-cancellation events are intentionally not reported by devices.
 const DEVICE_UNREPORTED_WINDOW_EVENTS = ["on_window_mouse_move", "on_window_mouse_up"];
@@ -135,6 +138,8 @@ async function renderLayout(name: string, appHome = "fixtures/generic-home", pri
   const state = fixtureState(appHome, ".tmp/fixture-home", name, "fixtures/generic-home");
   const shapes: Record<string, string[]> = {};
   const errors: string[] = [];
+  // Herdr 0.1.21's own mods must not call an API the host does not implement: no `unknown-api` report, so no banner.
+  const impact = new ImpactTracker({ shipped: () => true, onChange: () => {} });
   const trees = new Map<string, JsonValue>();
   const specs = layoutBlocks(state.layout);
   for (const folder of paneHeaderFolders(state.layout)) {
@@ -248,6 +253,7 @@ async function renderLayout(name: string, appHome = "fixtures/generic-home", pri
             handlers.tree?.(host, message);
           },
           error: (host, message) => {
+            impact.hostError(host.folder, "herdr-shipped", message);
             errors.push(`${host.folder}: ${message.where}: ${message.error}`);
             handlers.error?.(host, message);
           },
@@ -264,6 +270,8 @@ async function renderLayout(name: string, appHome = "fixtures/generic-home", pri
     await delay(750);
     assertEquals([...specs.keys()].filter((copy) => !trees.has(copy)), [], "copies without a rendered tree");
     assertEquals(errors, [], "modhost or conversion diagnostics");
+    assertEquals(impact.list(), [], "a shipped mod used an API herdr-relay does not support yet");
+    if (!privateRun) { for (const copy of trees.keys()) rendered.add(copy.split(":")[0]); }
     assert(trees.size > 0, "layout must render at least one mod");
     const dir = privateRun ? `fixtures/private/trees/${name}` : `fixtures/trees/generic/${name}`;
     const env = await Deno.permissions.query({ name: "env", variable: "HERDR_RELAY_UPDATE_TREES" });
@@ -321,6 +329,14 @@ privateFixture(
   "Seatbelt renders private layout",
   (home, config) => renderLayout(config.layout, home, config.skipFolders),
 );
+
+Deno.test("every folder the generic layouts rendered without an unknown-api report is a Herdr 0.1.21 shipped mod", () => {
+  const installed: Record<string, unknown> = JSON.parse(
+    Deno.readTextFileSync("fixtures/contract/0.1.21/installed.json"),
+  );
+  assert(rendered.size > 0);
+  assertEquals([...rendered].filter((folder) => !Object.hasOwn(installed, folder)), []);
+});
 
 // Git writes, machine changes, URL opening and remote worktree forms need interaction.
 // Their allow/refusal variants are covered by the T49 policy tests, not these initial renders.

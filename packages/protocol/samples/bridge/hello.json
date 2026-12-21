@@ -98,6 +98,6 @@
       { "surface": "herdr.d.ts", "detail": "herdr.d.ts differs from Herdr 0.1.14's" },
       { "surface": "commands", "detail": "1 command herdr-relay does not classify, refused on devices: tab.pin" }
     ],
-    "banner": "Herdr 0.1.15 is newer than herdr-relay was tested with (0.1.14)."
+    "banner": "Herdr 0.1.15: 1 command not available on devices yet: tab.pin"
   }
 }

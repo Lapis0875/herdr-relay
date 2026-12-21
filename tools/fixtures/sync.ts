@@ -105,14 +105,9 @@ if (check) {
     if (await digest("SHA-1", blob) !== item.sha) throw new Error(`Upstream blob mismatch: ${item.path}`);
     entries.push([item.path === "LICENSE" ? "LICENSE" : item.path.slice(9), bytes]);
   }
+  // The shipped mods and layouts are whatever the tag has; `contract:update` reports a mod no profile covers.
   const mods = new Set(entries.map(([path]) => /^mods\/([^/]+)\//.exec(path)?.[1]).filter((x): x is string => !!x));
-  // Herdr 0.1.19 added the three `sheet-*` mods its `main` layout shows.
-  const expected = [
-    ..."agents changes confirm files help machine-add menu new-menu pane peek picker prompt spaces tabs terminals-bar terminals-pane toast win98 workspace-chrome workspace-status worktree"
-      .split(" "),
-    ...(byVersion(tag.slice(1), "0.1.19") >= 0 ? ["sheet-pane", "sheet-side", "sheet-tabs"] : []),
-  ];
-  if (JSON.stringify([...mods].sort()) !== JSON.stringify(expected.sort())) throw new Error("Unexpected shipped mods");
+  if (mods.size === 0) throw new Error("No shipped mods in the upstream tree");
   const dts = await Deno.readFile(new URL("gpui-kit.d.ts", contract));
   const herdr = await Deno.readFile(new URL("herdr.d.ts", contract));
   const upstreamHerdr = entries.find(([path]) => path === "herdr.d.ts")?.[1];
@@ -121,10 +116,9 @@ if (check) {
   }
   entries.push(["gpui-kit.d.ts", dts]);
   for (const mod of mods) entries.push([`mods/${mod}/gpui-kit.d.ts`, dts]);
-  for (const name of ["main", "terminals", "win98"]) {
-    if (!entries.some(([p]) => p === `layouts/${name}.json`)) throw new Error(`Missing ${name} layout`);
-    entries.push([`layouts/.state/${name}.json`, encoder.encode('{"nodes":{}}\n')]);
-  }
+  const layouts = entries.map(([p]) => /^layouts\/([^/]+)\.json$/.exec(p)?.[1]).filter((x): x is string => !!x);
+  if (!layouts.includes("main")) throw new Error("Missing main layout");
+  for (const name of layouts) entries.push([`layouts/.state/${name}.json`, encoder.encode('{"nodes":{}}\n')]);
   entries.push(["settings.json", encoder.encode("{}\n")]);
   entries.push([
     "NOTICE.md",

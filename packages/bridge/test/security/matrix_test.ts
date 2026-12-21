@@ -8,6 +8,7 @@ import { prepareLink } from "./git_link.ts";
 // Unit-owned rows: S04, S06, S08, S09, S11–S16, S30, S31 (T23),
 // S33 (T25), S34 (T26). S10 also requires the separate bridge flags test.
 // S32 has a separate production-flags subprocess test.
+// S46–S49 are exercised in the surface, shipped-profile, tolerant-bounds and literal-hash security tests.
 const rows = [
   ["S01", "Deno flags: state file"],
   ["S02", "Deno flags: dynamic import of secret module"],

@@ -8,8 +8,8 @@ security problem, do not open an issue: follow [SECURITY.md](SECURITY.md).
 - macOS (the mod sandbox and the security tests need `sandbox-exec`).
 - [Deno](https://deno.com) **2.9 or newer**. It is the only toolchain: no Node, no npm scripts. Dependencies are pinned
   in `deno.json` and locked in `deno.lock`, which is frozen.
-- Herdr 0.1.20 (or 0.1.16, 0.1.15, 0.1.14) and `hc` on `PATH`, only for the live tests and for running the bridge
-  against your own window.
+- Herdr 0.1.21 (or 0.1.20, 0.1.16, 0.1.15, 0.1.14) and `hc` on `PATH`, only for the live tests and for running the
+  bridge against your own window.
 
 ```sh
 deno install --frozen     # fetch the locked dependencies; never rewrites deno.lock
@@ -37,7 +37,7 @@ Opt-in: `deno task test:core` talks to the Herdr core on your Mac (read-only met
 
 ## Fixtures
 
-- `fixtures/generic-home/` is an unmodified copy of Herdr 0.1.20's shipped mods and defaults. Do not edit it; check it
+- `fixtures/generic-home/` is an unmodified copy of Herdr 0.1.21's shipped mods and defaults. Do not edit it; check it
   with `deno run --allow-read=fixtures tools/fixtures/sync.ts --check`. Pinning another Herdr version goes through
   `deno task contract:update` ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §5).
 - `fixtures/trees/` holds recorded render trees; regenerate them with `deno task test:views:update` and review the
@@ -48,10 +48,11 @@ Opt-in: `deno task test:core` talks to the Herdr core on your Mac (read-only met
 
 ## Profiles for your own mods
 
-A mod folder that no profile names can render, read its own files and the space folders, and run nothing. To let a
-mod run commands or read more, write a policy profile: [docs/PROFILES.md](docs/PROFILES.md) covers the fields, what a
-profile cannot do, and how to test one. A profile for a published mod is a welcome contribution; include a link to the
-mod and the test from PROFILES.md §9.
+A mod folder that no profile names can render, read its own files and the space folders, and run nothing (Herdr's own
+unedited copies of its shipped mods get the built-in `herdr-shipped` profile instead). To let a mod run commands or read
+more, write a policy profile: [docs/PROFILES.md](docs/PROFILES.md) covers the fields, what a profile cannot do, and how
+to test one. A profile for a published mod is a welcome contribution; include a link to the mod and the test from
+PROFILES.md §9.
 
 ## Pull requests
 

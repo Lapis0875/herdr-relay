@@ -1316,6 +1316,29 @@
             },
             "updates": {
               "type": "boolean"
+            },
+            "available": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "downloading": {
+              "type": "boolean"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -1323,7 +1346,9 @@
             "ready",
             "updates"
           ],
-          "additionalProperties": false
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
         },
         "notes": {
           "type": "array",
@@ -1393,7 +1418,9 @@
               "items",
               "spotlight"
             ],
-            "additionalProperties": false
+            "additionalProperties": {
+              "$ref": "#/$defs/JsonValue"
+            }
           }
         },
         "core": {
@@ -1450,7 +1477,9 @@
             "updating",
             "error"
           ],
-          "additionalProperties": false
+          "additionalProperties": {
+            "$ref": "#/$defs/JsonValue"
+          }
         },
         "checked": {
           "anyOf": [
@@ -1467,6 +1496,22 @@
         },
         "checking": {
           "type": "boolean"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "off_because": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "check_failed": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1477,7 +1522,9 @@
         "checks",
         "checking"
       ],
-      "additionalProperties": false
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      }
     },
     "WindowInfo": {
       "type": "object",
@@ -1519,7 +1566,9 @@
         "fullscreen",
         "active"
       ],
-      "additionalProperties": false
+      "additionalProperties": {
+        "$ref": "#/$defs/JsonValue"
+      }
     }
   }
 }

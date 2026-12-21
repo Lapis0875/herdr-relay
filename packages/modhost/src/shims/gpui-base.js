@@ -287,8 +287,10 @@ let scrollSeq = 0;
  * rendering now (the tree it is building carries the request). `track_scroll(handle)` records the handle id, or
  * `{handle, scroll_to: {seq, …request}}` while a request is kept, read when the tree is serialised
  * (`lateHostObjects`), so a request made later in the same render reaches it. Every tree keeps the latest request; a
- * device carries it out once per `seq`, after layout (PROTOCOL.md "Scroll requests"). `release()` returns true; after
- * it every use throws, `release()` included.
+ * device carries it out once per `seq`, after layout (PROTOCOL.md "Scroll requests"). The position (gpui-kit
+ * `ScrollPosition`: `offset()`, `content_size()`, `viewport_size()`) is zero, a fresh object per call: one host serves
+ * every device's copy and none of their layouts reaches it. `release()` returns true; after it every use throws,
+ * `release()` included.
  */
 function scrollHandle(kind, methods) {
   const owner = currentStore()?.copy ?? null;
@@ -305,6 +307,18 @@ function scrollHandle(kind, methods) {
   };
   const { id, obj } = retained(kind, {
     ...methods(ask),
+    offset() {
+      use(`${kind}.offset()`);
+      return { x: 0, y: 0 };
+    },
+    content_size() {
+      use(`${kind}.content_size()`);
+      return { width: 0, height: 0 };
+    },
+    viewport_size() {
+      use(`${kind}.viewport_size()`);
+      return { width: 0, height: 0 };
+    },
     release() {
       use(`${kind}.release()`);
       released = true;

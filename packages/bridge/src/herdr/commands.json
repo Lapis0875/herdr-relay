@@ -1,6 +1,6 @@
 {
   "$comment": [
-    "Herdr's commands() list: `herdr-app commands` output (fixtures/contract/0.1.20/herdr-app-commands.json, Herdr app 0.1.20, 80 commands).",
+    "Herdr's commands() list: `herdr-app commands` output (fixtures/contract/0.1.21/herdr-app-commands.json, Herdr app 0.1.21, 81 commands).",
     "Served while the mirror mod (D5) has not reported the live list; their classes are in ../policy/commands.json. Regenerate both from a new `herdr-app commands` capture."
   ],
   "commands": [
@@ -789,7 +789,12 @@
     {
       "name": "app.check_updates",
       "args": [],
-      "about": "Look for a newer Herdr and herdr-core now."
+      "about": "Look for a newer Herdr and herdr-core now, even when automatic checks are off."
+    },
+    {
+      "name": "app.download_update",
+      "args": [],
+      "about": "Download an available Herdr update and stage it for restart."
     },
     {
       "name": "app.update_core",

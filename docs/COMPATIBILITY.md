@@ -1,8 +1,11 @@
 # Herdr compatibility
 
-herdr-relay renders Herdr's own mods and runs their requests through a policy built from one Herdr release's code.
-When Herdr changes, the bridge notices by comparing the running Herdr with **contract pins**. It reports any
-difference to devices and to `herdr-relay doctor`, and it never widens what mods may do.
+herdr-relay renders Herdr's own mods and runs their requests through a policy reviewed against Herdr's releases. It
+keeps working on a Herdr release it was not tested with: the mod hosts export every name the running Herdr declares,
+data Herdr adds reaches the mods, and the device app applies messages from a newer bridge (§2). What it never does on
+its own is widen what mods may do: a new command or a new `exec`/`hc` call shape stays refused until a herdr-relay
+update classifies it. The bridge compares the running Herdr with its **contract pins** and reports any difference to
+`herdr-relay doctor` and its log; a device shows a banner only while something is blocked there (§4).
 
 Path shorthand: `bridge/` = `packages/bridge/src/`. Line numbers refer to the tree this document was written against.
 
@@ -10,36 +13,43 @@ Path shorthand: `bridge/` = `packages/bridge/src/`. Line numbers refer to the tr
 
 | Herdr app | Status in this tree | What a device sees |
 |---|---|---|
-| **0.1.20** | **tested**: pinned (`bridge/compat/pins.json`, generated from `fixtures/contract/0.1.20/`; shipped mods synced at tag `v0.1.20`, commit `4db83ff8e282`, `fixtures/generic-home/MANIFEST.json:2-3`) | no banner when nothing drifted |
-| 0.1.17 to 0.1.19 | supported, **not tested**: no contract pins and no E14 listing literal; their generated `gpui-kit.d.ts` can no longer be captured (§9) | banner `herdr-relay was not tested with Herdr <v> (tested: 0.1.14, 0.1.15, 0.1.16, 0.1.20).`; surfaces compared with 0.1.20's pins, the newest (§4); the `files` listing is refused |
-| **0.1.16** | **tested**: pinned (`bridge/compat/pins.json`, generated from `fixtures/contract/0.1.16/`; its shipped mods were synced at tag `v0.1.16`, commit `034f8b85f7e6`, until 0.1.20 replaced them in `fixtures/generic-home`) | no banner when nothing drifted; surfaces compared with 0.1.16's own pins |
-| **0.1.15** | **tested**: pinned (`bridge/compat/pins.json`, generated from `fixtures/contract/0.1.15/`; its shipped mods were synced at tag `v0.1.15`, commit `9950887361af`, until 0.1.16 replaced them in `fixtures/generic-home`) | no banner when nothing drifted; surfaces compared with 0.1.15's own pins |
-| **0.1.14** | **tested**: pinned (`bridge/compat/pins.json`, generated from `fixtures/contract/0.1.14/`; its shipped mods were synced at tag `v0.1.14`, commit `2405bf388c56`, until 0.1.15 replaced them in `fixtures/generic-home`) | no banner when nothing drifted; surfaces compared with 0.1.14's own pins |
-| 0.1.13 | supported, **not tested**: no contract pins (`SUPPORTED_FROM = "0.1.13"`, `bridge/compat/pins.ts:29-33`); its E14 listing literal is pinned (below) | banner `herdr-relay was not tested with Herdr 0.1.13 (tested: 0.1.14, 0.1.15, 0.1.16, 0.1.20).`; surfaces compared with 0.1.20's pins, the newest (§4) |
-| < 0.1.13 | unsupported; the bridge still runs | banner `Herdr <v> is older than herdr-relay supports (0.1.13 or newer).` |
-| > 0.1.20 | untested; the bridge still runs | banner `Herdr <v> is newer than herdr-relay was tested with (0.1.20).` |
-| unknown | the version could not be read | banner `herdr-relay cannot tell which Herdr version is running; it was tested with Herdr 0.1.14, 0.1.15, 0.1.16, 0.1.20.` |
+| **0.1.21** | **tested**: pinned (`bridge/compat/pins.json`, generated from `fixtures/contract/0.1.21/`; shipped mods synced at tag `v0.1.21`, commit `4e6c8b3b3a14`, `fixtures/generic-home/MANIFEST.json:2-3`) | no banner while nothing is blocked (§4); surfaces compared with 0.1.21's own pins |
+| **0.1.20** | **tested**: pinned (generated from `fixtures/contract/0.1.20/`; its shipped mods were synced at tag `v0.1.20`, commit `4db83ff8e282`, until 0.1.21 replaced them in `fixtures/generic-home`) | no banner while nothing is blocked; surfaces compared with 0.1.20's own pins |
+| 0.1.17 to 0.1.19 | supported, **not tested**: no contract pins; their generated `gpui-kit.d.ts` can no longer be captured (§9) | no banner while nothing is blocked; surfaces compared with 0.1.21's pins, the newest (§4) |
+| **0.1.16** | **tested**: pinned (generated from `fixtures/contract/0.1.16/`; its shipped mods were synced at tag `v0.1.16`, commit `034f8b85f7e6`, until 0.1.20 replaced them in `fixtures/generic-home`) | no banner while nothing is blocked; surfaces compared with 0.1.16's own pins |
+| **0.1.15** | **tested**: pinned (generated from `fixtures/contract/0.1.15/`; its shipped mods were synced at tag `v0.1.15`, commit `9950887361af`, until 0.1.16 replaced them in `fixtures/generic-home`) | no banner while nothing is blocked; surfaces compared with 0.1.15's own pins |
+| **0.1.14** | **tested**: pinned (generated from `fixtures/contract/0.1.14/`; its shipped mods were synced at tag `v0.1.14`, commit `2405bf388c56`, until 0.1.15 replaced them in `fixtures/generic-home`) | no banner while nothing is blocked; surfaces compared with 0.1.14's own pins |
+| 0.1.13 | supported, **not tested**: no contract pins (`SUPPORTED_FROM = "0.1.13"`, `bridge/compat/pins.ts`) | no banner while nothing is blocked; surfaces compared with 0.1.21's pins, the newest (§4) |
+| < 0.1.13 | unsupported; the bridge still runs | no banner while nothing is blocked; doctor and the log say `Herdr <v> is older than herdr-relay supports (0.1.13 or newer)` |
+| > 0.1.21 | untested; the bridge still runs, with every check active | no banner while nothing is blocked; surfaces compared with 0.1.21's pins, the newest (§4) |
+| unknown | the version could not be read | no banner while nothing is blocked; doctor says `Herdr version unknown: not tested (…)`, the log `Herdr version unknown` |
 
-Banner texts: `bridge/compat/check.ts:281-305`. The built-in profiles for Herdr's shipped mods declare
+A version herdr-relay was not tested with runs with every check still active: the same profiles, exec rows, pinned
+literals and command classes decide every request. How it differs from the pins is drift, which `herdr-relay doctor`
+and the bridge log report (§4) and devices do not show. A device shows a banner only while something is blocked
+there: commands herdr-relay has not classified, or one of Herdr's own mods that did not load, made a call herdr-relay
+refuses or uses an API herdr-relay does not support yet (§4). Doctor and log texts: `bridge/compat/check.ts:196-231`;
+the banner: `bridge/compat/impact.ts:164-169`. The built-in profiles for Herdr's shipped mods declare
 `requires.herdr: ">=0.1.13"` (`packages/bridge/profiles/herdr-shipped.json`).
 
-**E14 under 0.1.13 to 0.1.16 and 0.1.20:** Herdr's `files` listing literal is pinned for these five versions
-(`HERDR_SH_LITERALS`, `bridge/policy/exec.table.ts:182-219`), so the `files` mod lists folders on each.
-`defaults/mods/files/main.js` is the same git blob at the first four tags (§6, §7, §8); at `v0.1.20` the file changed,
-but the literal is byte-identical (§9). The 0.1.13 entry rests on the literal alone: it adds no contract pins, so 0.1.13
-stays "not tested". Any other version, 0.1.17 to 0.1.19 included, refuses the listing with
-`Herdr <v> is not a version this bridge knows: its sh -c literals stay off` (`bridge/policy/exec.ts:494-510`).
+**E14 on every version.** Herdr's `files` listing literal is pinned by its hash alone (sha256 `a3163594…4231`,
+[PROFILES.md](PROFILES.md) §7), whatever Herdr version runs, so the `files` mod lists folders on every release that
+ships that exact literal. Every release from 0.1.13 to 0.1.21 does: `defaults/mods/files/main.js` is the same git blob
+from `v0.1.13` to `v0.1.16` (§6, §7, §8), and the literal extracted from that file at each tag from `v0.1.17` to
+`v0.1.21` hashes to `a3163594…4231` (raw.githubusercontent.com, fetched 2026-12-09) **[W]**. A release that changes one
+byte of it has another hash, which no profile pins: the listing is refused (E16) until a herdr-relay update reviews
+the new literal.
 
 ## 2. The running version
 
 The bridge runs two read-only commands once at start, each with a 5 s deadline and an environment cleared to `HOME`,
-`PATH` and `HERDR_APP_HOME` (`bridge/herdr/version.ts:27-75`):
+`PATH` and `HERDR_APP_HOME` (`bridge/herdr/version.ts:33-85`):
 
 - `herdr-app --version`;
 - `herdr-app commands`.
 
 A bridge started with `--lease` also runs `herdr-app status` the same way, at most once per 45 s without the mirror
-(`version.ts:77-91`, [PROTOCOL.md](PROTOCOL.md) §4); it only reads its exit code.
+(`version.ts:87-96`, [PROTOCOL.md](PROTOCOL.md) §4); it only reads its exit code.
 
 The version the bridge goes by (`HerdrVersion.current()`, `bridge/herdr/version.ts`) is, in order: the mirror mod's
 `updates().app.version` while the mirror is **fresh** (the window may still run an older process than the installed
@@ -48,81 +58,171 @@ is logged once as `last seen`. Before 2026-11-27 a cached mirror from 0.1.16 kep
 so devices compared 0.1.18 with 0.1.16's pins. The version, and the compat outcome for it, are logged whenever the
 version changes, e.g. `Herdr 0.1.18 (herdr-app --version)`.
 
-When Herdr rewrites `herdr.d.ts` or `installed.json` in the app home (an update), the bridge probes and compares again,
-once per burst (`HERDR_REOBSERVE_DEBOUNCE_MS` = 1 s), without a restart. The next `hello` carries the new outcome;
-devices already connected see it when they reconnect.
+When Herdr rewrites `herdr.d.ts`, `gpui-kit.d.ts` or `installed.json` in the app home (an update), the bridge probes
+and compares again, once per burst (`HERDR_REOBSERVE_DEBOUNCE_MS` = 1 s), without a restart (`version.ts:98-142`). It
+then reads Herdr's declarations and the shipped folders again (below), one change at a time; a step that fails is
+logged as `following Herdr's contract files: <message>`, and the next change is still followed (`bridge/app.ts`). The
+next `hello` carries the new outcome, and a change in what is blocked reaches connected devices at once (§4).
 
-The same version gates Herdr's own `sh -c` literals (E14, see [PROFILES.md](PROFILES.md) §7). It is also what the
-profiles' `requires.herdr` is checked against, at start, when the mirror changes and after a re-observation.
+The version is what the profiles' `requires.herdr` is checked against, at start, when the mirror changes and after a
+re-observation. Herdr's own `sh -c` literals do not depend on it: a pinned literal runs by its hash alone (§1).
+
+**What a mod may import.** The mod hosts map Herdr's 18 built-in modules (`herdr`, `gpui-kit`, `gpui-base`,
+`fs/promises` and the others, [PROTOCOL.md](PROTOCOL.md) "Herdr 0.1.18 and newer releases"). The bridge reads the
+running Herdr's declarations, `<appHome>/herdr.d.ts` and the most recently written `gpui-kit.d.ts` (the app home's own
+or the copy in a folder `installed.json` lists), and generates the hosts' import map from them
+(`bridge/hosts/surface.ts`, `bridge/hosts/declarations.ts`), so every name a module declares can be imported, from a
+module the shims know or a new one:
+
+- a name the shims implement (`packages/modhost/src/shims/exports.json`) is the shim's;
+- any other name is a placeholder that loads and fails only where it is used, with `not supported remotely:
+  <module>.<name>`, reported once per name as an unknown API (`packages/modhost/src/shims/declared.js`): a function
+  throws (or rejects, when it returns a Promise), a class throws when constructed (so `class X extends <it>` loads),
+  a constant throws when called, constructed or when one of its properties is called (a class extending it loads too).
+  A placeholder never reaches the bridge. In one of Herdr's own mods, a placeholder in use shows on devices as blocked
+  (§4).
+
+Herdr 0.1.20 and 0.1.21 declare no name the shims lack. Names and module specifiers outside a strict pattern, and
+anything past 64 modules or 2,048 names per module, are left out and counted ([SECURITY.md](SECURITY.md) §1.2). The
+generated files live in `<run>/surface/<12 hex>/`, read-only to the hosts. They are rebuilt after a re-observation
+(every host restarts when they changed) and before a host starts when a declaration file's size or time changed. The
+bridge log names the surface, e.g. `surface: module surface 1a2b3c4d5e6f from herdr.d.ts and mods/tabs/gpui-kit.d.ts
+(18 modules): every declared name has a shim`, or `declared but not implemented: <module>.<name>, …` instead; doctor
+prints `declared but not implemented (<module>): <names>`.
+
+**Fallback.** When `herdr.d.ts` is missing, a declaration file is a link, not a regular file or over its limit (1 MiB
+for `herdr.d.ts`, 8 MiB for `gpui-kit.d.ts`), nothing parses as a module, or the files cannot be written, the hosts use
+the static import map `packages/modhost/deno.json`: the shims' own names only, and an import of any other name fails
+the mod's load (`does not provide an export named …`). The bridge logs `surface: static shims in use: <reason>` once
+per reason, and doctor prints `declarations: static shims in use (<reason>)`.
+
+**Data Herdr adds.** `updates()` and `window()` reach mods with the properties the protocol does not declare, each
+value at most 64 KiB of JSON ([PROTOCOL.md](PROTOCOL.md) §4), so a field a newer Herdr adds there needs no
+herdr-relay update; the fields herdr-relay knows keep their types. Every other mirror key still drops what the
+protocol does not declare, and the shapes the bridge builds itself (spaces, panes, agents, terminals, focus) stay as
+the protocol declares them. The device app drops only the properties of a bridge message it does not know and applies
+the rest ([PROTOCOL.md](PROTOCOL.md) "Herdr 0.1.21 and version tolerance"), so it keeps updating after a bridge
+upgrade.
+
+**Commands.** Herdr's `commands()` as mods read it, and as the `keys.json` `name:value` shorthand resolves, is the
+fresh mirror's list, else the `herdr-app commands` list of the last observation when every entry it lists is readable
+(at most 512), else a stale or cached mirror's list, else the list bundled with the bridge
+(`bridge/herdr/commands.json`: Herdr 0.1.21's 81 commands) (`bridge/herdr/source.ts`). A capture with unreadable entries
+is skipped and logged once: `herdr-app commands: <n> of <m> entries unreadable; serving the bundled list` (or `serving
+the mirror mod's last list`). Whether a device may run a name is decided apart from that list: a name
+`bridge/policy/commands.json` does not classify is refused ([POLICY.md](POLICY.md) §2.4).
+
+**Herdr's shipped mods.** A folder no profile names gets the built-in `herdr-shipped` profile while it is Herdr's own
+copy of a shipped mod: `<appHome>/installed.json` lists it, and its files on disk are exactly the listed ones with
+Herdr's hashes ([PROFILES.md](PROFILES.md) §5). A mod a new Herdr ships thus gets the rows already reviewed for Herdr's
+mods; a call shape none of them describes stays refused. An edited copy, or a mod of the same name the user wrote,
+does not match and gets `default` unless a profile names the folder (the folders `herdr-shipped` names keep it, as
+before).
 
 ## 3. Contract pins
 
 `deno task contract:update` generates `packages/bridge/src/compat/pins.json` from `fixtures/contract/<ver>/`. Never
-edit the file by hand. The bridge ships the pins because releases do not include the fixtures (`bridge/compat/pins.ts:1-5`).
-Per pinned version (`pins.ts:9-19`):
+edit the file by hand. The bridge ships the pins because releases do not include the fixtures (`bridge/compat/pins.ts`).
+Per pinned version:
 
-| Pin | What it covers | 0.1.14 | 0.1.15 | 0.1.16 | 0.1.20 |
-|---|---|---|---|---|---|
-| `herdrDts` | sha256 of `<appHome>/herdr.d.ts`: the `herdr` functions (44; 47 from 0.1.16; 50 at 0.1.20) and their docs | `814d0115fbf9…` | `373dd8c46367…` | `d749daecd72e…` | `d3ab90bc13d2…` |
-| `gpuiKitDts` | sha256 of the `gpui-kit.d.ts` Herdr writes into every mod folder: element and style names | `40558058a396…` | `3b0992fbea25…` | `6258d95fbb65…` | `b55eb68cbbcc…` |
-| `installed` | `<appHome>/installed.json`: Herdr's own 16-hex hash of every file of every shipped mod and layout | 21 mods + `layout:main`, `layout:terminals`, `layout:win98` | the same 24 keys; 11 mods' hashes differ (§7) | the same 24 keys; 7 files of 6 mods differ (§8) | 27 keys: 24 mods (new `sheet-pane`, `sheet-side`, `sheet-tabs`) + the 3 layouts; 14 mods and the 3 layouts differ, each layout entry gains a `json_ordered` hash (§9) |
-| `commands` | sorted names `herdr-app commands` lists | 71 names | the same 71 names | 75 names: 4 new `terminal.*` selection commands (§8) | 80 names: 5 new (§9) |
+| Pin | What it covers | 0.1.14 | 0.1.15 | 0.1.16 | 0.1.20 | 0.1.21 |
+|---|---|---|---|---|---|---|
+| `herdrDts` | sha256 of `<appHome>/herdr.d.ts`: the `herdr` functions (44; 47 from 0.1.16; 50 from 0.1.20) and their docs | `814d0115fbf9…` | `373dd8c46367…` | `d749daecd72e…` | `d3ab90bc13d2…` | `74f5ee383516…` |
+| `gpuiKitDts` | sha256 of the `gpui-kit.d.ts` Herdr writes into every mod folder: element and style names | `40558058a396…` | `3b0992fbea25…` | `6258d95fbb65…` | `b55eb68cbbcc…` | `6e1b25c7dc35…` |
+| `installed` | `<appHome>/installed.json`: Herdr's own 16-hex hash of every file of every shipped mod and layout | 21 mods + `layout:main`, `layout:terminals`, `layout:win98` | the same 24 keys; 11 mods' hashes differ (§7) | the same 24 keys; 7 files of 6 mods differ (§8) | 27 keys: 24 mods (new `sheet-pane`, `sheet-side`, `sheet-tabs`) + the 3 layouts; 14 mods and the 3 layouts differ, each layout entry gains a `json_ordered` hash (§9) | the same 27 keys; `main.js` of `sheet-side`, `sheet-tabs` and `workspace-chrome` differs (§10) |
+| `commands` | sorted names `herdr-app commands` lists | 71 names | the same 71 names | 75 names: 4 new `terminal.*` selection commands (§8) | 80 names: 5 new (§9) | 81 names: 1 new, `app.download_update` (§10) |
 
 Two pins live outside `pins.json`, because they are code:
 
-- Herdr's E14 listing literal per version (0.1.13 to 0.1.16, 0.1.20), in `HERDR_SH_LITERALS` (`exec.table.ts:182-219`)
-  and in the `herdr-shipped` profile's `shLiterals` (`packages/bridge/profiles/herdr-shipped.json`);
+- the reviewed `sh -c` literals, `KNOWN_SH_LITERALS` (`bridge/policy/exec.table.ts:167-179`), of which Herdr's E14
+  listing literal is pinned by its hash in the `herdr-shipped` profile's `shLiterals`
+  (`packages/bridge/profiles/herdr-shipped.json`), for every Herdr version;
 - the class of every command name, in `bridge/policy/commands.json`. A name in no class is refused on devices
   (`bridge/session/commands.ts:1-5,75`).
 
-`fixtures/contract/0.1.14/`, `fixtures/contract/0.1.15/`, `fixtures/contract/0.1.16/` and `fixtures/contract/0.1.20/`
-hold the captured files: `herdr.d.ts`, `gpui-kit.d.ts`, `installed.json`, `herdr-app-commands.json`, `keys.json`.
-`keys.json` is Herdr's `defaults/keys.json` at that tag (`fixtures/generic-home/keys.json` right after the sync), copied
-by hand; the compat check does not read it.
+`fixtures/contract/0.1.14/`, `0.1.15/`, `0.1.16/`, `0.1.20/` and `0.1.21/` hold the captured files: `herdr.d.ts`,
+`gpui-kit.d.ts`, `installed.json`, `herdr-app-commands.json`, `keys.json`. `keys.json` is Herdr's `defaults/keys.json`
+at that tag (`fixtures/generic-home/keys.json` right after the sync), copied by hand; the compat check does not read it.
 
 ## 4. What drift means
 
-At start the bridge reads the app home without writing anything (`bridge/compat/check.ts:83-99`):
+At start, and again after a re-observation (§2), the bridge reads the app home without writing anything
+(`bridge/compat/check.ts:120-136`):
 
 - `herdr.d.ts`;
 - `installed.json`;
 - the most recently written `gpui-kit.d.ts` among the shipped mods' folders.
 
 It compares them, and the `herdr-app commands` names, with the pins of the running version. If that version is not
-pinned, it compares with the newest pinned version (`check.ts:101-154`).
+pinned, it compares with the newest pinned version (`check.ts:138-189`).
 
 | Drift entry (`surface`) | Meaning for herdr-relay |
 |---|---|
-| `herdr.d.ts differs from Herdr <v>'s` | the `herdr` API changed: functions, arguments or documented behaviour the bridge implements (`bridge/herdr/source.ts:13-35`) may differ |
-| `mods/<mod>/gpui-kit.d.ts differs from Herdr <v>'s` | gpui-kit's element or style names may differ from what the device renderer knows; a view can lose styling or fail to render |
-| `shipped files differ from Herdr <v>'s: changed …; new …; missing …` | Herdr's own mods or layouts changed. The exec rows were derived from the pinned releases' call sites (`exec.table.ts:1-10`); a new call shape that no row describes is refused, so a changed mod may lose a feature on devices. The allowed forms stay the same |
+| `herdr.d.ts differs from Herdr <v>'s` | the `herdr` API changed: functions, arguments or documented behaviour the bridge implements (`bridge/herdr/source.ts:13-35`) may differ. A new function can be imported and fails where it is used until a shim implements it (§2) |
+| `mods/<mod>/gpui-kit.d.ts differs from Herdr <v>'s` | gpui-kit's element, style or module names may differ from what the shims and the device renderer know. A new module name can be imported (§2); a new element or style method can lose styling or show a diagnostic on devices |
+| `shipped files differ from Herdr <v>'s: changed …; new …; missing …` | Herdr's own mods or layouts changed. The exec rows were derived from the pinned releases' call sites (`exec.table.ts:1-9`); a new call shape that no row describes is refused, and devices then see it as blocked (below). The allowed forms stay the same. A new shipped mod gets `herdr-shipped` when its files verify (§2) |
 | `installed.json is not the list of shipped-file hashes herdr-relay reads` | the file's format changed |
 | `herdr-app commands differs from Herdr <v>'s: new …; gone …` | the command list changed |
-| `<n> command(s) herdr-relay does not classify, refused on devices: …` | listed names without a class in `bridge/policy/commands.json`: devices are refused them, deny by default |
+| `<n> command(s) herdr-relay does not classify, refused on devices: …` | listed names without a class in `bridge/policy/commands.json`: devices are refused them, deny by default, and see them as blocked (below) |
 
 A surface that cannot be read (no `installed.json`, `herdr-app` not on `PATH`) is a `not compared:` note for doctor,
-not drift (`check.ts:12-13`). Drift details name files and commands, never paths, because they reach devices.
+not drift (`check.ts:13-15`). Drift details name files, mod folders and commands, never paths: a name in a list is
+shown only when it matches `^[A-Za-z0-9_][A-Za-z0-9._:-]{0,127}$`, any other is counted (`a, b and 3 more`, or
+`2 not shown`) (`check.ts:313-331`).
 
 Where it shows:
 
-- **Devices:** `hello.compat = {herdrVersion, tested, drift[], banner?}` (`packages/protocol/src/messages.ts:107-129`,
-  `bridge/compat/check.ts:156-161`). There is a banner when the version is untested or anything drifted.
-- **`herdr-relay doctor`:** `compatSummary` lines (`check.ts:163-183`, `bridge/compat/doctor.ts`), e.g. with a changed
-  `herdr.d.ts` and one new command:
+- **Devices:** `hello.compat = {herdrVersion, tested, drift[], banner?}` (`packages/protocol/src/messages.ts:138-163`,
+  `bridge/compat/check.ts:191-194`). The device app does not show `drift` or `tested`; `banner` is present only while
+  something is blocked (below).
+- **`herdr-relay doctor`:** `compatSummary` lines (`check.ts:196-231`, `bridge/compat/doctor.ts`), e.g. with a changed
+  `herdr.d.ts` that declares one new function and one new command:
 
   ```text
-  Herdr 0.1.20: tested (herdr-relay was tested with Herdr 0.1.14, 0.1.15, 0.1.16, 0.1.20)
-  drift (herdr.d.ts): herdr.d.ts differs from Herdr 0.1.20's
-  drift (commands): herdr-app commands differs from Herdr 0.1.20's: new new.thing
+  Herdr 0.1.21: tested (herdr-relay was tested with Herdr 0.1.14, 0.1.15, 0.1.16, 0.1.20, 0.1.21)
+  drift (herdr.d.ts): herdr.d.ts differs from Herdr 0.1.21's
+  drift (commands): herdr-app commands differs from Herdr 0.1.21's: new new.thing
   drift (commands): 1 command herdr-relay does not classify, refused on devices: new.thing
-  commands: 81 listed by herdr-app commands, 1 unclassified (refused on devices)
-  device banner: This Herdr 0.1.20 differs from the one herdr-relay was tested with (herdr.d.ts, commands); some views or commands may not work.
+  commands: 82 listed by herdr-app commands, 1 unclassified (refused on devices)
+  declared but not implemented (herdr): newThing
+  blocked on devices: 1 command not available on devices yet: new.thing
+  device banner: Herdr 0.1.21: 1 command not available on devices yet: new.thing
   ```
 
-- **Bridge log:** the same lines with the prefix `compat: ` (`version.ts:144`).
+  Doctor runs without a bridge: its `blocked on devices` lines name only the commands the `herdr-app commands` list
+  holds that herdr-relay does not classify; what a running bridge sees of Herdr's mods (below) is in its log and on
+  devices.
+- **Bridge log:** the same lines without the first one and without the declaration, `blocked on devices` and banner
+  lines, with the prefix `compat: ` (`version.ts:264-282`); the module surface with the prefix `surface: ` (§2).
 
-Drift never changes the policy. Profiles, rows and pins stay as they are. Unknown commands stay refused, and Herdr
-literals stay off for versions that are not pinned.
+**What is blocked: the device banner.** Devices show a banner only for these (`bridge/compat/impact.ts`), never for a
+version or a contract file that differs alone:
+
+| Kind | Detail on the device | Clears |
+|---|---|---|
+| `command` | `<n> command(s) not available on devices yet: <names>`: the names that `bridge/policy/commands.json` does not classify, from the command list the bridge serves (Herdr's `commands()`, §2) together with every name the last `herdr-app commands` capture lists (an unreadable entry included); worked out again whenever either changes | when neither has one |
+| `mod-load` | `<folder> did not load`: one of Herdr's own mods whose `main.js` failed to load | when that folder's host runs or stops |
+| `mod-call` | `<folder> uses <method>[ <program>], which herdr-relay does not allow`: one of Herdr's own mods made a call refused as not on the exec allowlist (E16), a command no class covers (`run.unknown`) or an unknown host RPC (`rpc.unknown`) | when that folder's host starts again or stops |
+| `mod-call` | `<folder> uses <module>.<name>, which herdr-relay does not support yet`, or `<folder> uses an API, which herdr-relay does not support yet`: one of Herdr's own mods used an API its host does not implement, reported once per name and host (a placeholder of a name Herdr declares, a stub such as `fs/promises.readFile`, or a call the host cannot carry out, such as `cx.notify(target)`; the host's `error {where: "unknown-api"}`) | when that folder's host starts again or stops |
+
+"Herdr's own mods" are the folders governed by a built-in `herdr-shipped*` profile, by name or because they verify
+(§2): a mod the user wrote already shows its own error in its view. A refusal under another rule (an argument check of
+an enabled row, a row the profile does not enable) is not counted. A folder holds one `mod-call` entry per rule (or
+unsupported API) and name, both kinds together at most 8. At most 8 entries reach devices: commands first, then load
+failures, then calls. The banner is `Herdr <v>: <first detail>`, ending in `(and <n> more)` when there are more
+(`Herdr version unknown: …` without a version), at most 300 characters; the other details show under it. The device
+keeps a dismissed banner hidden until a different one arrives. What devices may read in a detail: mod folder names
+matching `^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$` (a folder that does not match raises no entry); method names and
+programs given by bare name matching `^[A-Za-z0-9._:+-]{1,64}$` (else left out; a program given by path is never named,
+not even its last part, and one rule's path programs share one entry); an unsupported API as `<module>.<name>` only
+when the module matches `^[a-z][a-z0-9-]{0,31}(?:/[a-z][a-z0-9-]{0,31})?$` and the name
+`^[A-Za-z_$][A-Za-z0-9_$]{0,63}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,63})?$` (`herdr.futureSync`, `fs/promises.readFile`),
+else as "an API" (`cx.notify(target)`, a retained object's method); and command names in Herdr's `<area>.<name>` form,
+`^[a-z][a-z0-9_]{0,31}(?:\.[a-z0-9_]{1,63}){1,3}$`, any other command name being counted, never named. No detail holds
+a path.
+
+Drift never changes the policy. Profiles, rows and pins stay as they are, unknown commands stay refused, and a Herdr
+literal runs only by its pinned hash.
 
 ## 5. Pinning a new Herdr version: `deno task contract:update`
 
@@ -130,37 +230,46 @@ literals stay off for versions that are not pinned.
 deno task contract:update --tag v<major.minor.patch> [--from <appHome>] [--no-sync] [--check]
 ```
 
-Defined in `deno.json:70`; implemented in `tools/contract/update.ts:1-17`. Steps:
+Defined in `deno.json:70`; implemented in `tools/contract/update.ts:1-20`. Steps:
 
 1. `--from <appHome>` captures `fixtures/contract/<ver>/` from an installed Herdr of exactly that version (read only).
    It runs `herdr-app --version`, which must report `<ver>`, and `herdr-app commands` with `HERDR_APP_HOME=<appHome>`.
    It copies `herdr.d.ts`, `installed.json` and the newest shipped mod's `gpui-kit.d.ts`, which Herdr generates and the
-   upstream repository does not contain (`update.ts:89-113`).
+   upstream repository does not contain (`update.ts:97-121`).
 2. Unless `--no-sync` or `--check`, it refreshes `fixtures/generic-home` from `herdrdev/herdr-app` at the tag
-   (`tools/fixtures/sync.ts`, `update.ts:115-131`). The sync accepts a tag only when `fixtures/contract/<ver>/` already
+   (`tools/fixtures/sync.ts`, `update.ts:123-139`). The sync accepts a tag only when `fixtures/contract/<ver>/` already
    holds that version's `herdr.d.ts` and `gpui-kit.d.ts`, and the upstream `defaults/herdr.d.ts` must equal the
-   captured one. The tag must ship exactly the expected mods, else the sync stops with `Unexpected shipped mods`: the 21
-   mods up to 0.1.18, and also `sheet-pane`, `sheet-side` and `sheet-tabs` from 0.1.19 on (`sync.ts:108-115`). After
+   captured one. It takes the shipped mods and layouts the tag has; it stops only when the tag ships no mod
+   (`No shipped mods in the upstream tree`) or no `main` layout (`Missing main layout`) (`sync.ts:108-121`). After
    writing the tag's files it deletes every fixture file the tag no longer ships, so `--check` passes after an upstream
-   deletion (`sync.ts:143-146`). `deno run --allow-read=fixtures tools/fixtures/sync.ts --check` (offline) verifies
+   deletion (`sync.ts:137-140`). `deno run --allow-read=fixtures tools/fixtures/sync.ts --check` (offline) verifies
    `fixtures/generic-home` against its `MANIFEST.json` at the newest captured version, or at `--tag`.
 3. It hashes `fixtures/contract/<ver>/` into `pins.json`, keeping other versions in order. `--check` only compares and
-   reports `pins.json is stale for <ver>: run without --check` (`update.ts:209-220`).
-4. It cross-checks what `pins.json` cannot hold (`update.ts:133-177`). Each problem names the entry to add:
+   reports `pins.json is stale for <ver>: run without --check` (`update.ts:246-257`).
+4. It cross-checks what `pins.json` cannot hold (`update.ts:141-215`). Each problem names the entry to add or the
+   decision to make:
    - every listed command has a class in `packages/bridge/src/policy/commands.json`;
-   - Herdr's listing literal, re-extracted from `mods/files/main.js` at the tag, is in `HERDR_SH_LITERALS[<ver>]` and in
-     the `herdr-shipped` profile;
+   - Herdr's listing literal, re-extracted from `mods/files/main.js` at the tag, is in `KNOWN_SH_LITERALS` as
+     `listing` and pinned in the `herdr-shipped` profile (`… lacks "<sha256>": "listing"`);
+   - every shipped mod the tag's `installed.json` lists is named by a built-in profile or verifies, as
+     `fixtures/generic-home` holds it, as Herdr's own copy and so gets `herdr-shipped` (§2). Otherwise: `mods/<folder>
+     (shipped in <tag>) would get no profile: … (fixtures/generic-home/mods/<folder>: <reason>); name it in a
+     packages/bridge/profiles/*.json profile, or fix the fixture`;
    - the bundled `packages/bridge/src/herdr/commands.json` matches the newest pinned capture.
 
-Exit codes: 0 when everything agrees (`Herdr <ver>: contract pins, classes and the E14 literal agree`), 1 when any
-problem was printed, 2 on bad usage (`update.ts:179-235`).
+   The literal and shipped-mod checks need `fixtures/generic-home` at the tag; for another tag they are skipped with
+   `skipped the E14 literal and shipped-mod checks: fixtures/generic-home is at <tag>, not <tag>`.
 
-After pinning a version, copy `fixtures/generic-home/keys.json` into `fixtures/contract/<ver>/keys.json`, review the
-diff of `fixtures/generic-home` for changed `exec`/`hc` call shapes before declaring it tested (the exec rows they map
-to: [POLICY.md](POLICY.md) §2.3), name every new shipped mod in a built-in profile (a folder no profile names runs no
-`exec` or `hc`, [POLICY.md](POLICY.md) §2.7), and copy a changed `fixtures/generic-home/programs.json` (Herdr's built-in
-program table) into `packages/bridge/src/herdr/programs.json`, keeping its `$comment`: the bridge names and draws
-terminals from that copy, and `packages/bridge/test/unit/herdr/programs_test.ts` fails while the two differ.
+Exit codes: 0 when everything agrees (`Herdr <ver>: contract pins, classes, the E14 literal and the shipped mods'
+profiles agree`), 1 when any problem was printed, 2 on bad usage (`update.ts:217-266`).
+
+After pinning a version, copy `fixtures/generic-home/keys.json` into `fixtures/contract/<ver>/keys.json` and review
+the diff of `fixtures/generic-home` for changed `exec`/`hc` call shapes before declaring it tested (the exec rows they
+map to: [POLICY.md](POLICY.md) §2.3): a shape no row describes is refused, and devices show it as blocked (§4). A new
+shipped mod needs a built-in profile entry only when it needs more than `herdr-shipped` gives
+([POLICY.md](POLICY.md) §2.7). Copy a changed `fixtures/generic-home/programs.json` (Herdr's built-in program table)
+into `packages/bridge/src/herdr/programs.json`, keeping its `$comment`: the bridge names and draws terminals from that
+copy, and `packages/bridge/test/unit/herdr/programs_test.ts` fails while the two differ.
 
 ## 6. Herdr 0.1.13 → 0.1.14
 
@@ -199,7 +308,7 @@ Source: GitHub compare `herdrdev/herdr-app` `v0.1.13...v0.1.14` (45 commits, 60 
 `fc3c7582c31371b675966b41aa69ebde0a07cc92` at both `v0.1.13` and `v0.1.14` (GitHub contents API, fetched 2026-11-10),
 the same as `fixtures/generic-home/mods/files/main.js` until the v0.1.20 sync (§9). Herdr's listing literal
 (`files/main.js:28` in those tags) is therefore the same in both tags, sha256
-`a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231`, and E14 is pinned for both.
+`a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231`, which the `herdr-shipped` profile pins (§1).
 
 **Commands unchanged.** Both captures list the same 71 names:
 
@@ -208,19 +317,18 @@ the same as `fixtures/generic-home/mods/files/main.js` until the v0.1.20 sync (�
 
 Every name is classified (0 unclassified at 0.1.14).
 
-**What a 0.1.13 home shows today [I]:** derived from the compares in §6 to §9 and `check.ts:101-154`, not observed
-on a 0.1.13 install.
+**What a 0.1.13 home shows today [I]:** derived from the compares in §6 to §10 and `check.ts:138-189`, not observed
+on a 0.1.13 install. Doctor and the bridge log show drift; devices show no banner unless something is blocked (§4).
 
-- The version banner of §1.
-- Compared with 0.1.20's pins, the newest: a `herdr.d.ts` drift entry, because the file changed in every release since.
+- Compared with 0.1.21's pins, the newest: a `herdr.d.ts` drift entry, because the file changed in every release since.
 - A `gpui-kit.d.ts` drift entry: 0.1.15 added `ScrollHandle` (§7), 0.1.16 `on_pinch` and the input selection (§8),
-  0.1.20 the window mouse events among others (§9).
+  0.1.20 the window mouse events among others (§9), 0.1.21 the new `updates()` fields (§10).
 - An `installed.json` entry. Changed: the 18 shipped mods changed in any release since (agents, changes, confirm,
   files, help, machine-add, menu, new-menu, pane, peek, picker, spaces, tabs, toast, win98, workspace-chrome,
-  workspace-status, worktree) and the 3 layouts, whose 0.1.20 entries also carry `json_ordered`. Missing: `sheet-pane`,
-  `sheet-side`, `sheet-tabs`. The entry names the first 6 changed keys and "and 15 more".
-- A commands entry: `gone agent.select, app.restart, pane.rename, pane.resize, terminal.adjust_selection,
-  terminal.clear_selection and 3 more`.
+  workspace-status, worktree) and the 3 layouts, whose entries since 0.1.20 also carry `json_ordered`. Missing:
+  `sheet-pane`, `sheet-side`, `sheet-tabs`. The entry names the first 6 changed keys and "and 15 more".
+- A commands entry: `gone agent.select, app.download_update, app.restart, pane.rename, pane.resize,
+  terminal.adjust_selection and 4 more`.
 
 ## 7. Herdr 0.1.14 → 0.1.15
 
@@ -271,7 +379,7 @@ uses (`layout()`, `closeOverlay`, `cx.write_to_clipboard`) are existing calls; t
 **E14 literal unchanged.** `defaults/mods/files/main.js` is git blob `fc3c7582c31371b675966b41aa69ebde0a07cc92` at
 `v0.1.13`, `v0.1.14` and `v0.1.15` (GitHub contents API, fetched 2026-11-11), the same as the installed 0.1.15
 `mods/files/main.js` and, until the v0.1.20 sync, `fixtures/generic-home/mods/files/main.js`. The listing literal is
-sha256 `a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231`; `HERDR_SH_LITERALS` pins it for `0.1.15`.
+sha256 `a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231`, which the `herdr-shipped` profile pins (§1).
 
 **`gpui-kit.d.ts`** (same gpui-shell 0.7.1 header): adds `ScrollHandle` (`ScrollHandle.new()`, `scroll_to_item(index)`,
 `release()`), and `track_scroll` takes a `VirtualListScrollHandle` or a `ScrollHandle`.
@@ -323,7 +431,7 @@ window's terminal view, so they are `mac-window` like `terminal.copy` (`bridge/p
 devices with "Acts on the Herdr window on the Mac — not available remotely". 0 unclassified.
 
 **E14 literal unchanged.** `defaults/mods/files/main.js` is still git blob `fc3c7582c31371b675966b41aa69ebde0a07cc92` at
-`v0.1.16` (GitHub contents API, fetched 2026-11-17); `HERDR_SH_LITERALS` pins the same listing literal for `0.1.16`.
+`v0.1.16` (GitHub contents API, fetched 2026-11-17), so the pinned listing literal is the same (§1).
 
 **`gpui-kit.d.ts`** (same gpui-shell 0.7.1 header): `PinchEvent` and `on_pinch`, `drag_paths`, and `selected_range`,
 `set_selected_range`, `replace`, `focus` on the text states. Pinches and path drags are not delivered to devices (the
@@ -344,12 +452,12 @@ Source: the GitHub git trees of `herdrdev/herdr-app` at `v0.1.16` and `v0.1.20` 
 (289 commits) **[W]**, https://github.com/herdrdev/herdr-app/compare/v0.1.16...v0.1.20, fetched 2026-12-04. The +/−
 counts are the compare's; for the files `fixtures/generic-home` holds they equal the fixture diff. Pinned with
 `deno task contract:update --tag v0.1.20 --from ~/.config/herdr-app` against the installed Herdr 0.1.20 (herdr-core
-0.1.23); `fixtures/generic-home` is now the `v0.1.20` set (commit `4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e`, 532
+0.1.23); `fixtures/generic-home` became the `v0.1.20` set (commit `4db83ff8e282aa4fb2fbfb35b7b3b9b302dd525e`, 532
 files). The first run stopped in the sync step with `Unexpected shipped mods`: the sync held a fixed list of the 21
 shipped mods, and `sheet-pane`, `sheet-side` and `sheet-tabs` first ship in `v0.1.19` (`v0.1.17` and `v0.1.18` ship
-the 21). The sync now expects them from 0.1.19 on and deletes fixture files that left upstream; before, the deleted
-`frame/settings/check.svg` made `sync.ts --check` fail (§5). 0.1.17, 0.1.18 and 0.1.19 are not pinned and have no
-`HERDR_SH_LITERALS` entry: their generated `gpui-kit.d.ts` can no longer be captured, so they stay "not tested" (§1).
+the 21). The sync then expected them from 0.1.19 on (it now takes the mods the tag has, §5) and deletes fixture files
+that left upstream; before, the deleted `frame/settings/check.svg` made `sync.ts --check` fail (§5). 0.1.17, 0.1.18
+and 0.1.19 are not pinned: their generated `gpui-kit.d.ts` can no longer be captured, so they stay "not tested" (§1).
 
 **What broke before this work.** Observed on the installed 0.1.20 home (2026-12-04, bridge log and
 `herdr-relay doctor`, read only):
@@ -371,8 +479,8 @@ rest read from the code and the shipped mods):
   `The requested module 'herdr' does not provide an export named 'layoutOptions'`. The shipped `main` layout's
   `sheet-side` (four blocks) and `sheet-tabs` import it, so devices got no sidebar and no tab bar.
 - `sheet-pane`, `sheet-side` and `sheet-tabs` had no profile: `exec` and `hc` were off for them.
-- The five new commands were refused as unclassified, and the `files` listing was refused on 0.1.20, which had no
-  `HERDR_SH_LITERALS` entry.
+- The five new commands were refused as unclassified, and the `files` listing was refused on 0.1.20, which the
+  per-version list of Herdr literals did not name yet.
 - With a fresh mirror and an unfocused Mac window, `window().active` was `false` on devices; since Herdr 0.1.18
   `files` and `changes` skip their git scans then.
 - Without a mirror, `settings().font_size` was absent unless `settings.json` or the layout root set it; since Herdr
@@ -388,7 +496,7 @@ rest read from the code and the shipped mods):
 | `layouts/main.json` | +333 −75 | rewritten (below). Every `installed.json` layout entry gains a `json_ordered` hash beside `json`, so the pins of `terminals` and `win98` change although their content does not |
 | `mods/sheet-pane/` | new: `main.js`, `mod.json` (+95) | the pane header of the new `main`; reads `panes()[].program_background` (`fixtures/generic-home/mods/sheet-pane/main.js:59`) |
 | `mods/sheet-side/` | new: `agents.js`, `main.js`, `menus.js`, `sidebar.js`, `spaces.js`, `mod.json` (+1385) | the sidebar, one block per `props.part` (`top`, `spaces`, `agents`, `foot`); imports `layoutOptions` (`agents.js:3`, `sidebar.js:1`, `spaces.js:8`); the exec and hc shapes below; `setShared("space.colors", …)` (`menus.js:135`); `run("space.move")` (structural) |
-| `mods/sheet-tabs/` | new: `main.js`, `sidebar.js`, `mod.json`, `foot-left.svg`, `foot-right.svg`, `preview.svg` (+353) | the tab bar; imports `layoutOptions` (`sidebar.js:1`); reads `program_background` (`main.js:200`); `run("tab.move")` (structural); `window.minimize`, `window.maximize`, `window.close` (`mac-window`) |
+| `mods/sheet-tabs/` | new: `main.js`, `sidebar.js`, `mod.json`, `foot-left.svg`, `foot-right.svg`, `preview.svg` (+353) | the tab bar; imports `layoutOptions` (`sidebar.js:1`); reads `program_background` (`main.js:268` in the v0.1.21 fixture); `run("tab.move")` (structural); `window.minimize`, `window.maximize`, `window.close` (`mac-window`) |
 | `mods/changes/main.js` | +174 −50 | runs the status form 0.1.16 `files` already ran (`changes/main.js:26`, E4); skips its git scans while `window()?.active === false` unless forced or visiting (`:19,23,108`); sizes its text from `settings().font_size` |
 | `mods/files/main.js` | +139 −28 | the same `active` checks (`files/main.js:20,24,95`) and `font_size` read; the listing literal moves to `:73` and is unchanged (below) |
 | `mods/menu/main.js` | +53 −5 | the pane menu's Rename runs `pane.rename` (`menu/main.js:41`; structural, refused on devices) |
@@ -475,8 +583,7 @@ is regenerated from the 0.1.20 capture.
 
 **E14 literal unchanged.** `defaults/mods/files/main.js` changed, but its listing literal (`const script = '…'`,
 `fixtures/generic-home/mods/files/main.js:73`, run at `:75`) is byte-identical to 0.1.16's: sha256
-`a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231`. `HERDR_SH_LITERALS` pins it for `0.1.20`
-(`bridge/policy/exec.table.ts:213-218`).
+`a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231`, which the `herdr-shipped` profile pins (§1).
 
 **`gpui-kit.d.ts`** (same gpui-shell 0.7.1 header):
 
@@ -484,14 +591,16 @@ is regenerated from the 0.1.20 capture.
   report. `BEHAVIOURAL_METHODS` has 107 names (3,146 generated + 59 arg + 107 behavioural = 3,312), and the converter
   drops both with the diagnostic `a gpui-kit event devices do not report`, as it does `on_pinch`
   (`packages/protocol/src/tree.ts:647-649`). The shipped `sheet-tabs` and `sheet-side` use `on_window_mouse_move` only
-  to cancel a tab or space drag whose release the Mac window missed (`sheet-tabs/main.js:258`,
-  `sheet-side/main.js:113`); such drags end in `tab.move` or `space.move`, which devices are refused. The bridge logs
-  the drop once per view (`<copy>: 1 recorded call(s) dropped (…)`, `bridge/views/manager.ts:1042-1049`).
+  to cancel a tab or space drag whose release the Mac window missed (`sheet-tabs/main.js:352`,
+  `sheet-side/main.js:114` in the v0.1.21 fixture); such drags end in `tab.move` or `space.move`, which devices are
+  refused. The bridge logs the drop once per view (`<copy>: 1 recorded call(s) dropped (…)`,
+  `bridge/views/manager.ts:1063-1071`).
 - Not handled, and no shipped mod calls them: `on_selection_change` (`TextViewSelection`), `highlight_range`,
-  `raw_html`, `offset()`, `content_size()` and `viewport_size()` on `ScrollHandle` and `VirtualListScrollHandle`
-  (`ScrollPosition`), `blur()`, `set_tab_size`, `set_soft_wrap`, the editor options `tab_size` and `hard_tabs`, and the
-  mouse buttons `"back"` and `"forward"`. A mod that calls one of these methods gets a diagnostic or an `unknown-api`
-  note. `pressed_button` on mouse-move events is read only inside the `on_window_mouse_move` handlers above.
+  `raw_html`, `blur()`, `set_tab_size`, `set_soft_wrap`, the editor options `tab_size` and `hard_tabs`, and the mouse
+  buttons `"back"` and `"forward"`. A mod that calls one of these methods gets a diagnostic or an `unknown-api` note.
+  `pressed_button` on mouse-move events is read only inside the `on_window_mouse_move` handlers above. `offset()`,
+  `content_size()` and `viewport_size()` on the scroll handles (`ScrollPosition`) are answered since 0.1.21's
+  `sheet-tabs` calls them (§10).
 
 **Known differences on devices** (not implemented):
 
@@ -514,3 +623,74 @@ commands: 80 listed by herdr-app commands, 0 unclassified (refused on devices)
 ```
 
 No device banner. 0.1.14, 0.1.15 and 0.1.16 homes are still compared with their own pins.
+
+## 10. Herdr 0.1.20 → 0.1.21
+
+Source: GitHub compare `herdrdev/herdr-app` `v0.1.20...v0.1.21` (15 commits, 53 files, **6 under `defaults/`**)
+**[W]**, https://github.com/herdrdev/herdr-app/compare/v0.1.20...v0.1.21, fetched 2026-12-09. Pinned with
+`deno task contract:update --tag v0.1.21` from the installed Herdr 0.1.21; `fixtures/generic-home` is now the
+`v0.1.21` set (commit `4e6c8b3b3a146925aeae9069d4c06d328c2c44a1`, 532 files), and
+`contract:update --tag v0.1.21 --check` reports no problem.
+
+**What broke before this work** (read from the code and the shipped mods; the unknown-API note seen in a probe):
+
+- The `files` listing was refused: its literal is byte-identical, but the per-version list of Herdr literals did not
+  name 0.1.21.
+- `sheet-tabs` reads `this.scroll.offset().x` on its `ScrollHandle`. The mod host's handle answered methods it did
+  not know with `undefined` (`unknown api ScrollHandle:offset`), so a timer callback threw a `TypeError` on every
+  render with a new set of tabs, every scroll and every resize. The tab bar still rendered.
+- The mirror dropped the new `updates()` fields, so the settings dot of `sheet-side` and `workspace-chrome` showed
+  only for an update staged for restart, never for one waiting to be downloaded.
+- `app.download_update` was refused as unclassified, and devices showed the banner `Herdr 0.1.21 is newer than
+  herdr-relay was tested with (0.1.20).`
+
+| File under `defaults/` | +/− | Relevance to herdr-relay |
+|---|---|---|
+| `herdr.d.ts` | +12 −8 | `updates()` gains `app.available`, `app.downloading`, `app.error` and, at the top, `mode` (`"auto"`, `"notify"` or `"off"`), `off_because` (`"HERDR_APP_NO_UPDATE"` or `null`) and `check_failed`; the docs of `updates()` and `settings()` are reworded. No new export: 50 functions, as at 0.1.20. The per-mod `gpui-kit.d.ts` copies embed the same change; gpui-kit's element and style names are unchanged |
+| `AGENTS.md` | +11 −6 | not a pinned surface |
+| `frame/settings/main.js` | +85 −52 | Herdr's own frame; not a shipped mod, not pinned |
+| `mods/sheet-side/main.js`, `mods/workspace-chrome/main.js` | +2 −1, +3 −2 | the settings dot reads `const { app, mode } = updates()` and shows when `app.ready \|\| (app.available && !(mode === "auto" && app.downloading))` (`sheet-side/main.js:76-78`, `workspace-chrome/main.js:41-46`) |
+| `mods/sheet-tabs/main.js` | +105 −8 | tabs scrolled out of view show as `‹ n` and `n ›` chips with fades, and a chip opens a popup that lists them (`openOverlay({mod: "sheet-tabs", kind: "popup", props: {hidden}})`); the hidden tabs come from the `ScrollHandle`'s `offset()` and `viewport_size()` (`:80-93`); the horizontal `Scrollbar` under the tabs is removed |
+
+Unchanged: layouts, `programs.json`, `keys.json` (`fixtures/contract/0.1.21/keys.json` equals 0.1.20's),
+`keys.macos.json`, themes, icons, and the other 21 shipped mods, `files` included.
+
+**What herdr-relay does.**
+
+- **The `files` listing** works: `files/main.js` is unchanged, and its literal
+  (`fixtures/generic-home/mods/files/main.js:73`, run at `:75`) is the one the `herdr-shipped` profile pins by hash,
+  on every Herdr version (§1).
+- **Scroll position.** `ScrollHandle` and `VirtualListScrollHandle` in the mod host answer gpui-kit's `ScrollPosition`:
+  `offset()` is `{x: 0, y: 0}`, `content_size()` and `viewport_size()` are `{width: 0, height: 0}`, a new object per
+  call (`packages/modhost/src/shims/gpui-base.js`). One host serves every device's copy and no device's layout reaches
+  it, so it has no position to report. With a zero viewport, `sheet-tabs` finds no tab out of view.
+- **Overflow chips** do not show on devices, and neither do the fades: tabs out of view are reached by scrolling the
+  tab strip, and the active tab is still scrolled into view. The recorded tree
+  `fixtures/trees/generic/main/sheet-tabs%3Atabs.json` lost the scrollbar under the tabs, as upstream removed it, and
+  renders without an error node. The new imports (`PathBuilder` and `Background` from `gpui-kit`, `v_flex` from
+  `gpui-base`, `closeOverlay` and `props` from `herdr`) were already exported.
+- **`updates()`.** The mirror passes the new fields on (`UpdatesInfo` is open, [PROTOCOL.md](PROTOCOL.md) "Herdr
+  0.1.21 and version tolerance"), so the settings dot of `sheet-side` and `workspace-chrome` shows on devices when it
+  shows on the Mac. Without a mirror the bridge's own `updates()` names no update, and no dot shows.
+- **`app.download_update`** ("Download an available Herdr update and stage it for restart.", no arguments) is
+  `structural`, `mac-app`, as `app.update` (`bridge/policy/commands.json:83`): refused on devices with "Quits or
+  updates Herdr on the Mac — use the Herdr window". No shipped mod runs it.
+
+**New call shapes.** None. The three changed mods add no `exec`, `hc`, `net`, `readTextFile` or `shared` call; the
+`sheet-tabs` popup runs `tab.select` (a session command) and `closeOverlay`.
+
+**Commands.** `fixtures/contract/0.1.21/herdr-app-commands.json` lists 81 names: 0.1.20's 80 and
+`app.download_update`. Each has a class in `bridge/policy/commands.json`; 0 unclassified. The bundled
+`packages/bridge/src/herdr/commands.json` is regenerated from the 0.1.21 capture.
+
+**What an unchanged 0.1.21 home shows [I]:** derived from the pins, which were captured from such a home; not
+observed with this bridge.
+
+```text
+Herdr 0.1.21: tested (herdr-relay was tested with Herdr 0.1.14, 0.1.15, 0.1.16, 0.1.20, 0.1.21)
+no drift from Herdr 0.1.21's pinned contract
+commands: 81 listed by herdr-app commands, 0 unclassified (refused on devices)
+```
+
+No device banner while nothing is blocked. 0.1.14, 0.1.15, 0.1.16 and 0.1.20 homes are still compared with their own
+pins.

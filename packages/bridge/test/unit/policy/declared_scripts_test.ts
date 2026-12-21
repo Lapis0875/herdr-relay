@@ -47,7 +47,6 @@ Deno.test("documented workbench profile runs its declared scan, refuses sync (E2
       cockpit,
       env: { PATH: "/bin" },
       log: () => {},
-      herdrVersion: "0.1.14",
     }, policies);
     const decide = async (command: string, argv: string[], extra: Partial<ExecRequest> = {}) =>
       await decideExec(ctx, {

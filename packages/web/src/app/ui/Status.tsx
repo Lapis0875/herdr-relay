@@ -103,15 +103,17 @@ export function StatusBanner(): ReactElement | null {
 }
 
 /**
- * `hello.compat.banner` (COMPATIBILITY.md): the Mac runs a Herdr herdr-relay was not tested with, or one that differs
- * from it; the drift details underneath. Dismissed until a hello brings a different banner.
+ * `hello.compat.banner` (COMPATIBILITY.md), present only while something is blocked on devices with the Herdr the Mac
+ * runs (commands not classified yet, a Herdr mod that did not load or that makes a call herdr-relay refuses); the
+ * `compat.impact` details underneath. A version or contract difference alone shows nothing here. Dismissed until a
+ * different banner arrives.
  */
 function CompatBanner(): ReactElement | null {
   const compat = useApp((s) => s.hello?.compat);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const banner = compat?.banner;
   if (!banner || banner === dismissed) return null;
-  const sub = compat.drift.map((d) => d.detail).join(" · ");
+  const sub = (compat.impact ?? []).map((i) => i.detail).join(" · ");
   return (
     <div className="banner" data-tone="compat">
       <Icon name="bell" size={18} />
