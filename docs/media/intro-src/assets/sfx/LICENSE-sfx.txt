@@ -1,4 +1,5 @@
-card-slide-1.ogg, click2.ogg, click_003.ogg, impactBell_heavy_000.ogg, impactSoft_medium_001.ogg
+card-slide-1.ogg, click2.ogg, click_003.ogg, impactBell_heavy_000.ogg, impactSoft_medium_001.ogg,
+impactSoft_medium_004.ogg
 
 Sound effects by Kenney (https://kenney.nl), released under CC0 1.0 Universal (public domain dedication):
 https://creativecommons.org/publicdomain/zero/1.0/

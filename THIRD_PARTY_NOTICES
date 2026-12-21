@@ -165,12 +165,12 @@ docs/media/intro.mp4, intro.gif and intro-poster.png, and their HyperFrames
 source in docs/media/intro-src/. Nothing here is served to devices.
 
 "Happy Beats / Business Moves Vol. 1" — CC BY 4.0 (6.9)
-  By Sascha Ende (https://ende.app/en). The first 20 seconds with a 1-second
+  By Sascha Ende (https://ende.app/en). The first 23 seconds with a 1-second
   fade-out are in docs/media/intro-src/assets/music/ (attribution and changes:
   LICENSE-music.txt) and in the soundtrack of intro.mp4.
   Credit: "Music: Sascha Ende, ende.app (CC BY 4.0)".
-Sound effects card-slide-1, click2, click_003, impactBell_heavy_000 and
-impactSoft_medium_001 — CC0 1.0 (6.8)
+Sound effects card-slide-1, click2, click_003, impactBell_heavy_000,
+impactSoft_medium_001 and impactSoft_medium_004 — CC0 1.0 (6.8)
   By Kenney (https://kenney.nl), unmodified, in
   docs/media/intro-src/assets/sfx/ (LICENSE-sfx.txt).
 Geist and JetBrains Mono (font files) — OFL-1.1 (6.5)
@@ -194,6 +194,12 @@ lazuli and lazuli-plan (Herdr layout mods), as rendered by herdr-relay
   Copyright 2026 Lapis0875, the author of herdr-relay. The screens in
   docs/media/intro-src/assets/screens/lazuli-*.png show them with placeholder
   data.
+Flockbook (Herdr layout, mod and themes), as rendered by herdr-relay — MIT
+  (6.1)
+  Copyright (c) 2026 Minchen Lee. https://github.com/minchenlee/flockbook,
+  folder herdr-app/ at commit f8964e52a416e11762cf6ef30470f4bf0f549810. The
+  screens in docs/media/intro-src/assets/screens/flockbook-*.png show them
+  with placeholder data; no Flockbook file is committed.
 
 
 6. License texts
@@ -203,8 +209,8 @@ lazuli and lazuli-plan (Herdr layout mods), as rendered by herdr-relay
 
 Applies to react, react-dom, scheduler, @xterm/xterm, @xterm/addon-unicode11,
 marked, @std/*, @types/react, @types/react-dom, @types/trusted-types, csstype,
-cockpit and the stageshow kit CSS, each under its own copyright notice listed
-above.
+cockpit, the stageshow kit CSS and Flockbook, each under its own copyright
+notice listed above.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

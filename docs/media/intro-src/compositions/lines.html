@@ -83,11 +83,14 @@
     <div id="l5" class="line clip" data-start="13.95" data-duration="2.62" data-track-index="0">
       <span class="in"><span class="w">Rearranged</span> <span class="w">for</span> <span class="w">the</span> <span class="w">phone.</span></span>
     </div>
-    <div id="mark" class="end clip" data-start="17.0" data-duration="3.0" data-track-index="0"><span class="in" data-var-text="name">herdr-relay</span></div>
-    <div id="tag" class="end clip" data-start="17.35" data-duration="2.65" data-track-index="1">
+    <div id="l6" class="line clip" data-start="17.35" data-duration="2.2" data-track-index="0">
+      <span class="in"><span class="w">Or</span> <span class="w">one</span> <span class="w">you</span> <span class="w">installed.</span></span>
+    </div>
+    <div id="mark" class="end clip" data-start="20.0" data-duration="3.0" data-track-index="0"><span class="in" data-var-text="name">herdr-relay</span></div>
+    <div id="tag" class="end clip" data-start="20.35" data-duration="2.65" data-track-index="1">
       <span class="in"><span class="w">Your</span> <span class="w">layout,</span> <span class="w">on</span> <span class="w">every</span> <span class="w">screen.</span></span>
     </div>
-    <div id="cta" class="end clip" data-start="17.75" data-duration="2.25" data-track-index="2"><span class="in" data-var-text="cta">github.com/Lapis0875/herdr-relay</span></div>
+    <div id="cta" class="end clip" data-start="20.75" data-duration="2.25" data-track-index="2"><span class="in" data-var-text="cta">github.com/Lapis0875/herdr-relay</span></div>
   </div>
 
   <script>
@@ -124,10 +127,14 @@
       blurLine("l5", 14.0);
       out("l5", 16.38);
 
-      // S6 end card: the mark wipes in on the strong cue, the tagline inks in, the address blurs in
-      tl.fromTo("#mark .in", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "expo.out" }, 17.04);
-      tl.fromTo("#tag .w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, ease: "power2.out", stagger: 0.067 }, 17.4);
-      tl.fromTo("#cta .in", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power3.out" }, 17.8);
+      // S6: Flockbook, a layout someone else made
+      blurWords("l6", 17.4);
+      out("l6", 19.36);
+
+      // S7 end card: the mark wipes in on the strong cue, the tagline blurs in by word, the address blurs in
+      tl.fromTo("#mark .in", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "expo.out" }, 20.04);
+      tl.fromTo("#tag .w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, ease: "power2.out", stagger: 0.067 }, 20.4);
+      tl.fromTo("#cta .in", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power3.out" }, 20.8);
 
       window.__timelines["lines"] = tl;
     })();
