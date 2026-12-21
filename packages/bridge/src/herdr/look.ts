@@ -8,6 +8,9 @@
  * its presets (`graphite`, `ink`, `moss`, `paper`) are not files at all. Without the mirror mod (D5), which reports
  * the exact `theme()`, the bridge derives them here by mixing background and foreground, and shows a neutral dark or
  * light palette for a preset. Every explicit `colors` entry (theme file, settings.json, layout) is applied as given.
+ * `terminal_foreground` is the theme file's top-level `foreground` (the terminal text), set before the file's `colors`
+ * are applied, so `colors.foreground` recolours only the UI text and `colors.terminal_foreground` still wins, as in
+ * Herdr's `src/settings.rs` `resolve()` (v0.1.21).
  */
 
 import type { Fonts, JsonObject, JsonValue, LayoutNode } from "@herdr-relay/protocol";
@@ -136,6 +139,7 @@ export function themeColors(t: ThemeFile): Record<string, string> {
   const out: Record<string, string> = {
     background: bg,
     foreground: fg,
+    terminal_foreground: fg,
     cursor: t.cursor ?? fg,
     selection: t.selection ?? mix(bg, fg, 0.22),
     canvas: mix(bg, fg, 0.025),

@@ -55,7 +55,7 @@ export function classifyDevice(viewport: { w: number; h: number }, finePointer: 
  * - `R1` bars: a block or row/column with fixed `size.px ≤ 72` along its parent's main axis stays in place.
  * - `R2` side panels: in a row, a non-bar child with fixed px (or min/max) is a panel; leading = left, trailing = right.
  * - `R3` stacks: a stack is a screen group; its direct children are destinations; `active` is shown.
- * - `R4` floating: a floating entry is a sheet; `peek` → collapsed handle.
+ * - `R4` floating: a floating entry is a sheet, collapsed to a handle until opened (`peek`: the handle's size).
  * - `R5` hidden: `hidden:true` → the destination exists but is not mounted.
  * - `R6` tab block: `{tab:"active"}` is a pane group (its pane tree is a split tree).
  * - `R7` agent block: `{agent:"focused"}` is a single terminal screen.
@@ -259,7 +259,10 @@ export const ScreenRouteSchema = define("ScreenRoute", () =>
   }, { side: enumOf(["left", "right"]), rule: RecomposeRuleSchema }));
 export type ScreenRoute = Static<typeof ScreenRouteSchema>;
 
-/** R4: a floating layout entry as a bottom sheet (`peek` → collapsed handle). */
+/**
+ * R4: a floating layout entry as a sheet, collapsed to a handle until opened (`peek`: the handle's size). Layout
+ * entries always carry `rule: "R4"`; the session's peek terminal is the one sheet without a `rule` (id `peek:<t>`).
+ */
 export const ScreenSheetSchema = define("ScreenSheet", () =>
   object({
     id: id(),

@@ -105,6 +105,8 @@ The first public version.
   gpui-kit's `on_window_mouse_move` and `on_window_mouse_up` are dropped with a diagnostic, as devices report no
   window-wide mouse events. Herdr's new `main` layout is recomposed for every device class, and the shell button goes
   to the first row bar with content, not to an empty spacer row.
+- The policy log names a refused `sh -c` call's literal by its sha256 (`literal`, 64 lowercase hex digits), also when
+  `argv` cuts the literal short ([docs/PROTOCOL.md](docs/PROTOCOL.md)).
 - Publishing files: Apache-2.0 [LICENSE](LICENSE), [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES),
   [SECURITY.md](SECURITY.md) with private vulnerability reporting, [CONTRIBUTING.md](CONTRIBUTING.md), README in
   English and Korean, and `deno task scrub:check`, which fails when a file about to be published holds a personal
@@ -208,5 +210,17 @@ The first public version.
 - A paired device could remove or take over other devices' push subscriptions by sending many `push.sub`, or one
   naming their endpoint. A device now replaces and evicts only its own subscriptions (4 per device, 32 in all);
   otherwise `push.sub` is refused ([docs/PROTOCOL.md](docs/PROTOCOL.md)).
+- Devices of a win98 user showed the banner `Herdr 0.1.21: win98 uses exec sh, which herdr-relay does not allow` for as
+  long as the layout was on, and opening the worktree dialog for a remote machine raised `worktree uses exec sh, …`.
+  herdr-relay refuses these `sh -c` calls of Herdr's own mods on purpose: they are still refused, but they raise no
+  banner. A changed call, or the same call from another of Herdr's mods, still does
+  ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §4).
+- A floating layout entry without `peek`, such as win98's Clippy, opened by itself as a sheet over the whole screen and
+  the banner's Dismiss, and its Close (×), the scrim and Escape did not close it. Every floating entry now starts as a
+  handle at its edge (in the dock on a phone): tap it to open the sheet, and Close, the scrim or Escape take it back
+  to the handle. Clippy's balloon shows once its sheet is open ([docs/PROTOCOL.md](docs/PROTOCOL.md)).
+- With the win98 theme and without the mirror mod, terminal text without a colour of its own was black on black.
+  Terminals now use the theme file's top-level `foreground` (`#c0c0c0` for win98), as Herdr does: a theme's
+  `colors.foreground` recolours only the UI text, and `colors.terminal_foreground` still wins.
 
 [0.1.0]: https://github.com/Lapis0875/herdr-relay/releases/tag/v0.1.0

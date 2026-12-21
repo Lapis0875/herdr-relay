@@ -160,9 +160,9 @@ export interface ExecRequest {
 export type ExecPlan =
   /**
    * `toast`: a named refusal (a change only the Herdr window makes, E17 from a read-only device) that the originating
-   * device also sees.
+   * device also sees. `literal`: the request's `sh -c` literal (sha256) when it has that shape, for the log.
    */
-  | { kind: "refuse"; rule: ExecRule; reason: string; toast?: string }
+  | { kind: "refuse"; rule: ExecRule; reason: string; toast?: string; literal?: string }
   | { kind: "open-url"; rule: "E11"; url: string }
   | { kind: "spawn"; rule: ExecRule; spec: SpawnSpec }
   | { kind: "listing"; rule: "E14"; dir: string | null }
@@ -186,8 +186,9 @@ export async function decideExec(ctx: PolicyContext, req: ExecRequest): Promise<
 async function decideWith(ctx: PolicyContext, req: ExecRequest, policy: FolderPolicy | null): Promise<ExecPlan> {
   const rules = policy === null ? NO_PROFILE_RULES : profileRules(ctx, policy.profile);
   const shape = await classifyExec(req.method, req.command, req.argv, rules, ctx.platform ?? hostPlatform());
+  let plan: ExecPlan;
   try {
-    return await decide(ctx, req, shape, policy);
+    plan = await decide(ctx, req, shape, policy);
   } catch (e) {
     // A probe of a path the bridge itself may not read (its `--deny-read` list) refuses the request instead of failing
     // it, with a reason that names no path (`PolicyRefusal`); specific probes refuse with their own reason first.
@@ -197,8 +198,10 @@ async function decideWith(ctx: PolicyContext, req: ExecRequest, policy: FolderPo
     if (!(refusal instanceof PolicyRefusal)) throw e;
     // A check may name another row (an unknown script is E3); path checks (rule `read`) count for the request's row.
     const rule = EXEC_RULES.find((r) => r === refusal.rule) ?? shape.rule;
-    return { kind: "refuse", rule, reason: refusal.message };
+    plan = { kind: "refuse", rule, reason: refusal.message };
   }
+  // A refused `sh -c <literal>` is logged with its literal's sha256 (the device banner leaves out reviewed ones).
+  return plan.kind === "refuse" && shape.literal !== undefined ? { ...plan, literal: shape.literal } : plan;
 }
 
 /** Classification by a profile: its literals; a script it declares (by the path the mod gives) is E1 or E2. */
@@ -839,6 +842,7 @@ export async function policyExec(ctx: PolicyContext, req: ExecRequest): Promise<
     decision,
     rule: plan.rule,
     reason: plan.kind === "refuse" ? plan.reason : undefined,
+    literal: plan.kind === "refuse" ? plan.literal : undefined,
     session: req.session ?? undefined,
     profile: policy?.profile.id,
   });

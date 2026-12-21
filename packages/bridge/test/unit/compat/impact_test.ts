@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import type { PolicyLogRecord } from "@herdr-relay/protocol";
 import { impactBanner, ImpactTracker } from "../../../src/compat/impact.ts";
 import { LOAD_FAILED } from "../../../src/hosts/mod.ts";
+import { classifyExec, REVIEWED_REFUSED_SH } from "../../../src/policy/exec.table.ts";
 
 Deno.test("impact banners reflect blocked commands, shipped loads and refused calls only", () => {
   const tracker = new ImpactTracker({ shipped: (id) => id === "herdr-shipped", onChange: () => {} });
@@ -160,3 +161,103 @@ Deno.test("a program given as a path is never named, and path programs under one
   tracker.policy({ ...record, argv: ["git"] });
   assertEquals(tracker.list().length, 2);
 });
+
+Deno.test(
+  "a reviewed sh -c refusal of a shipped folder raises nothing; a changed literal, another folder or no literal does",
+  async () => {
+    const hashOf = async (text: string) => {
+      const s = await classifyExec("exec", "sh", ["-c", text]);
+      assertEquals(s.rule, "E16");
+      return s.literal!;
+    };
+    const reviewed = [
+      { folder: "win98", profile: "herdr-shipped", text: 'ps -o etime= -p "$PPID"' },
+      {
+        folder: "win98",
+        profile: "herdr-shipped",
+        text: "for c in claude codex pi opencode amp gemini agent copilot grok kimi crush; " +
+          'do command -v "$c" >/dev/null 2>&1 && echo "$c"; done',
+      },
+      {
+        folder: "win98",
+        profile: "herdr-shipped",
+        text: "for c in claude codex pi opencode amp gemini cursor-agent copilot grok kimi crush; " +
+          'do command -v "$c" >/dev/null 2>&1 && echo "$c"; done',
+      },
+      { folder: "worktree", profile: "herdr-shipped-worktree", text: 'printf %s "$HOME"' },
+    ] as const;
+
+    const hashed = await Promise.all(reviewed.map(async (r) => ({ ...r, literal: await hashOf(r.text) })));
+    assertEquals(new Set(Object.keys(REVIEWED_REFUSED_SH)), new Set(hashed.map((r) => r.literal)));
+    for (const r of hashed) {
+      assertEquals(REVIEWED_REFUSED_SH[r.literal].folder, r.folder);
+    }
+
+    const entries = (records: PolicyLogRecord[]) => {
+      const t = new ImpactTracker({
+        shipped: (id) => id?.startsWith("herdr-shipped") === true,
+        onChange: () => {},
+      });
+      for (const r of records) t.policy(r);
+      return t.list();
+    };
+    const recordOf = (
+      folder: string,
+      profile: string,
+      text: string,
+      literal?: string,
+    ): PolicyLogRecord => ({
+      ts: 1,
+      folder,
+      method: "exec",
+      argv: ["sh", "-c", text],
+      decision: "refuse",
+      rule: "E16",
+      profile,
+      ...(literal === undefined ? {} : { literal }),
+    });
+
+    assertEquals(entries(hashed.map((r) => recordOf(r.folder, r.profile, r.text, r.literal))), []);
+
+    const ps = hashed[0];
+    const changedText = 'ps -o etime= -p "$PID"';
+    assertEquals(entries([recordOf("win98", "herdr-shipped", changedText, await hashOf(changedText))]), [{
+      kind: "mod-call",
+      folder: "win98",
+      detail: "win98 uses exec sh, which herdr-relay does not allow",
+    }]);
+
+    assertEquals(entries([recordOf("files", "herdr-shipped", ps.text, ps.literal)]), [{
+      kind: "mod-call",
+      folder: "files",
+      detail: "files uses exec sh, which herdr-relay does not allow",
+    }]);
+
+    const worktree = hashed[3];
+    assertEquals(entries([recordOf("win98", "herdr-shipped", worktree.text, worktree.literal)]).length, 1);
+
+    assertEquals(entries([recordOf("win98", "herdr-shipped", ps.text)]).length, 1);
+
+    assertEquals(
+      entries([{
+        ts: 1,
+        folder: "win98",
+        method: "exec",
+        argv: ["python3", "-c", "print(1)"],
+        decision: "refuse",
+        rule: "E16",
+        profile: "herdr-shipped",
+      }]),
+      [{
+        kind: "mod-call",
+        folder: "win98",
+        detail: "win98 uses exec python3, which herdr-relay does not allow",
+      }],
+    );
+
+    assertEquals(
+      entries([{ ...recordOf("win98", "herdr-shipped", ps.text, ps.literal), rule: "rpc.unknown" }]).length,
+      1,
+    );
+  },
+);

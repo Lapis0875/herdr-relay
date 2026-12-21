@@ -1,9 +1,9 @@
 /**
  * The navigator: the routes on the session's stack as layers over the home route — `push` routes as
  * full pages with a back button, `sheet` routes as side sheets (tablet-portrait panels), the `drawer` route sliding
- * from its side (edge swipe or the shell button) — plus the layout's floating entries (R4) as sheets with a 44 px
- * handle when they peek, and the session's peek terminal. Back is the header button, the scrim, Escape, a swipe
- * back towards the edge, or the system back button (one history entry per stack level).
+ * from its side (edge swipe or the shell button) — plus the layout's floating entries (R4) as handles that open a
+ * sheet, and the session's peek terminal. Back is the header button, the scrim, Escape, a swipe back towards the edge,
+ * or the system back button (one history entry per stack level).
  */
 
 import {
@@ -18,7 +18,7 @@ import {
 } from "react";
 import { HOME_ROUTE, recomposeTree, type ScreenGraph, type ScreenRoute, type ScreenSheet } from "@herdr-relay/protocol";
 import { bridge } from "../client.ts";
-import { drawerRoute, leadingBarOf, liveStack, titleOf } from "../nav.ts";
+import { drawerRoute, isPeekSheet, leadingBarOf, liveStack, titleOf } from "../nav.ts";
 import { setState, shownGraph, useApp } from "../store.ts";
 import { indexLayout, lookStyle } from "../theme.ts";
 import { Icon } from "./icons.tsx";
@@ -390,28 +390,51 @@ function DrawerFooter(): ReactElement {
   );
 }
 
-/** R4 floating entries (and the session's peek terminal) as sheets; `peek` ones collapse to a 44 px handle. */
-function FloatingSheets({ sheets, phone }: { sheets: readonly ScreenSheet[]; phone: boolean }): ReactElement | null {
+const EDGES: readonly ScreenSheet["edge"][] = ["top", "right", "bottom", "left"];
+const ALIGNS: readonly ScreenSheet["align"][] = ["start", "center", "end"];
+
+/**
+ * R4 floating entries as handles (44 px, or their `peek` size) that open a modal sheet; Close, the scrim and Escape
+ * take it back to its handle, so a floating entry never covers the screen by itself. On a phone the handles share the
+ * dock row; on a tablet or desktop each edge with handles has a rail, its handles grouped by `align` and side by side
+ * in graph order, so no two overlap. The session's peek terminal ({@link isPeekSheet}) is a sheet while it is on the
+ * stack; closing it pops.
+ */
+export function FloatingSheets(
+  { sheets, phone }: { sheets: readonly ScreenSheet[]; phone: boolean },
+): ReactElement | null {
   const [open, setOpen] = useState<string | null>(null);
+  const docked = sheets.filter((s) => !isPeekSheet(s));
+  // An entry gone from the graph (layout switched) closes: it never reopens by itself when it comes back.
+  if (open !== null && !docked.some((s) => s.id === open)) setOpen(null);
   if (sheets.length === 0) return null;
-  const docked = sheets.filter((s) => s.peek !== undefined && !s.id.startsWith("peek:"));
-  const expanded = sheets.filter((s) => s.id === open || s.peek === undefined || s.id.startsWith("peek:"));
+  const expanded = sheets.filter((s) => isPeekSheet(s) || s.id === open);
+  const handle = (s: ScreenSheet) => <PeekHandle key={s.id} sheet={s} onOpen={() => setOpen(s.id)} />;
+  const dock = phone && docked.length > 0 ? <div className="dock">{docked.map(handle)}</div> : null;
+  const rails = phone ? null : EDGES.map((edge) => {
+    const onEdge = docked.filter((s) => s.edge === edge);
+    if (onEdge.length === 0) return null;
+    return (
+      <div key={edge} className={`peek-rail peek-rail--${edge}`}>
+        {ALIGNS.map((align) => {
+          const group = onEdge.filter((s) => s.align === align);
+          return group.length === 0
+            ? null
+            : <div key={align} className={`peek-rail__group peek-rail__group--${align}`}>{group.map(handle)}</div>;
+        })}
+      </div>
+    );
+  });
   return (
     <>
-      {phone && docked.length
-        ? (
-          <div className="dock">
-            {docked.map((s) => <PeekHandle key={s.id} sheet={s} onOpen={() => setOpen(s.id)} />)}
-          </div>
-        )
-        : null}
-      {phone ? null : docked.map((s) => <PeekHandle key={s.id} sheet={s} onOpen={() => setOpen(s.id)} />)}
+      {dock}
+      {rails}
       {expanded.map((s) => {
-        const peek = s.id.startsWith("peek:");
+        const peek = isPeekSheet(s);
         const side = phone ? "bottom" : s.edge;
         return (
           <Sheet
-            key={s.id}
+            key={`${peek ? "peek" : "entry"}:${s.id}`}
             side={side}
             label={titleOf(s.id)}
             size={side === "bottom" || side === "top" ? "72vh" : "min(90vw, 420px)"}

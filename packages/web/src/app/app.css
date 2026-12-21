@@ -1094,7 +1094,12 @@ code {
   font-family: var(--font-terminal, ui-monospace, monospace);
 }
 
-/* Floating sheets (R4): a dock of handles on a phone, an edge tab on a tablet. */
+/*
+ * Floating sheets (R4): a dock of handles on a phone; on a tablet or desktop a rail along each edge that has handles.
+ * A rail's grid has three tracks, `1fr auto 1fr`, holding its handles grouped by `align` (start, center, end: about a
+ * quarter, half and three quarters along the edge); a group's handles sit side by side in graph order with a gap.
+ * Tracks and gaps never overlap, so every handle stays tappable. The rails take no input; their handles do.
+ */
 
 .dock {
   flex: 0 0 auto;
@@ -1136,73 +1141,141 @@ code {
   font-weight: 550;
 }
 
-.nav > .peek {
+.peek-rail {
   position: absolute;
   z-index: 10;
+  display: grid;
+  pointer-events: none;
+}
+
+.peek-rail--left,
+.peek-rail--right {
+  top: 0;
+  bottom: 0;
+  grid-template-rows: 1fr auto 1fr;
+}
+
+.peek-rail--left {
+  left: 0;
+  justify-items: start;
+}
+
+.peek-rail--right {
+  right: 0;
+  justify-items: end;
+}
+
+.peek-rail--top,
+.peek-rail--bottom {
+  left: 0;
+  right: 0;
+  grid-template-columns: 1fr auto 1fr;
+}
+
+.peek-rail--top {
+  top: 0;
+  align-items: start;
+}
+
+.peek-rail--bottom {
+  bottom: 0;
+  align-items: end;
+}
+
+.peek-rail__group {
+  display: flex;
+  gap: 8px;
+}
+
+.peek-rail__group--start {
+  --slot: 1;
+}
+
+.peek-rail__group--center {
+  --slot: 2;
+}
+
+.peek-rail__group--end {
+  --slot: 3;
+}
+
+.peek-rail--left > .peek-rail__group,
+.peek-rail--right > .peek-rail__group {
+  grid-row: var(--slot);
+  align-self: center;
+  flex-direction: column;
+}
+
+.peek-rail--left > .peek-rail__group {
+  align-items: flex-start;
+}
+
+.peek-rail--right > .peek-rail__group {
+  align-items: flex-end;
+}
+
+.peek-rail--top > .peek-rail__group,
+.peek-rail--bottom > .peek-rail__group {
+  grid-column: var(--slot);
+  justify-self: center;
+}
+
+.peek-rail--top > .peek-rail__group {
+  align-items: flex-start;
+}
+
+.peek-rail--bottom > .peek-rail__group {
+  align-items: flex-end;
+}
+
+.peek-rail .peek {
+  pointer-events: auto;
   background: var(--shell-popover);
   border: 1px solid var(--shell-border);
   box-shadow: var(--shadow-md);
 }
 
-.nav > .peek--right,
-.nav > .peek--left {
+.peek-rail--right .peek,
+.peek-rail--left .peek {
   flex-direction: column;
   width: var(--peek, 44px);
   height: 120px;
-  top: 50%;
-  translate: 0 -50%;
 }
 
-.nav > .peek--right {
-  right: 0;
+.peek-rail--right .peek {
   border-right: 0;
   border-radius: 12px 0 0 12px;
 }
 
-.nav > .peek--left {
-  left: 0;
+.peek-rail--left .peek {
   border-left: 0;
   border-radius: 0 12px 12px 0;
 }
 
-.nav > .peek--top,
-.nav > .peek--bottom {
+.peek-rail--top .peek,
+.peek-rail--bottom .peek {
   height: var(--peek, 44px);
   width: 160px;
-  left: 50%;
-  translate: -50% 0;
 }
 
-.nav > .peek--top {
-  top: 0;
+.peek-rail--top .peek {
   border-top: 0;
   border-radius: 0 0 12px 12px;
 }
 
-.nav > .peek--bottom {
-  bottom: 0;
+.peek-rail--bottom .peek {
   border-bottom: 0;
   border-radius: 12px 12px 0 0;
 }
 
-.nav > .peek--right.peek--start,
-.nav > .peek--left.peek--start {
-  top: 25%;
-}
-
-.nav > .peek--right.peek--end,
-.nav > .peek--left.peek--end {
-  top: 75%;
-}
-
-.nav > .peek--right .peek__grip,
-.nav > .peek--left .peek__grip {
+.peek-rail--right .peek__grip,
+.peek-rail--left .peek__grip {
   width: 4px;
   height: 28px;
 }
 
-.nav > .peek--right .peek__label,
-.nav > .peek--left .peek__label {
+.peek-rail--right .peek__label,
+.peek-rail--left .peek__label {
   writing-mode: vertical-rl;
 }
 

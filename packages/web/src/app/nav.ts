@@ -3,8 +3,8 @@
  * the client applies the same operation locally first so a tap answers at once, and the bridge's graph replaces the
  * guess when it arrives. `applyNav` mirrors `Session.nav` (packages/bridge/src/session/session.ts): `push` brings a
  * route to the top (back to it when already on the stack; any non-drawer route closes the drawer), `replace` swaps
- * the top route, `pop` closes a peek sheet first, then the top route, and `select` switches a stack's destination
- * (on a phone it also replaces the top route with the one showing that stack).
+ * the top route, `pop` closes the session's peek sheet first, then the top route, and `select` switches a stack's
+ * destination (on a phone it also replaces the top route with the one showing that stack).
  */
 
 import {
@@ -14,6 +14,7 @@ import {
   type ScreenGraph,
   type ScreenNode,
   type ScreenRoute,
+  type ScreenSheet,
 } from "@herdr-relay/protocol";
 
 export type NavRequest =
@@ -36,6 +37,14 @@ export function liveStack(graph: ScreenGraph): ScreenRoute[] {
   const home = routeByPath(graph, HOME_ROUTE) ?? graph.routes[0];
   if (out[0] !== home) out.unshift(home);
   return out;
+}
+
+/**
+ * The session's peek terminal (`terminal.peek`): the sheet the bridge's session adds to the graph, with a `peek:` id
+ * and no `rule`. A layout floating entry always carries `rule: "R4"` and may have any id, `peek:…` too.
+ */
+export function isPeekSheet(sheet: ScreenSheet): boolean {
+  return sheet.rule === undefined && sheet.id.startsWith("peek:");
 }
 
 /** The route on screen (the last stack entry). */
@@ -130,7 +139,7 @@ export function applyNav(graph: ScreenGraph, req: NavRequest): ScreenGraph | nul
   const stack = liveStack(graph).map((r) => r.path);
   switch (req.action) {
     case "pop": {
-      const peek = graph.sheets.findIndex((s) => s.id.startsWith("peek:"));
+      const peek = graph.sheets.findIndex(isPeekSheet);
       if (peek >= 0) return { ...graph, sheets: graph.sheets.filter((_, i) => i !== peek) };
       return stack.length > 1 ? { ...graph, stack: stack.slice(0, -1) } : graph;
     }

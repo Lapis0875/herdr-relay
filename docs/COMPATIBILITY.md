@@ -29,7 +29,7 @@ literals and command classes decide every request. How it differs from the pins 
 and the bridge log report (§4) and devices do not show. A device shows a banner only while something is blocked
 there: commands herdr-relay has not classified, or one of Herdr's own mods that did not load, made a call herdr-relay
 refuses or uses an API herdr-relay does not support yet (§4). Doctor and log texts: `bridge/compat/check.ts:196-231`;
-the banner: `bridge/compat/impact.ts:164-169`. The built-in profiles for Herdr's shipped mods declare
+the banner: `bridge/compat/impact.ts:169-174`. The built-in profiles for Herdr's shipped mods declare
 `requires.herdr: ">=0.1.13"` (`packages/bridge/profiles/herdr-shipped.json`).
 
 **E14 on every version.** Herdr's `files` listing literal is pinned by its hash alone (sha256 `a3163594…4231`,
@@ -202,7 +202,7 @@ version or a contract file that differs alone:
 |---|---|---|
 | `command` | `<n> command(s) not available on devices yet: <names>`: the names that `bridge/policy/commands.json` does not classify, from the command list the bridge serves (Herdr's `commands()`, §2) together with every name the last `herdr-app commands` capture lists (an unreadable entry included); worked out again whenever either changes | when neither has one |
 | `mod-load` | `<folder> did not load`: one of Herdr's own mods whose `main.js` failed to load | when that folder's host runs or stops |
-| `mod-call` | `<folder> uses <method>[ <program>], which herdr-relay does not allow`: one of Herdr's own mods made a call refused as not on the exec allowlist (E16), a command no class covers (`run.unknown`) or an unknown host RPC (`rpc.unknown`) | when that folder's host starts again or stops |
+| `mod-call` | `<folder> uses <method>[ <program>], which herdr-relay does not allow`: one of Herdr's own mods made a call refused as not on the exec allowlist (E16) that herdr-relay did not review (below), a command no class covers (`run.unknown`) or an unknown host RPC (`rpc.unknown`) | when that folder's host starts again or stops |
 | `mod-call` | `<folder> uses <module>.<name>, which herdr-relay does not support yet`, or `<folder> uses an API, which herdr-relay does not support yet`: one of Herdr's own mods used an API its host does not implement, reported once per name and host (a placeholder of a name Herdr declares, a stub such as `fs/promises.readFile`, or a call the host cannot carry out, such as `cx.notify(target)`; the host's `error {where: "unknown-api"}`) | when that folder's host starts again or stops |
 
 "Herdr's own mods" are the folders governed by a built-in `herdr-shipped*` profile, by name or because they verify
@@ -220,6 +220,23 @@ when the module matches `^[a-z][a-z0-9-]{0,31}(?:/[a-z][a-z0-9-]{0,31})?$` and t
 else as "an API" (`cx.notify(target)`, a retained object's method); and command names in Herdr's `<area>.<name>` form,
 `^[a-z][a-z0-9_]{0,31}(?:\.[a-z0-9_]{1,63}){1,3}$`, any other command name being counted, never named. No detail holds
 a path.
+
+**Reviewed refusals raise no entry.** A few `sh -c` calls of Herdr's own mods are refused on purpose, as no exec row
+runs a shell; the table below says what each refusal leaves out on devices. herdr-relay reviewed them for the tested
+Herdr versions, and their refusal raises no `mod-call` entry: the win98 layout and the worktree dialog show no banner
+for them. The review is pinned by the sha256 of the literal (the string the mod passes after `-c`) together with the
+folder that runs it (`REVIEWED_REFUSED_SH`, `bridge/policy/exec.table.ts:182-214`): a literal with one byte changed, or
+the same literal from another folder, raises the entry again. Nothing else changes: the call is refused under E16 as
+before (exit 126, `herdr-relay: sh is not on the exec allowlist`), and the policy log records it with the literal's
+hash (`literal`, [PROTOCOL.md](PROTOCOL.md) "Reviewed refusals, floating handles, terminal colour", item 1). The list
+is compiled into the bridge: no profile or device can add to it ([SECURITY.md](SECURITY.md) §4).
+
+| Folder | Caller (Herdr 0.1.21) | Literal | sha256 | Herdr versions | Refused, and what that leaves out |
+|---|---|---|---|---|---|
+| `win98` | `taskbar.js:51` | `ps -o etime= -p "$PPID"` | `690a972751e6…` | 0.1.14 to 0.1.21 | how long Herdr has run; the boot screen then follows its half-hour rule |
+| `win98` | `taskbar.js:84` | `for c in claude codex pi opencode amp gemini agent copilot grok kimi crush; do command -v "$c" >/dev/null 2>&1 && echo "$c"; done` | `df99eb5afbc4…` | 0.1.16, 0.1.20, 0.1.21 | which agents are installed; the Start menu and the quick launch list none, and their agent entries open a tab (`tab.new`), which devices are refused |
+| `win98` | `taskbar.js:84` | the same with `cursor-agent` instead of `agent` | `40636c4b9419…` | 0.1.14, 0.1.15 | as above |
+| `worktree` | `main.js:159` (`:136` in 0.1.14, `:149` in 0.1.16), with `{on}` | `printf %s "$HOME"` | `e18d07696c5a…` | 0.1.14 to 0.1.21 | a remote machine's home folder, when the worktree dialog opens for one; the dialog then reports that it could not find the remote home folder, as remote machines are out of scope |
 
 Drift never changes the policy. Profiles, rows and pins stay as they are, unknown commands stay refused, and a Herdr
 literal runs only by its pinned hash.
@@ -419,7 +436,7 @@ mirror stayed on its cached 0.1.15 snapshot, and a mod importing a new `herdr` e
 | `mods/machine-add/main.js` | +23 −3 | a "stops when you disconnect" card with Copy; polls `hc machine ls --json` (E6) also after a machine was added; host-only overlay as before |
 | `mods/spaces/main.js` | +96 −29 | the same four git forms (E4), at most 6 places at once (`both()`); keeps each `watchFolder(repo)` and calls `cancel()` on repos no longer shown (needs the `FolderWatch` above, else a `TypeError`); `ScrollHandle` reveals the active space; a ⚠ on a machine whose agents stop at logout opens the host-only `machine-add` overlay |
 | `mods/tabs/main.js` | +46 −4 | labels follow the agent's live title; the wheel switches one tab per notch or per 60 px of a swipe (`run("tab.prev"/"tab.next")`, session class) |
-| `mods/win98/dialog.js`, `taskbar.js` | +5 −1, +1 −1 | the clock shows a UTC offset; the taskbar's `sh -c` probes `agent` instead of `cursor-agent` (E16, refused as before) |
+| `mods/win98/dialog.js`, `taskbar.js` | +5 −1, +1 −1 | the clock shows a UTC offset; the taskbar's `sh -c` probes `agent` instead of `cursor-agent` (E16, refused as before; reviewed, no banner: §4) |
 | `mods/worktree/main.js` | +23 −6 | reads `<appHome>/settings.json` for `worktrees.directory` when the dialog opens: **the `herdr-shipped-worktree` profile may read exactly that file** (nothing else in the app home; it holds the look settings the mirror already sends devices); Unicode branch slugs; git forms unchanged, `worktree add/remove` refused as before |
 | `programs.json` | +3 −1 | Cursor runs `agent` and also matches `agent`; new `goose`; `omp` (oh-my-pi). Copied to `packages/bridge/src/herdr/programs.json` |
 | `keys.macos.json` | +2 | `cmd-m` `window.minimize`, `cmd-a` `terminal.select_all` (both `mac-window`) |
@@ -692,5 +709,5 @@ no drift from Herdr 0.1.21's pinned contract
 commands: 81 listed by herdr-app commands, 0 unclassified (refused on devices)
 ```
 
-No device banner while nothing is blocked. 0.1.14, 0.1.15, 0.1.16 and 0.1.20 homes are still compared with their own
-pins.
+No device banner while nothing is blocked. The `sh -c` calls of win98's taskbar and of the worktree dialog are refused
+without one (§4). 0.1.14, 0.1.15, 0.1.16 and 0.1.20 homes are still compared with their own pins.
