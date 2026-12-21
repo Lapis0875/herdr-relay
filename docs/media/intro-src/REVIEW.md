@@ -1,34 +1,49 @@
-# REVIEW: herdr-relay intro
+# REVIEW: herdr-relay intro ("your layout, on every screen")
 
-Built storyline A ("one frame that rebuilds", STORYLINES.md). Not built: B "Away from the desk" (a Finished push on
-the phone's lock screen) and C "The layout comes apart" (an exploded view of the layout's nodes).
+Made with `/brag` (its `/brag-slim` route) in HyperFrames; plan and storyboard: `BRAG-PLAN.md`. 20.0 s, 1920 x 1080,
+30 fps, music and sound effects.
 
-## Creative calls
+## How the screens were captured
 
-- Every product screen is a real render of the snapshot bridge against a synthetic fake core (scratch HOME, no real
-  terminals): the Mac window is the bridge's desktop-size render of Herdr's `main` layout (device menu hidden, macOS
-  lights added), not a capture of the Herdr app itself; the iPad and phone are the device app at 1180 x 820 and
-  402 x 874. The drag is 51 real frames of the sidebar separator being dragged 268 -> 380 px.
-- The phone frame, terminal chrome and window lights are the stageshow kit's own markup and CSS (rendered with
-  react-dom/server; `--ss-mono` pointed at JetBrains Mono). The iPad frame is hand-built (the kit has no tablet),
-  matching the README preview's bezel.
-- Silent on purpose: the README shows it as an autoplaying muted GIF; the mp4 is the same cut.
+Every product screen is a real render of the bridge, run from a copy of the current tree with a freshly built device
+bundle, on a free loopback port, against a synthetic fake core (a stand-in `hc connect` serving placeholder spaces,
+agents and ANSI screens) and a scratch HOME (Herdr 0.1.21's shipped app-home files from `fixtures/generic-home`, plus
+copies of the lazuli and lazuli-plan mods). No real terminal, no real Herdr data, no tailnet.
+
+- Mac: the device app's desktop-size render at 1440 x 900, the relay's own device button hidden (the Herdr window has
+  none); the window lights are the stageshow kit's.
+- iPad: the device app at 1180 x 796 pt under a 24 pt status bar; phone: 402 x 786 pt between the kit iPhone's 62 pt
+  status bar and its home indicator.
+- Layouts: Herdr's `main`, then lazuli (`shared.json` switched on the scratch home; lazuli's Work view opened by a tap).
+- Two real taps: lazuli's Changes rail icon on the iPad (before, "Loading changes...", the diff; 3 frames of loading as
+  measured) and the Agent segment on the phone. The finger is the registry's `touch-indicator`, one copy per device.
+
+## Not shown
+
+These do not render properly on the relay today, so they are left out of the video:
+
+- lazuli's Plan tab (lazuli-plan): it always says "No plan folder", even with a plan present, because its `sh -c` probe
+  is refused by the policy (no profile for the folder) and its next step, `python3 plan_loop.py`, is not an exec row any
+  profile can enable.
+- lazuli's Home view: "Could not read the agents your Mac saved" (`fs/promises.exists` is not supported in the mod
+  host); on a phone the Home board's sections overlap and wrap letter by letter.
+- lazuli's Review and Files panels: Review says "Not a git repository" and prints the folder's absolute path; Files
+  says "no profile for lazuli: exec and hc are off" (git and the listing need a profile).
+- Herdr's `win98`: default-colour terminal text is invisible (the theme's `colors.foreground` #000000 is used for the
+  terminal on its #000000 pane, without the mirror mod's exact theme); Clippy opens as a sheet with a scrim over the
+  whole layout and its Close does not close it; a compat banner reads "win98 uses exec sh, which herdr-relay does not
+  allow".
+
+## Sound
+
+Music: the first 20 s of "Happy Beats / Business Moves Vol. 1" by Sascha Ende (ende.app, CC BY 4.0), 1 s fade-out,
+volume 0.35. Effects (Kenney, CC0) on the beat grid (120 BPM): pull-back, layout switch, the two taps, the end mark.
+The delivered files are mastered after render (gentle compression, limiter, -14.9 LUFS integrated, -1.9 dBTP).
+Measured, not heard: `earshot critique` 23 of 23 metrics in range.
 
 ## Measured
 
-- `hyperframes check`: ok, 0 errors. Warnings kept: `css_transition_used` x3 and `negative_z_index` come from the
-  kit CSS copy (inert: no state changes, and the scene forces `transition: none`); `nested_media_start_basis_ambiguous`
-  (the clip's 10.4 s is composition-local, as intended); `film_silent` (above); `line_unread` on the six terminal log
-  lines (2.6 s on screen; they are evidence texture, the line to read is L2, held 3 s).
-- `snapshot --review` beat and 360 px phone sheets, `--range` strips around every move, and decoded frames of the
-  rendered file at 0, 1.8, 4.6, 9.0, 10.9, 12.0, 13.9, 17.9 s. ffprobe: 18.000 s, 540 frames, 30 fps.
-
-## Looked at only
-
-The finger's sync with the guide line (checked on stills at 10.6 and 10.9 s, not frame by frame), the GIF's palette.
-
-## Weakest shot
-
-S3 (6-9 s): the iPad, the hero of the next beat, is the most covered device (the phone sits on its top-right corner
-and it runs off the bottom). With more time: give the iPad more of the frame there, and adopt the registry's
-`touch-indicator` (found after the finger was hand-built to the kit's touch spec).
+- `hyperframes check`: ok, 0 errors. Warnings kept: `css_transition_used` x3 and `negative_z_index` (the kit CSS copy;
+  inert, the scenes force `transition: none`), `timeline_track_too_dense` (lines.html, 8 timed lines).
+- Snapshots at every scene, at both sides of each seam, and frame by frame around both taps; decoded frames of the
+  rendered file. ffprobe: 20.000 s, 600 frames, 30 fps; frame 0 is the poster (the end card).

@@ -149,7 +149,7 @@ Fonts of the win98 mod (fixtures/generic-home/mods/win98/fonts/):
   - PxPlus IBM VGA 8x16 (int10h.org) — CC BY-SA 4.0. Full license text:
     LICENSE-PxPlus.txt.
 
-cockpit (https://github.com/quaresc/cockpit) — MIT (text in 5.1)
+cockpit (https://github.com/quaresc/cockpit) — MIT (text in 6.1)
   Copyright (c) 2026 quaresc.
   fixtures/layouts/workbench.json and fixtures/layouts/.state/workbench.json
   keep the structure of cockpit's Herdr layout (its node tree and ids), with
@@ -158,14 +158,53 @@ cockpit (https://github.com/quaresc/cockpit) — MIT (text in 5.1)
   SHA-256 matches the pin in packages/bridge/profiles/cockpit.json.
 
 
-5. License texts
+5. The README intro video (docs/media)
+--------------------------------------
+
+docs/media/intro.mp4, intro.gif and intro-poster.png, and their HyperFrames
+source in docs/media/intro-src/. Nothing here is served to devices.
+
+"Happy Beats / Business Moves Vol. 1" — CC BY 4.0 (6.9)
+  By Sascha Ende (https://ende.app/en). The first 20 seconds with a 1-second
+  fade-out are in docs/media/intro-src/assets/music/ (attribution and changes:
+  LICENSE-music.txt) and in the soundtrack of intro.mp4.
+  Credit: "Music: Sascha Ende, ende.app (CC BY 4.0)".
+Sound effects card-slide-1, click2, click_003, impactBell_heavy_000 and
+impactSoft_medium_001 — CC0 1.0 (6.8)
+  By Kenney (https://kenney.nl), unmodified, in
+  docs/media/intro-src/assets/sfx/ (LICENSE-sfx.txt).
+Geist and JetBrains Mono (font files) — OFL-1.1 (6.5)
+  The same families as section 3, committed here as
+  docs/media/intro-src/assets/fonts/Geist-Variable.woff2 and
+  JetBrainsMono-Regular.woff2, each with its OFL text (Geist-OFL.txt,
+  JetBrainsMono-OFL.txt).
+stageshow kit CSS — MIT (6.1)
+  Copyright (c) 2026 Benji Taylor. docs/media/intro-src/assets/kit/
+  stageshow-kit.css (the phone frame and window lights), license in
+  STAGESHOW-LICENSE.txt.
+touch-indicator (HyperFrames registry component) — Apache-2.0 (6.4)
+  © HeyGen, heygen-com/hyperframes (registry). Adapted as
+  docs/media/intro-src/compositions/touch-ipad.html and touch-phone.html.
+Herdr's shipped main layout and mods, as rendered by herdr-relay — Apache-2.0
+  (6.4)
+  © Herdr contributors; the same v0.1.21 files as section 4. The screens in
+  docs/media/intro-src/assets/screens/main-*.png show them with placeholder
+  data.
+lazuli and lazuli-plan (Herdr layout mods), as rendered by herdr-relay
+  Copyright 2026 Lapis0875, the author of herdr-relay. The screens in
+  docs/media/intro-src/assets/screens/lazuli-*.png show them with placeholder
+  data.
+
+
+6. License texts
 ----------------
 
-5.1 MIT License
+6.1 MIT License
 
 Applies to react, react-dom, scheduler, @xterm/xterm, @xterm/addon-unicode11,
-marked, @std/*, @types/react, @types/react-dom, @types/trusted-types, csstype
-and cockpit, each under its own copyright notice listed above.
+marked, @std/*, @types/react, @types/react-dom, @types/trusted-types, csstype,
+cockpit and the stageshow kit CSS, each under its own copyright notice listed
+above.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -186,7 +225,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-5.2 Markdown (included in marked's license)
+6.2 Markdown (included in marked's license)
 
 Copyright © 2004, John Gruber
 http://daringfireball.net/
@@ -201,7 +240,7 @@ Redistribution and use in source and binary forms, with or without modification,
 This software is provided by the copyright holders and contributors “as is” and any express or implied warranties, including, but not limited to, the implied warranties of merchantability and fitness for a particular purpose are disclaimed. In no event shall the copyright owner or contributors be liable for any direct, indirect, incidental, special, exemplary, or consequential damages (including, but not limited to, procurement of substitute goods or services; loss of use, data, or profits; or business interruption) however caused and on any theory of liability, whether in contract, strict liability, or tort (including negligence or otherwise) arising in any way out of the use of this software, even if advised of the possibility of such damage.
 
 
-5.3 highlight.js — BSD 3-Clause License
+6.3 highlight.js — BSD 3-Clause License
 
 Copyright (c) 2006, Ivan Sagalaev.
 All rights reserved.
@@ -232,19 +271,20 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 
-5.4 Apache License 2.0
+6.4 Apache License 2.0
 
-Applies to dompurify, the Herdr fixtures and gpui-kit.d.ts. The text is
-identical to this repository's LICENSE file.
+Applies to dompurify, the Herdr fixtures, gpui-kit.d.ts and the Herdr screens
+of the intro video. The text is identical to this repository's LICENSE file.
 
 
-5.5 SIL Open Font License 1.1
+6.5 SIL Open Font License 1.1
 
 Applies to the four device-app font families; each family's full text with
-its copyright notice is packages/web/public/fonts/<family>/OFL.txt.
+its copyright notice is packages/web/public/fonts/<family>/OFL.txt (for the
+intro video's copies: docs/media/intro-src/assets/fonts/*-OFL.txt).
 
 
-5.6 ISC License (Lucide), MIT License (Feather, LobeHub, oh-my-pi), CC BY-SA
+6.6 ISC License (Lucide), MIT License (Feather, LobeHub, oh-my-pi), CC BY-SA
 4.0 (PxPlus IBM VGA 8x16)
 
 Full texts with their copyright notices: fixtures/generic-home/icons/
@@ -253,12 +293,12 @@ fixtures/generic-home/icons/LICENSE-oh-my-pi.txt and
 fixtures/generic-home/mods/win98/fonts/LICENSE-PxPlus.txt.
 
 
-5.7 CC BY-SA 3.0 (Pixelated MS Sans Serif)
+6.7 CC BY-SA 3.0 (Pixelated MS Sans Serif)
 
 Legal code: https://creativecommons.org/licenses/by-sa/3.0/legalcode
 
 
-5.8 CC0 1.0 Universal (Simple Icons)
+6.8 CC0 1.0 Universal (Simple Icons; the intro video's Kenney sound effects)
 
 Creative Commons Legal Code
 
@@ -381,3 +421,8 @@ express Statement of Purpose.
  d. Affirmer understands and acknowledges that Creative Commons is not a
     party to this document and has no duty or obligation with respect to
     this CC0 or use of the Work.
+
+
+6.9 CC BY 4.0 (the intro video's music)
+
+Legal code: https://creativecommons.org/licenses/by/4.0/legalcode

@@ -1,11 +1,11 @@
 {
-  "name": "film",
+  "name": "herdr-relay-intro",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "npx --yes hyperframes@0.9.30 preview",
-    "check": "npx --yes hyperframes@0.9.30 check",
-    "render": "npx --yes hyperframes@0.9.30 render",
-    "publish": "npx --yes hyperframes@0.9.30 publish"
+    "dev": "npx --yes hyperframes@0.10.58 preview",
+    "check": "npx --yes hyperframes@0.10.58 check",
+    "render": "npx --yes hyperframes@0.10.58 render",
+    "share": "npx --yes hyperframes@0.10.58 share"
   }
 }

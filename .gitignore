@@ -25,3 +25,6 @@ tools/device-tests/playwright-report/
 
 # HyperFrames preview cache
 docs/media/intro-src/.thumbnails/
+
+# /brag render output (the published cut lives in docs/media)
+brag-output*/
