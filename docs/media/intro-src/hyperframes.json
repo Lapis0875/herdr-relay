@@ -9,12 +9,5 @@
   "media": {
     "autoProxy": true
   },
-  "authoringSkill": "hyperframes",
-  "registryItems": [
-    {
-      "name": "touch-indicator",
-      "type": "hyperframes:component",
-      "target": "compositions/components/touch-indicator.html"
-    }
-  ]
+  "authoringSkill": "hyperframes"
 }

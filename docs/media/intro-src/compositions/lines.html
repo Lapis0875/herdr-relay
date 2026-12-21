@@ -9,115 +9,132 @@
     #root {
       position: absolute;
       inset: 0;
+      pointer-events: none;
       font-family: "Geist", sans-serif;
       color: var(--color-ink);
-      -webkit-font-smoothing: antialiased;
-      pointer-events: none;
     }
-    .rl-line {
+    .line {
       position: absolute;
-      left: 192px;
-      top: 104px;
-      margin: 0;
-      font-size: 56px;
+      left: 150px;
+      top: 92px;
       font-weight: 600;
+      font-size: 60px;
       line-height: 1.1;
       letter-spacing: -0.022em;
       white-space: nowrap;
     }
-    .rl-line .w {
-      display: inline-block;
+    .w { display: inline-block; }
+    .accent { color: var(--color-accent); }
+    #l1 {
+      position: absolute;
+      left: 192px;
+      top: 402px;
+      font-size: 84px;
+      line-height: 1.12;
+      letter-spacing: -0.03em;
     }
-    .rl-name {
-      color: var(--color-accent);
-    }
-    #end {
+    #l1 .row { display: block; }
+    #l1 .quiet { color: var(--color-ink-quiet); }
+    .end {
       position: absolute;
       left: 0;
       right: 0;
-      top: 150px;
       text-align: center;
+      white-space: nowrap;
     }
-    #end-mark {
-      display: inline-block;
-      font-size: 132px;
+    #mark {
+      top: 128px;
+      font-size: 140px;
       font-weight: 640;
-      line-height: 1;
       letter-spacing: -0.045em;
-      padding: 0 0.06em 0.12em;
+      line-height: 1;
+      color: var(--color-accent);
     }
-    #end-tag {
-      margin-top: 18px;
-      font-size: 46px;
-      font-weight: 500;
-      line-height: 1.15;
-      letter-spacing: -0.018em;
-      color: var(--color-ink-quiet);
+    #mark .in { display: inline-block; padding: 0 0.06em 0.08em; }
+    #tag {
+      top: 306px;
+      font-size: 52px;
+      font-weight: 560;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
     }
-    #end-tag .w {
-      display: inline-block;
-    }
-    #end-cta {
-      margin-top: 22px;
-      font-size: 28px;
+    #cta {
+      top: 392px;
+      font-size: 30px;
       font-weight: 500;
       letter-spacing: -0.005em;
-      color: var(--color-ink-faint);
+      color: var(--color-ink-quiet);
     }
   </style>
 
   <div id="root" data-composition-id="lines" data-width="1920" data-height="1080">
-    <div id="l1" class="rl-line clip" data-start="0.2" data-duration="2.4" data-track-index="1" data-beat="mac">
-      <span class="w">Your</span> <span class="w">Herdr</span> <span class="w">runs</span> <span class="w">on</span> <span class="w">your</span> <span class="w">Mac</span>
+    <div id="l1" class="clip" data-start="0.1" data-duration="3.06" data-track-index="0">
+      <span class="in"><span class="row"><span class="w">Your</span> <span class="w">Herdr</span> <span class="w">layout,</span></span><span class="row quiet"><span class="w">on</span> <span class="w">your</span> <span class="w">phone.</span></span></span>
     </div>
-    <div id="l2" class="rl-line clip" data-start="2.9" data-duration="3.25" data-track-index="2" data-beat="bridge">
-      <span class="rl-name" translate="no">herdr-relay</span> runs every mod sandboxed
+    <div id="l2" class="line clip" data-start="3.25" data-duration="2.82" data-track-index="0">
+      <span class="in"><span class="w accent">herdr-relay</span> <span class="w">brings</span> <span class="w">it</span> <span class="w">from</span> <span class="w">your</span> <span class="w">Mac.</span></span>
     </div>
-    <div id="l3" class="rl-line clip" data-start="6.7" data-duration="2.7" data-track-index="1" data-beat="devices">
-      <span class="w">Same</span> <span class="w">layout,</span> <span class="w">rearranged</span> <span class="w">for</span> <span class="w">each</span> <span class="w">screen</span>
+    <div id="l3" class="line clip" data-start="6.45" data-duration="3.6" data-track-index="0">
+      <span class="in"><span class="w">Herdr's</span> <span class="w">layout,</span> <span class="w">or</span> <span class="w">your</span> <span class="w">own.</span></span>
     </div>
-    <div id="l4" class="rl-line clip" data-start="9.65" data-duration="2.8" data-track-index="2" data-beat="resize">
-      <span class="w">Resize</span> <span class="w">it</span> <span class="w">on</span> <span class="w">the</span> <span class="w">iPad</span>
+    <div id="l4" class="line clip" data-start="10.45" data-duration="3.12" data-track-index="0">
+      <span class="in"><span class="w">Tap</span> <span class="w">through</span> <span class="w">it</span> <span class="w">on</span> <span class="w">the</span> <span class="w">iPad.</span></span>
     </div>
-    <div id="l5" class="rl-line clip" data-start="13.0" data-duration="1.95" data-track-index="1" data-beat="mac-unchanged">
-      The Mac’s layout never changes
+    <div id="l5" class="line clip" data-start="13.95" data-duration="2.62" data-track-index="0">
+      <span class="in"><span class="w">Rearranged</span> <span class="w">for</span> <span class="w">the</span> <span class="w">phone.</span></span>
     </div>
-    <div id="end" class="clip" data-start="15.1" data-duration="2.9" data-track-index="3" data-beat="end-card">
-      <div id="end-mark" translate="no" data-var-text="name">herdr-relay</div>
-      <div id="end-tag"><span class="w">Your</span> <span class="w">Herdr,</span> <span class="w">on</span> <span class="w rl-name">every</span> <span class="w rl-name">screen.</span></div>
-      <div id="end-cta" translate="no" data-var-text="cta">github.com/Lapis0875/herdr-relay</div>
+    <div id="l6" class="line clip" data-start="17.35" data-duration="2.2" data-track-index="0">
+      <span class="in"><span class="w">Or</span> <span class="w">one</span> <span class="w">you</span> <span class="w">installed.</span></span>
     </div>
+    <div id="mark" class="end clip" data-start="20.0" data-duration="3.0" data-track-index="0"><span class="in" data-var-text="name">herdr-relay</span></div>
+    <div id="tag" class="end clip" data-start="20.35" data-duration="2.65" data-track-index="1">
+      <span class="in"><span class="w">Your</span> <span class="w">layout,</span> <span class="w">on</span> <span class="w">every</span> <span class="w">screen.</span></span>
+    </div>
+    <div id="cta" class="end clip" data-start="20.75" data-duration="2.25" data-track-index="2"><span class="in" data-var-text="cta">github.com/Lapis0875/herdr-relay</span></div>
   </div>
 
   <script>
     (() => {
       const tl = gsap.timeline({ paused: true });
-      const words = (sel) => gsap.utils.toArray(`${sel} .w`);
+      const words = (id) => `#${id} .w`;
+      const blurWords = (id, at, gap = 0.067) =>
+        tl.fromTo(words(id), { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, ease: "power2.out", stagger: gap }, at);
+      const blurLine = (id, at) =>
+        tl.fromTo(`#${id} .in`, { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power3.out" }, at);
+      const inkWords = (id, at) =>
+        tl.fromTo(words(id), { color: "#c3c8d0" }, { color: "#16181d", duration: 0.16, ease: "power1.out", stagger: 0.085 }, at);
+      const out = (id, at) =>
+        tl.to(`#${id} .in`, { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power2.in" }, at);
 
-      // L1: per word, blur to sharp, no travel
-      tl.fromTo(words("#l1"), { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, ease: "power2.out", stagger: 0.067 }, 0.25);
-      tl.to("#l1 .w", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power2.in" }, 2.38);
+      // S1 hook
+      tl.fromTo("#l1 .row:first-child .w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, ease: "power2.out", stagger: 0.067 }, 0.15);
+      tl.fromTo("#l1 .row:last-child .w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, ease: "power2.out", stagger: 0.067 }, 0.55);
+      out("l1", 2.9);
 
-      // L2: the whole line blurs in; the name carries the accent
-      tl.fromTo("#l2", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 2.95);
-      tl.to("#l2", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power2.in" }, 5.92);
+      // S2
+      blurLine("l2", 3.3);
+      out("l2", 5.85);
 
-      // L3: per word from light grey to ink, no position change
-      tl.fromTo(words("#l3"), { opacity: 0.0, color: "#b9bec7" }, { opacity: 1, color: "#16181d", duration: 0.16, ease: "power1.out", stagger: 0.085 }, 6.75);
-      tl.to("#l3 .w", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power2.in" }, 9.18);
+      // S3: per word from light grey to ink, right after the switch
+      inkWords("l3", 6.5);
+      out("l3", 9.84);
 
-      // L4: per word, blur to sharp
-      tl.fromTo(words("#l4"), { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, ease: "power2.out", stagger: 0.067 }, 9.7);
-      tl.to("#l4 .w", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power2.in" }, 12.22);
+      // S4
+      blurWords("l4", 10.5);
+      out("l4", 13.36);
 
-      // L5: the whole line, then out with the move into the end card
-      tl.fromTo("#l5", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 13.05);
-      tl.to("#l5", { opacity: 0, filter: "blur(6px)", duration: 0.18, ease: "power2.in" }, 14.72);
+      // S5
+      blurLine("l5", 14.0);
+      out("l5", 16.38);
 
-      // End card: the name wipes in left to right, the line follows word by word, the address last
-      tl.fromTo("#end-mark", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.55, ease: "power3.out" }, 15.25);
-      tl.fromTo(words("#end-tag"), { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.14, ease: "power2.out", stagger: 0.075 }, 15.65);
-      tl.fromTo("#end-cta", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power2.out" }, 16.15);
+      // S6: Flockbook, a layout someone else made
+      blurWords("l6", 17.4);
+      out("l6", 19.36);
+
+      // S7 end card: the mark wipes in on the strong cue, the tagline blurs in by word, the address blurs in
+      tl.fromTo("#mark .in", { clipPath: "inset(0 100% 0 0)" }, { clipPath: "inset(0 0% 0 0)", duration: 0.5, ease: "expo.out" }, 20.04);
+      tl.fromTo("#tag .w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, ease: "power2.out", stagger: 0.067 }, 20.4);
+      tl.fromTo("#cta .in", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.2, ease: "power3.out" }, 20.8);
 
       window.__timelines["lines"] = tl;
     })();

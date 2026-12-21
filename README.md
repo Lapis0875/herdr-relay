@@ -4,7 +4,7 @@
 
 [![herdr-relay intro](docs/media/intro.gif)](docs/media/intro.mp4)
 
-*18 seconds, no sound: the bridge starts beside Herdr, the same layout opens on an iPad and a phone, and resizing the iPad's sidebar leaves the Mac's layout as it was. Real renders of synthetic content; click for the MP4.*
+*23 seconds, with music: Herdr's own `main` layout, a custom one (lazuli) and an installed one (Flockbook) on a Mac, an iPad and a phone, switched in turn and tapped through on the iPad and the phone. Real herdr-relay renders of placeholder content; click for the MP4 with sound.*
 
 herdr-relay puts your [Herdr](https://herdr.dev) window on your phone and tablet. It runs on the Mac next to Herdr,
 renders the same layouts and mods there, and serves them over your Tailscale network to a web app you add to the home
