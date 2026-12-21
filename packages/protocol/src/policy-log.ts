@@ -69,7 +69,9 @@ export type PolicyDecision = (typeof POLICY_DECISIONS)[number];
 
 /**
  * One decision. `folder` is null for decisions not made for a mod folder (e.g. a device's push subscription);
- * `profile` is the policy profile applied to the folder (PROFILES.md; absent without a folder).
+ * `profile` is the policy profile applied to the folder (PROFILES.md; absent without a folder). `literal` is the
+ * sha256 (64 lowercase hex digits) of the string a refused `exec("sh", ["-c", <literal>, …])` passes after `-c`, so a
+ * log names that literal without quoting it again and a profile can pin it (`shLiterals`).
  */
 export const PolicyLogRecordSchema = define("PolicyLogRecord", () =>
   object({
@@ -83,5 +85,9 @@ export const PolicyLogRecordSchema = define("PolicyLogRecord", () =>
     reason: string(),
     session: string({ minLength: 1 }),
     profile: string({ pattern: PROFILE_ID_PATTERN }),
+    literal: string({
+      pattern: "^[0-9a-f]{64}$",
+      description: "sha256 of the `sh -c` literal of a refused exec of that shape (rows E14, E15, E16)",
+    }),
   }));
 export type PolicyLogRecord = Static<typeof PolicyLogRecordSchema>;

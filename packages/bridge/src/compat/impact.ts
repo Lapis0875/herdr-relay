@@ -7,10 +7,11 @@
  *   them; one entry, replaced whenever that list changes.
  * - `mod-load`: a mod Herdr ships (a built-in `herdr-shipped*` profile governs its folder) whose `main.js` failed to
  *   load; cleared when that folder's host runs or stops.
- * - `mod-call`: such a mod's call refused under one of {@link IMPACT_RULES}, or its use of an API its host does not
- *   implement (a placeholder of a name Herdr declares, a stub: `error {where: "unknown-api"}`, reported once per name
- *   per host); one entry per folder, rule (or `unknown-api`) and name (at most {@link IMPACT_MAX} per folder), cleared
- *   when that folder's host starts again or stops.
+ * - `mod-call`: such a mod's call refused under one of {@link IMPACT_RULES} (except an `sh -c` literal herdr-relay
+ *   reviewed for that folder, `REVIEWED_REFUSED_SH` in `../policy/exec.table.ts`), or its use of an API its host does
+ *   not implement (a placeholder of a name Herdr declares, a stub: `error {where: "unknown-api"}`, reported once per
+ *   name per host); one entry per folder, rule (or `unknown-api`) and name (at most {@link IMPACT_MAX} per folder),
+ *   cleared when that folder's host starts again or stops.
  *
  * A user's own mod never raises an entry: its view already shows its error. Details reach devices: they name mod folders,
  * commands, program names and module API names only, never a path.
@@ -18,6 +19,7 @@
 
 import type { CompatImpact, HostError, HostStatus, PolicyLogRecord, PolicyRule } from "@herdr-relay/protocol";
 import { DECL_SPECIFIER, LOAD_FAILED } from "../hosts/mod.ts";
+import { reviewedRefusal } from "../policy/exec.table.ts";
 import type { ProfileSet } from "../policy/mod.ts";
 
 /** The refusals of a shipped mod's call that count as blocked: not on the exec allowlist, an unknown command or RPC. */
@@ -118,6 +120,8 @@ export class ImpactTracker {
     const { folder, rule } = record;
     if (record.decision !== "refuse" || !RULES.has(rule) || folder === null || !FOLDER.test(folder)) return;
     if (!this.#o.shipped(record.profile)) return;
+    // An `sh -c` literal herdr-relay reviewed for this folder and refuses on purpose: nothing new is blocked.
+    if (rule === "E16" && reviewedRefusal(folder, record.literal)) return;
     const method = NAME.test(record.method) ? record.method : "a call";
     // A program is named only by a bare name (`git`); a path, even its last part, would name a file on this Mac.
     const base = record.argv[0];

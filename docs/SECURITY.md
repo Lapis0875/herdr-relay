@@ -518,6 +518,15 @@ Regression rule: any Deno upgrade re-runs `deno task test:security`; any macOS u
   with a module specifier of the declaration grammar (§1.2) and an identifier, optionally `.` and one more; others are
   counted or shown as "an API", never named. No detail holds a path ([COMPATIBILITY.md](COMPATIBILITY.md) §4).
   `herdr-relay doctor` uses the same filters.
+- **Reviewed refusals leave the banner (accepted; [COMPATIBILITY.md](COMPATIBILITY.md) §4).** The device banner leaves
+  out the E16 refusals of four `sh -c` literals of Herdr's shipped mods (`win98`'s taskbar, the worktree dialog's
+  remote home), each pinned by its sha256 together with the folder that runs it (`REVIEWED_REFUSED_SH`,
+  `packages/bridge/src/policy/exec.table.ts:182-214`). The list grants nothing: only the banner tracker reads it
+  (`packages/bridge/src/compat/impact.ts:123-124`), never the policy, so these calls are refused (E16, exit 126),
+  logged with their `literal` hash and run nothing, as before. It is compiled into the bridge: no profile, user file or
+  device can set it or add to it. One changed byte, or the same literal from another folder, shows as blocked again.
+  Accepted: any mod in one of those folders that runs exactly one of these literals gets no banner for it; the call is
+  refused all the same.
 
 Seatbelt availability on this Mac (measured 2026-11-09): `sandbox-exec -p '(version 1)(allow default)' /usr/bin/true` → exit
 0; `(deny default)(allow process-exec)(allow file-read*)` → exit 0; `(deny default)` → `execvp … Operation not

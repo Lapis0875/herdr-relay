@@ -179,6 +179,40 @@ export const KNOWN_SH_LITERALS: Readonly<Record<string, ShLiteralKind>> = {
   "14b0ce7719094c3578c5ba7a24960b9c1b28c8e8ab17f10587c1ca7066fae43c": "picture-local", // cp + file
 };
 
+// ---------------------------------------------------------------------------------------------------------------------
+// E16: `sh -c` literals of Herdr's shipped mods that herdr-relay reviewed and refuses on purpose (COMPATIBILITY.md
+// §4). Each is pinned by its sha256 and the folder that runs it. The refusal stays (E16, exit 126); only the device
+// banner (`../compat/impact.ts`) leaves it out, as nothing new is blocked. A literal with any other byte, or the same
+// literal from another folder, still raises the banner. Compiled in: no profile or device adds to it, and it grants
+// nothing.
+
+/** A reviewed refusal: the shipped mod folder that runs the literal, and where (Herdr 0.1.21's line). */
+export interface ReviewedRefusal {
+  folder: string;
+  caller: string;
+}
+
+/** sha256 of a reviewed `sh -c` literal → its {@link ReviewedRefusal}. */
+export const REVIEWED_REFUSED_SH: Readonly<Record<string, ReviewedRefusal>> = {
+  // `ps -o etime= -p "$PPID"`: the Herdr app's age for the taskbar (Herdr 0.1.14 to 0.1.21).
+  "690a972751e65352abe68724883b26fc5b11acc81984d17f9cdc57c1acc36cab": { folder: "win98", caller: "taskbar.js:51" },
+  // `for c in claude codex pi opencode amp gemini agent copilot grok kimi crush; do command -v "$c" >/dev/null 2>&1
+  // && echo "$c"; done`: which agents are installed (0.1.16, 0.1.20, 0.1.21).
+  "df99eb5afbc43eea2f0ea19ff52e9543be005ed0beb4b9935ad750e789c05c24": { folder: "win98", caller: "taskbar.js:84" },
+  // The same with `cursor-agent` instead of `agent` (0.1.14, 0.1.15).
+  "40636c4b94194afceb778ef3ab661bd903ab4ee2667ea9b6c582a94d2c7822b1": { folder: "win98", caller: "taskbar.js:84" },
+  // `printf %s "$HOME"` with `{on}`: a remote machine's home folder (0.1.14 to 0.1.21; `main.js:136` in 0.1.14).
+  "e18d07696c5a98804325c3fde4dea3134f3787288ea2f599324cda8dce373952": { folder: "worktree", caller: "main.js:159" },
+};
+
+/**
+ * Whether `folder`'s refused `sh -c` literal (its sha256) is one herdr-relay reviewed ({@link REVIEWED_REFUSED_SH}).
+ */
+export function reviewedRefusal(folder: string | null, literal: string | undefined): boolean {
+  return literal !== undefined && Object.hasOwn(REVIEWED_REFUSED_SH, literal) &&
+    REVIEWED_REFUSED_SH[literal].folder === folder;
+}
+
 /** The `major.minor.patch[-pre]` in a Herdr version string (`0.1.14`, `v0.1.14`, `herdr-app 0.1.14`), or null. */
 export function herdrVersionOf(text: string): string | null {
   return /\bv?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)\b/.exec(text)?.[1] ?? null;
@@ -402,7 +436,7 @@ export interface ExecShape {
   viaEnv: boolean;
   /** E15: which literal variant. */
   picture?: "remote" | "local";
-  /** E14/E15: sha256 of the `sh -c` literal. */
+  /** E14/E15/E16 of the `sh -c <literal>` shape: sha256 of the literal. */
   literal?: string;
 }
 
@@ -519,7 +553,7 @@ export async function classifyExec(
       if (kind === "picture-remote" || kind === "picture-local") {
         return shape("E15", { picture: kind === "picture-remote" ? "remote" : "local", literal });
       }
-      return shape("E16");
+      return shape("E16", { literal });
     }
   }
   if (platform.openers.device.includes(name)) return shape(args[0] === "-a" ? "E13" : "E11");

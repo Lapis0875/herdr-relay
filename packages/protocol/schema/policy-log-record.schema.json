@@ -84,6 +84,11 @@
         "profile": {
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "literal": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "sha256 of the `sh -c` literal of a refused exec of that shape (rows E14, E15, E16)"
         }
       },
       "required": [

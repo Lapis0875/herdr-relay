@@ -92,4 +92,5 @@ agent.
   Herdr: herdr-relay autostart on`). The bridge logs, and toasts connected devices, once per reported `relayMod` older
   than the bundled `mod.json` version.
 - Devices never show the mirror mod: the bridge leaves every `floating` entry of `herdr-relay-mirror` (at any depth)
-  out of the layouts it relays, so no device draws an empty sheet for it and the Mac hosts no copy of it.
+  out of the layouts it relays, so no device draws a handle for it that opens an empty sheet, and the Mac hosts no
+  copy of it.

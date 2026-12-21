@@ -16,7 +16,8 @@
  * place; a row that lost children to routes turns into a column; a row holding one stack plus bars makes those bars
  * the stack's switcher (the layout draws the segment row, `nav:"tabs"`), as the workbench fixture's activity rail
  * does for `panel-body`; stacks of more than 5 get 4 segments plus "More"; pane groups page one pane at a time;
- * sheets sit at the bottom with a 44 px handle when they peek; single-child splits collapse into their child.
+ * sheets sit at the bottom behind a 44 px handle (or their `peek` size) until opened; single-child splits collapse
+ * into their child.
  * Tablet-landscape and desktop: the layout as drawn (a touch tablet resizes too; a `resizable: false` parent keeps its
  * children fixed). Tablet-portrait: leading panels collapse to their `min` (rail), trailing panels become `sheet` routes
  * from the right. On every class but phone, exactly the split children `overridable()` names carry `resize` (`kind`,

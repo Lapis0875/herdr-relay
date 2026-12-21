@@ -52,6 +52,8 @@ export interface DecisionInput {
   session?: string;
   /** The policy profile applied to `folder` (PROFILES.md). */
   profile?: string;
+  /** sha256 of the request's `sh -c` literal (a refused E14–E16 of that shape). */
+  literal?: string;
 }
 
 /** Longest argv element kept in the log (JSON arguments and commit messages can be long). */
@@ -69,6 +71,7 @@ export function logDecision(log: PolicyLog, d: DecisionInput): void {
   if (d.reason !== undefined) record.reason = d.reason;
   if (d.session !== undefined && d.session !== "") record.session = d.session;
   if (d.profile !== undefined) record.profile = d.profile;
+  if (d.literal !== undefined) record.literal = d.literal;
   log(record);
 }
 
