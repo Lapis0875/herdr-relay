@@ -59,6 +59,13 @@ The first public version.
   `herdr-app status` says Herdr is not running; autostart starts it this way ([docs/PROTOCOL.md](docs/PROTOCOL.md) §4).
 - `herdr-relay doctor` reports autostart (off, on, on but no bridge running, or a file that is invalid or names
   another launcher), and `install-mod` ends with `Start the bridge with Herdr: herdr-relay autostart on`.
+- In a clone, `herdr-relay start` builds the device app before the bridge when it is missing or older than its sources,
+  for example after a `git pull`: about a second, announced in one line. When the build fails, the cause and what to run
+  are printed and the bridge starts with the app as it was. The build runs as a separate process with its own
+  permissions and fetches missing npm packages from `registry.npmjs.org`. Release folders come with the app built and
+  never build it ([docs/INSTALL.md](docs/INSTALL.md) §4, [docs/SECURITY.md](docs/SECURITY.md) §1.2).
+- `herdr-relay doctor` has a `bundle` line: whether the device app is up to date, outdated, changed since it was built
+  or not built at all ([docs/INSTALL.md](docs/INSTALL.md) §7).
 - Herdr compatibility: contract pins for Herdr 0.1.14, 0.1.15, 0.1.16, 0.1.20 and 0.1.21, and drift detection in
   `herdr-relay doctor` and the bridge log ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md)). For Herdr 0.1.15's
   spaces sidebar, the git rules also allow `git symbolic-ref [-q] <name>` and
@@ -222,5 +229,13 @@ The first public version.
 - With the win98 theme and without the mirror mod, terminal text without a colour of its own was black on black.
   Terminals now use the theme file's top-level `foreground` (`#c0c0c0` for win98), as Herdr does: a theme's
   `colors.foreground` recolours only the UI text, and `colors.terminal_foreground` still wins.
+- After an update without `deno task bundle`, devices kept going offline and redrawing their screen: the bridge still
+  served the device app of the older version, which could not read the new bridge's messages, dropped the connection and
+  started over. `herdr-relay start` now rebuilds such an app; load its page on the device once more
+  ([docs/DEVICES.md](docs/DEVICES.md) "A device keeps going offline").
+- A page reopened within two minutes continues its session, but could lack part of it until that part changed on the
+  Mac: every pane ("No panes in this tab") after a device app too old to read them, what an update had added, or a
+  dialog that was open. It now loads everything anew when the page before it could not read everything or was of an
+  earlier version, and shows the open dialog once the Mac has answered.
 
 [0.1.0]: https://github.com/Lapis0875/herdr-relay/releases/tag/v0.1.0

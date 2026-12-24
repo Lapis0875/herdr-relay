@@ -7,8 +7,9 @@
  *
  * Checks: deno (≥ 2.9), platform (against `<state>/environment.json`), sandbox, access mode (Tailscale only in v1,
  * decision O3), Tailscale CLI and login, `tailscale serve` of the mount, Herdr compatibility (`compatDoctorLines`),
- * lock cache, paired devices (`devices.json` version), the mirror mod (installed vs bundled version), the bridge
- * with its mirror status and autostart (`<state>/autostart.json`, checked as the mirror mod checks it).
+ * lock cache, the device app against its sources (`./bundle.ts`), paired devices (`devices.json` version), the mirror
+ * mod (installed vs bundled version), the bridge with its mirror status and autostart (`<state>/autostart.json`,
+ * checked as the mirror mod checks it).
  */
 
 import { join } from "@std/path";
@@ -28,6 +29,7 @@ import {
 } from "../src/mirror.ts";
 import type { Platform } from "../src/platform.ts";
 import { AUTOSTART_FILE, autostartLogOf, launcherOf, readAutostart } from "./autostart.ts";
+import { BUNDLE_MISSING, type BundleState, bundleState } from "./bundle.ts";
 import {
   currentEnvironment,
   ENVIRONMENT_FILE,
@@ -69,6 +71,8 @@ export interface DoctorOptions {
   out: (line: string) => void;
   /** Herdr compatibility lines; default `compatDoctorLines`. */
   compat?: (o: HerdrAppEnv) => Promise<string[]>;
+  /** The device app against its sources; default `bundleState`. */
+  bundle?: typeof bundleState;
   /** HTTP to the running bridge; default `fetch`. */
   fetch?: typeof fetch;
 }
@@ -186,6 +190,14 @@ export async function doctor(o: DoctorOptions): Promise<number> {
     ]);
   }
 
+  // The device app.
+  try {
+    const [level, text] = bundleLine(await (o.bundle ?? bundleState)(host.repo));
+    say(level, "bundle", text);
+  } catch (e) {
+    say("warn", "bundle", `not checked: ${messageOf(e)}`);
+  }
+
   // Paired devices.
   try {
     const list = await new DeviceStore(o.stateDir).list();
@@ -251,6 +263,35 @@ export async function doctor(o: DoctorOptions): Promise<number> {
 function finish(o: DoctorOptions, counts: Record<Level, number>): number {
   o.out(`${counts.FAIL} failed, ${counts.warn} warning${counts.warn === 1 ? "" : "s"}, ${counts.ok} ok`);
   return counts.FAIL > 0 ? 1 : 0;
+}
+
+/** What to say of the device app. An outdated one is a warning: the next `start` rebuilds it. */
+function bundleLine(state: BundleState): [Level, string] {
+  switch (state.kind) {
+    case "fresh":
+      return ["ok", `up to date (built ${state.builtAt})`];
+    case "prebuilt":
+      return ["ok", "prebuilt (release folder without sources)"];
+    case "stale":
+      return [
+        "warn",
+        `older than its sources (built ${state.builtAt}): herdr-relay start rebuilds it, or run deno task bundle`,
+      ];
+    case "no-stamp":
+      return [
+        "warn",
+        "built before herdr-relay recorded its sources; its age is unknown: herdr-relay start rebuilds it",
+      ];
+    case "damaged":
+      return [
+        "warn",
+        `${state.file} differs from what was built (edited or half-written): herdr-relay start rebuilds it`,
+      ];
+    case "not-built":
+      return ["warn", "not built: herdr-relay start builds it, or run deno task bundle"];
+    case "missing":
+      return ["FAIL", BUNDLE_MISSING];
+  }
 }
 
 /** The running bridge and its mirror status, or why there is none. */

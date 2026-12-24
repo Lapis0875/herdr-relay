@@ -1,7 +1,7 @@
 {
   "tasks": {
-    "bundle": "deno bundle --platform browser --minify -o dist/app.js src/main.tsx && deno run --allow-read=.,../../node_modules --allow-write=dist tools/assets.ts build",
-    "bundle:dev": "deno bundle --platform browser --minify -o dist/dev/widgets.js src/widgets/dev/main.tsx && deno run --allow-read=.,../../node_modules --allow-write=dist tools/assets.ts build && cp src/widgets/dev/widgets.html dist/dev/widgets.html",
+    "bundle": "cd ../.. && deno run --no-prompt --no-remote --no-npm --allow-read=packages/web,packages/protocol,deno.json,deno.lock,node_modules --allow-write=packages/web/dist --allow-run=deno packages/web/tools/bundle.ts --force",
+    "bundle:dev": "deno task bundle && deno bundle --platform browser --minify -o dist/dev/widgets.js src/widgets/dev/main.tsx && cp src/widgets/dev/widgets.html dist/dev/widgets.html",
     "watch": "deno bundle --platform browser --minify --watch -o dist/app.js src/main.tsx",
     "fonts": "deno run --allow-net=cdn.jsdelivr.net,github.com,release-assets.githubusercontent.com,objects.githubusercontent.com --allow-read=. --allow-write=public/fonts --allow-run=woff2_compress tools/assets.ts fonts"
   }

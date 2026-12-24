@@ -1,15 +1,15 @@
 /**
- * Web asset pipeline, run from `packages/web`:
+ * The device app's fonts and CSS:
  *
- * - `deno run … tools/assets.ts fonts` downloads every font of `public/fonts/fonts.manifest.json` (Geist,
- *   Pretendard, JetBrains Mono, D2Coding; all OFL-1.1), from a file URL or a member of a release ZIP, verifies each
- *   SHA-256 and writes it under `public/fonts/<family>/` (gitignored). The licence texts (`OFL.txt`, committed) are
- *   checked against their pinned hashes too. When `woff2_compress` is on PATH, TrueType files also get a `.woff2`.
- * - `deno run … tools/assets.ts build` (after `deno bundle`) checks the fonts are present and intact — failing with
- *   what to run when they are not — and writes `dist/app.css`: the generated `@font-face` rules, xterm's CSS, then
- *   every `*.css` under `src/styles`, `src/app`, `src/render`, `src/widgets` (in that order, files sorted).
- *
- * Network: cdn.jsdelivr.net, github.com, release-assets.githubusercontent.com, objects.githubusercontent.com.
+ * - `deno task fonts` (`tools/assets.ts fonts`, run in `packages/web`) downloads every font of
+ *   `public/fonts/fonts.manifest.json` (Geist, Pretendard, JetBrains Mono, D2Coding; all OFL-1.1), from a file URL or a
+ *   member of a release ZIP, verifies each SHA-256 and writes it under `public/fonts/<family>/` (gitignored). The
+ *   licence texts (`OFL.txt`, committed) are checked against their pinned hashes too. When `woff2_compress` is on PATH,
+ *   TrueType files also get a `.woff2`. Network: cdn.jsdelivr.net, github.com, release-assets.githubusercontent.com,
+ *   objects.githubusercontent.com.
+ * - {@link buildCss} makes `app.css` for the app's builder (`./bundle.ts`): the generated `@font-face` rules, xterm's
+ *   CSS, then every `*.css` under `src/styles`, `src/app`, `src/render`, `src/widgets` (in that order, files sorted). It
+ *   fails, with what to run, when xterm's CSS or a font is missing, or a font is not the one the manifest pins.
  */
 
 const WEB = new URL("../", import.meta.url);
@@ -52,7 +52,14 @@ export interface FontManifest {
   families: FontFamily[];
 }
 
-class AssetError extends Error {}
+/** A failure whose message is all there is to print. */
+export class AssetError extends Error {}
+
+/**
+ * The way out when an npm package cannot be read: it could not be fetched, or the installed one lost a file. Neither
+ * `deno bundle` nor `deno install` puts that back.
+ */
+export const NPM_ADVICE = "check the network; if it is up, run `rm -r node_modules` at the repository root";
 
 async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -60,17 +67,23 @@ async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
 }
 
 export async function readManifest(): Promise<FontManifest> {
-  const m = JSON.parse(await Deno.readTextFile(MANIFEST)) as FontManifest;
-  if (m.v !== 1 || !Array.isArray(m.families)) throw new AssetError(`${MANIFEST.pathname}: not a v1 font manifest`);
-  for (const f of m.families) {
-    const paths = [f.license_file, ...f.files.map((x) => x.path)];
-    for (const p of paths) {
-      if (!p.startsWith(`${f.family.replace(/ /g, "")}/`) || p.includes("..")) {
-        throw new AssetError(`${f.family}: path ${p} is outside its family folder`);
+  const text = await Deno.readTextFile(MANIFEST);
+  try {
+    const m = JSON.parse(text) as FontManifest;
+    if (m.v !== 1 || !Array.isArray(m.families)) throw new Error("not a v1 font manifest");
+    for (const f of m.families) {
+      const paths = [f.license_file, ...f.files.map((x) => x.path)];
+      for (const p of paths) {
+        if (!p.startsWith(`${f.family.replace(/ /g, "")}/`) || p.includes("..")) {
+          throw new Error(`${f.family}: path ${p} is outside its family folder`);
+        }
       }
     }
+    return m;
+  } catch (e) {
+    // JSON's own complaint, about a merge conflict say, names no file.
+    throw new AssetError(`${MANIFEST.pathname}: ${(e as Error).message}`);
   }
-  return m;
 }
 
 async function download(url: string): Promise<Uint8Array<ArrayBuffer>> {
@@ -180,17 +193,22 @@ async function exists(url: URL): Promise<boolean> {
 
 /** `@font-face` rules for every manifest file (a derived `.woff2` first when it exists). */
 async function fontFaces(m: FontManifest): Promise<string> {
-  const missing: string[] = [];
+  // What `deno task fonts` puts right: a changed manifest pins other contents under the same paths.
+  const wrong: string[] = [];
   const rules: string[] = [];
   for (const fam of m.families) {
-    if (!(await exists(new URL(fam.license_file, FONTS)))) missing.push(fam.license_file);
+    if (!(await exists(new URL(fam.license_file, FONTS)))) wrong.push(`${fam.license_file}: missing`);
     for (const f of fam.files) {
       const url = new URL(f.path, FONTS);
       if (!(await exists(url))) {
-        missing.push(f.path);
+        wrong.push(`${f.path}: missing`);
         continue;
       }
-      await verify(f.path, await Deno.readFile(url), f.sha256);
+      const got = await sha256(await Deno.readFile(url));
+      if (got !== f.sha256) {
+        wrong.push(`${f.path}: sha256 ${got}, manifest pins ${f.sha256}`);
+        continue;
+      }
       const src = [`url("fonts/${encodeURI(f.path)}") format("${f.format}")`];
       if (f.woff2 && await exists(new URL(f.woff2, FONTS))) {
         src.unshift(`url("fonts/${encodeURI(f.woff2)}") format("woff2")`);
@@ -201,8 +219,9 @@ async function fontFaces(m: FontManifest): Promise<string> {
       );
     }
   }
-  if (missing.length) {
-    throw new AssetError(`missing font files (run \`deno task fonts\` in packages/web):\n  ${missing.join("\n  ")}`);
+  if (wrong.length) {
+    const what = "missing or outdated font files (run `deno task fonts` in packages/web)";
+    throw new AssetError(`${what}:\n  ${wrong.join("\n  ")}`);
   }
   return `/* fonts (generated from public/fonts/fonts.manifest.json; OFL-1.1) */\n${rules.join("\n")}\n`;
 }
@@ -227,11 +246,10 @@ async function cssUnder(dir: string): Promise<URL[]> {
   return out;
 }
 
-async function build(): Promise<void> {
+/** Writes the app's CSS to `out`, in a folder that exists; resolves to what to say of it (`74.9 KiB from 5 parts`). */
+export async function buildCss(out: string): Promise<string> {
   const parts = [await fontFaces(await readManifest())];
-  if (!(await exists(XTERM_CSS))) {
-    throw new AssetError(`${XTERM_CSS.pathname} is missing (run \`deno install\` at the repository root)`);
-  }
+  if (!(await exists(XTERM_CSS))) throw new AssetError(`${XTERM_CSS.pathname} is missing (${NPM_ADVICE})`);
   parts.push(`/* @xterm/xterm/css/xterm.css */\n${await Deno.readTextFile(XTERM_CSS)}`);
   for (const dir of CSS_DIRS) {
     for (const file of await cssUnder(dir)) {
@@ -239,17 +257,14 @@ async function build(): Promise<void> {
     }
   }
   const css = parts.join("\n");
-  await Deno.mkdir(new URL("dist/", WEB), { recursive: true });
-  await Deno.writeTextFile(new URL("dist/app.css", WEB), css);
-  console.log(`dist/app.css: ${(css.length / 1024).toFixed(1)} KiB from ${parts.length} parts`);
+  await Deno.writeTextFile(out, css);
+  return `${(css.length / 1024).toFixed(1)} KiB from ${parts.length} parts`;
 }
 
 if (import.meta.main) {
-  const mode = Deno.args[0];
   try {
-    if (mode === "fonts") await fetchFonts();
-    else if (mode === "build") await build();
-    else throw new AssetError("usage: tools/assets.ts fonts|build");
+    if (Deno.args[0] !== "fonts") throw new AssetError("usage: tools/assets.ts fonts");
+    await fetchFonts();
   } catch (e) {
     if (!(e instanceof AssetError)) throw e;
     console.error(`assets: ${e.message}`);

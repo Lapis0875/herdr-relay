@@ -55,6 +55,9 @@ agent.
   app bundle in `/Applications` or `~/Applications`, `tailscale` on `PATH`), `<appHome>/data/herdr-relay` of
   `HERDR_APP_HOME` in `--allow-write` (and an app home outside `$HOME`/`/tmp` in `--allow-read`), `/tmp` for an unset
   `TMPDIR`.
+- In a clone, `herdr-relay start` builds the device app first when its sources changed since the last build: about a
+  second, and a failed build is reported without keeping the bridge from starting ([INSTALL.md](INSTALL.md) §4 "The
+  device app"). `deno task start` and `start:dev` do not.
 - Exit codes: 0 stopped (a signal, or a `--lease` bridge stopping itself after Herdr quit: no mirror POST for 45 s and
   `herdr-app status` failing, [PROTOCOL.md](PROTOCOL.md) §4), 1 failure (port in use, also a second start while a
   bridge runs, which exits before it writes the discovery file or creates a run folder; session layer), 2
@@ -77,8 +80,8 @@ agent.
 ### Checks and state
 
 - `herdr-relay doctor`: deno (≥ 2.9), platform against the last start, sandbox, access mode, Tailscale login and
-  `tailscale serve`, Herdr compatibility, lock cache, paired devices, mirror mod, the running bridge and autostart.
-  Read-only; exit 1 when a check fails.
+  `tailscale serve`, Herdr compatibility, lock cache, the device app against its sources (`bundle`), paired devices,
+  mirror mod, the running bridge and autostart. Read-only; exit 1 when a check fails.
 - `<state>` = `~/.herdr/herdr-relay/` (0700): `token`, `devices.json` (`v: 1`), `environment.json` (`v: 1`: macOS
   version, `deno` path and version at the last start), `mirror-endpoint.json` (while the bridge runs),
   `autostart.json` (`v: 1`, while autostart is on: the launcher and the `PATH` it runs with), `vapid.json`,
@@ -94,3 +97,17 @@ agent.
 - Devices never show the mirror mod: the bridge leaves every `floating` entry of `herdr-relay-mirror` (at any depth)
   out of the layouts it relays, so no device draws a handle for it that opens an empty sheet, and the Mac hosts no
   copy of it.
+
+### A device keeps going offline
+
+The bridge runs, but a device shows `Connecting to the Mac…`, `Reconnecting…` or `Offline` again and again and draws
+its whole screen anew each time. Most likely the device app it loaded is older than the bridge: it cannot read what the
+bridge sends, drops the connection and starts over.
+
+1. On the Mac, run `herdr-relay doctor` and look at the `bundle` line ([INSTALL.md](INSTALL.md) §7).
+2. `warn`: restart the bridge (the table under "Start, stop, logs"). `herdr-relay start` rebuilds the device app before
+   the bridge starts; if you run the bridge with `deno task start`, run `deno task bundle` first.
+3. On the device, load the app again: in a browser, reload the page; a Home Screen app, close it and open it again.
+
+With `bundle` at `ok`, begin with step 3: the page on the device was probably loaded before the last update. If that
+does not help, restart the bridge too: it may still run the code from before that update.
