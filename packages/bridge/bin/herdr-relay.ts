@@ -13,8 +13,8 @@
  *
  * `--port N` overrides `HERDR_RELAY_PORT` (default 7781). Exit 0 on success, 1 on failure or refusal, 2 on usage or
  * configuration; `start` rebuilds an outdated device app first (./bundle.ts) and exits with the bridge's own code.
- * `start --lease` (what `autostart run` starts) stops the bridge once it has had no mirror contact for 45 s and Herdr
- * is not running.
+ * `start --lease` (what `autostart run` starts) stops the bridge once it has had no mirror contact for 45 s and there
+ * has been no Herdr for a minute.
  *
  * Run through the `./herdr-relay` shim (`deno task herdr-relay`, `~/.local/bin/herdr-relay`, launchd), which holds
  * this process's permissions and makes sure `deno.lock`'s modules are cached first.

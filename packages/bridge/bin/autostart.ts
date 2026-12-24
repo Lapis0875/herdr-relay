@@ -199,7 +199,7 @@ async function on(o: AutostartOptions): Promise<number> {
   o.out(`Autostart is on: wrote ${file} (this launcher, this shell's PATH).`);
   o.out(
     "While Herdr shows a layout with the mirror's entry, the mirror mod starts the bridge in the herdr-core terminal " +
-      `${AUTOSTART_TERMINAL} (log: ${log}); it stops itself within a minute after Herdr quits.`,
+      `${AUTOSTART_TERMINAL} (log: ${log}); it stops itself within about two minutes after Herdr quits.`,
   );
   o.out("Install the mod: herdr-relay install-mod");
   o.out("Publish once: herdr-relay serve");

@@ -84,7 +84,9 @@ export function shellFile(path: string, dev = DEV_PAGES): ShellFile | null {
 }
 
 /**
- * Serves one shell file; `head` omits the body. With `navigate` access (a possibly cross-site top-level navigation)
+ * Serves one shell file; `head` omits the body. The `etag` names the file's version (size and time of change) for the
+ * app, which loads itself again when the bridge serves another `app.js` (`packages/web/src/app/update.ts`); conditional
+ * requests are answered in full. With `navigate` access (a possibly cross-site top-level navigation)
  * only the page is served, whatever the caller decided.
  */
 export async function serveShell(webRoot: string, file: ShellFile, head: boolean, access: Access): Promise<Response> {
@@ -106,7 +108,12 @@ export async function serveShell(webRoot: string, file: ShellFile, head: boolean
     if (!real.startsWith(`${realBase}/`)) continue;
     const st = await Deno.stat(real);
     if (!st.isFile) continue;
-    const headers = { "content-type": type, "content-length": String(st.size), "cache-control": "no-cache" };
+    const headers = {
+      "content-type": type,
+      "content-length": String(st.size),
+      "cache-control": "no-cache",
+      "etag": `W/"${st.size.toString(36)}-${(st.mtime?.getTime() ?? 0).toString(36)}"`,
+    };
     if (head) return new Response(null, { headers });
     const opened = await Deno.open(real, { read: true });
     return new Response(opened.readable, { headers });

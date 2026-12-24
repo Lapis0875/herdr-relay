@@ -121,9 +121,9 @@ bridge's discovery file can still be removed, which a restart of that bridge rep
 
 `herdr-relay start --lease` is what autostart runs (§9). It appends `--lease` after the bridge entry (`--print-flags`
 shows it; the flags before it do not change), and the bridge then stops itself once Herdr has quit: after 45 s without
-a POST from the mirror mod it runs `herdr-app status`; a running Herdr keeps it up, otherwise it stops as on SIGTERM
-and exits 0 ([PROTOCOL.md](PROTOCOL.md) §4). The log says `lease: on (…)` at start and `lease: … stopping` before
-it stops.
+a POST from the mirror mod it runs `herdr-app status`. A Herdr that runs keeps it up, also one too busy to answer; once
+there has been none for a minute, the bridge stops as on SIGTERM and exits 0 ([PROTOCOL.md](PROTOCOL.md) §4). The log
+says `lease: on (…)` at start and `lease: … stopping` before it stops.
 
 Settings, all optional:
 
@@ -145,8 +145,8 @@ what the bridge sends ([DEVICES.md](DEVICES.md) "A device keeps going offline").
 that the app was built from the sources `<repo>` has now. When it was not (the first time, after a `git pull` or an
 edit), it says so, for example `herdr-relay: the device app is older than its sources; rebuilding it`, and builds it
 before the bridge starts. That takes about a second, or a few when npm packages have to be fetched from
-`registry.npmjs.org` (the first time, or after an upgrade changed them); `start` waits two minutes at most. Devices get
-the new app when they load its page again.
+`registry.npmjs.org` (the first time, or after an upgrade changed them); `start` waits two minutes at most. Devices load
+the new app when they next connect.
 
 A build that fails never keeps the bridge from starting. The bridge serves the app as it was (none, if it was never
 built), and the terminal or the log (§9) says what went wrong: ``herdr-relay: device app is older than its sources and
@@ -233,7 +233,7 @@ It compares the device app with the sources in `<repo>`, by content and not by f
 - `warn` with `older than its sources` (they changed since the build, by a `git pull` or an edit), `built before
   herdr-relay recorded its sources` (by a version without this check), `… differs from what was built` (a built file
   was changed, or a build was cut short) or `not built`: restart the bridge (§8, step 4), and `start` builds the app.
-  Devices get it when they load its page again.
+  Devices load it when they next connect.
 - `warn` with `not checked`: the files could not be read; the line says why.
 - `FAIL`: the app is missing, and the folder has no sources to build it from. Unpack the release again (§2b).
 
@@ -272,12 +272,12 @@ It compares the device app with the sources in `<repo>`, by content and not by f
    `hc kill herdr-relay` with autostart, after which the mirror mod starts the new one; an exit 3 `not_found … was
    removed` from `hc kill` still means it worked, §9). A bridge you run with `deno task start` or `start:dev` does not
    rebuild the device app: run `deno task bundle` first (`doctor` reports an outdated one).
-5. Reload the device app on each device once if its page was loaded from a herdr-relay build before 2026-12-09: in a
-   browser, reload the page; a Home Screen app, close it and open it again. Such a page checks the bridge's messages
-   against the shapes it was built with and drops every message a newer bridge extends, so its lists stop updating, or
-   it goes offline and redraws again and again ([DEVICES.md](DEVICES.md) "A device keeps going offline").
-   From that build on a reload is optional: a page loaded before an upgrade drops only the properties it does not know
-   and applies the rest, so it keeps updating; it lacks only what the new client adds until it is reloaded.
+5. Reload the device app on each device once if its page was loaded from a herdr-relay build before 2026-12-24: in a
+   browser, reload the page; a Home Screen app, close it and open it again; then leave it open for a few seconds. From
+   that build on the app does this by itself: when it connects and the bridge serves another app, it loads that one.
+   Without the reload, a page from a build before 2026-12-09 drops every message a newer bridge extends, so its lists
+   stop updating, or it goes offline and redraws again and again ([DEVICES.md](DEVICES.md) "A device keeps going
+   offline"); a later one keeps updating and lacks only what the new app adds.
 
 After Herdr updates, nothing needs doing: the bridge notices the new version without a restart, restarts the mod
 hosts when Herdr's declarations changed, and devices keep updating without a reload. They show a banner only while
@@ -333,9 +333,10 @@ its file the mirror mod runs no program.
   that terminal by its address (`hc rm`) and starts again; when it cannot tell the holder's state, it starts nothing
   (exit 1) and the mod tries again after the next gap. It never kills a terminal. The terminal belongs to no space or
   tab, so Herdr's screens do not show it; `hc ls` lists it.
-- The bridge stops itself within about a minute after Herdr quits (45 s without a mirror POST, then `herdr-app status`
-  fails; exit 0), and `--rm` removes its terminal. While Herdr runs it stays up, also in a layout without the entry
-  (logged once: `lease: no mirror for 45 s, Herdr is running; staying up`). The next Herdr start starts it again.
+- The bridge stops itself within about two minutes after Herdr quits (45 s without a mirror POST, then no Herdr for a
+  minute; exit 0), and `--rm` removes its terminal. While Herdr runs it stays up, also when Herdr restarts or is too busy
+  to answer, and in a layout without the entry (logged once: `lease: no mirror for 45 s, Herdr is running; staying up`).
+  The next Herdr start starts it again.
 - A bridge that crashed is started again by the next POST that finds none, with the gaps above.
 - Its log is `~/Library/Logs/herdr-relay.log`, the launchd agent's file too: each start adds
   `--- herdr-relay autostart <date> ---`, then the bridge's own lines.

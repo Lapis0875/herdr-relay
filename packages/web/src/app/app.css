@@ -173,6 +173,22 @@ code {
   font-size: var(--text-xs);
 }
 
+/* While not live. On a phone the reason and the time of the data shown need two lines, and neither may be cut off. The
+   height is that of the longest state: another one would move the whole screen below it at every try. */
+.banner:not([data-tone="compat"]) {
+  min-height: 53px;
+}
+
+.banner:not([data-tone="compat"]) .banner__sub {
+  white-space: normal;
+}
+
+@media (max-width: 500px) {
+  .banner:not([data-tone="compat"]) {
+    min-height: 62px;
+  }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
