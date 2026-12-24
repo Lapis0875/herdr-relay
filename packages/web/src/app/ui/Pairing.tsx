@@ -121,7 +121,6 @@ function hint(status: number, why: string): string {
   if (status === 421) {
     return "Open the app at the Mac's Tailscale address (https://<mac>.<tailnet>.ts.net/herdr-relay/).";
   }
-  if (status === 503) return "Tailscale is not running on the Mac.";
   if (/insecure|tailnet access is off/.test(why)) {
     return "The bridge runs without its sandbox and refuses tailnet devices.";
   }

@@ -11,7 +11,7 @@
  * cached mirror report never decides (it is logged once as "last seen"), since the window may have been updated since.
  * The `herdr-app commands` entries of the last observation ({@link HerdrVersion.capture}) are `commands()` until the
  * mirror mod reports the live list, when every name it listed has a readable entry.
- * {@link herdrAppRunning} is the lease's liveness probe, asked at most once per lapse.
+ * {@link herdrAppRunning} is the lease's liveness probe.
  */
 
 import type { CommandInfo, HelloCompat } from "@herdr-relay/protocol";
@@ -28,7 +28,7 @@ import {
   observeCompat,
   parseCommandsCapture,
 } from "../compat/check.ts";
-import { herdrVersionOf, runCapped } from "../policy/mod.ts";
+import { herdrVersionOf, runCapped, TIMED_OUT_EXIT_CODE } from "../policy/mod.ts";
 
 /** Deadline of the version probe. */
 export const HERDR_APP_VERSION_TIMEOUT_MS = 5_000;
@@ -81,19 +81,20 @@ export async function captureHerdrAppCommands(o: HerdrAppEnv): Promise<CommandsC
 }
 
 /**
- * Whether a Herdr window runs for `appHome`: true only when `herdr-app status` exits 0 (with no window it exits 2,
- * "no Herdr window at <appHome>/herdr-app.sock"); false on any other exit, including the deadline's kill. Throws when
- * `herdr-app` cannot start (the lease counts that as not running).
+ * Whether Herdr runs for `appHome`: `herdr-app status` exits 0, or does not answer in time. Without a Herdr it exits at
+ * once (2, "no Herdr window at <appHome>/herdr-app.sock"); it waits, without a limit of its own, only for a Herdr that
+ * holds that socket and is too busy to answer. False on any other exit. Throws when `herdr-app` cannot start (the lease
+ * counts that as not running).
  */
-export async function herdrAppRunning(o: HerdrAppEnv): Promise<boolean> {
-  const r = await runCapped({
+export async function herdrAppRunning(o: HerdrAppEnv, run: typeof runCapped = runCapped): Promise<boolean> {
+  const { code } = await run({
     command: "herdr-app",
     args: ["status"],
     env: { HOME: o.home, PATH: o.PATH, HERDR_APP_HOME: o.appHome },
     clearEnv: true,
     timeoutMs: HERDR_APP_STATUS_TIMEOUT_MS,
   });
-  return r.code === 0;
+  return code === 0 || code === TIMED_OUT_EXIT_CODE;
 }
 
 /** A burst of changes to {@link CONTRACT_FILES} is observed again once, this long after its last change. */

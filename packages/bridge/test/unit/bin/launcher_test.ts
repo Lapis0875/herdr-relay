@@ -1,9 +1,10 @@
 import { assert, assertEquals, assertMatch, assertRejects, assertStringIncludes } from "@std/assert";
-import { join } from "@std/path";
+import { dirname, join } from "@std/path";
 import { cli } from "../../../bin/herdr-relay.ts";
+import { type BundleState, ensureBundle, inputsDigest, readStamp, writeStamp } from "../../../bin/bundle.ts";
 import { doctor } from "../../../bin/doctor.ts";
-import { type LauncherHost, REPO } from "../../../bin/host.ts";
-import { bridgeArgs } from "../../../bin/start.ts";
+import { denoLauncherHost, type ExecResult, type LauncherHost, REPO } from "../../../bin/host.ts";
+import { bridgeArgs, start } from "../../../bin/start.ts";
 import { autostartLogOf, autostartRunArgs, launcherOf } from "../../../bin/autostart.ts";
 import { resolvePlatform } from "../../../src/platform.ts";
 import type { TailscaleRun } from "../../../src/auth/tailscale.ts";
@@ -37,8 +38,9 @@ function host(values: Record<string, string>, tailscale?: string): LauncherHost 
   };
 }
 const noTailscale: TailscaleRun = () => Promise.resolve({ ok: false, out: "not running" });
-async function run(args: string[], stateDir: string, h: LauncherHost) {
-  const out: string[] = [], err: string[] = [];
+/** Runs one command; `err` receives its stderr lines as they come. */
+async function run(args: string[], stateDir: string, h: LauncherHost, err: unknown[] = []) {
+  const out: string[] = [];
   const code = await cli(args, {
     stateDir,
     port: 7781,
@@ -68,6 +70,70 @@ async function tree(dir: string): Promise<Record<string, string>> {
   }
   await visit(dir, "");
   return result;
+}
+/** A scratch repository in `dir` that holds nothing but a device app in the state `kind`. */
+async function repositoryWith(kind: BundleState["kind"], dir: string): Promise<string> {
+  const repo = join(dir, kind);
+  const write = async (path: string, text: string) => {
+    const file = join(repo, "packages/web", path);
+    await Deno.mkdir(dirname(file), { recursive: true });
+    await Deno.writeTextFile(file, text);
+  };
+  await Deno.mkdir(repo);
+  if (kind !== "missing" && kind !== "not-built") {
+    await write("dist/app.js", "app");
+    await write("dist/app.css", "css");
+  }
+  if (kind !== "missing" && kind !== "prebuilt") {
+    await write("src/main.tsx", "main");
+    await write("tools/bundle.ts", "builder");
+  }
+  if (kind === "fresh" || kind === "stale" || kind === "damaged") await writeStamp(repo, await inputsDigest(repo));
+  if (kind === "stale") await write("src/main.tsx", "newer");
+  if (kind === "damaged") await write("dist/app.css", "edited");
+  return repo;
+}
+/** The one program `start` runs for an outdated device app: the builder, which may write `dist` and nothing else. */
+const BUILDER = {
+  command: "deno",
+  args: [
+    "run",
+    "--no-prompt",
+    "--no-remote",
+    "--no-npm",
+    "--allow-read=packages/web,packages/protocol,deno.json,deno.lock,node_modules",
+    "--allow-write=packages/web/dist",
+    "--allow-run=deno",
+    "packages/web/tools/bundle.ts",
+  ],
+  timeoutMs: 120_000,
+};
+/** What `start` says before it runs the builder, by the state it found. */
+const BUILDING = {
+  stale: "herdr-relay: the device app is older than its sources; rebuilding it",
+  "no-stamp": "herdr-relay: the device app has no record of its sources; rebuilding it",
+  "not-built": "herdr-relay: the device app is not built; building it",
+  damaged: "herdr-relay: the device app differs from what was built; rebuilding it",
+} as const;
+/**
+ * `herdr-relay start` in the repository `repo`, with a builder that answers `builder` and a bridge that exits 7. `did`:
+ * the lines it printed on stderr and what it started, in order, without the version queries of the environment record.
+ */
+async function startIn(repo: string, stateDir: string, builder: () => Promise<ExecResult>, argv = ["start"]) {
+  const h = { ...host({ HOME: home, TMPDIR: tmp }), repo };
+  const versions = h.exec;
+  const did: unknown[] = [];
+  h.exec = (command, args, cwd, timeoutMs) => {
+    if (command === "/usr/bin/sw_vers" || args[0] === "--version") return versions(command, args);
+    did.push({ command, args, cwd, timeoutMs });
+    return builder();
+  };
+  h.runBridge = (_args, cwd) => {
+    did.push({ bridge: cwd });
+    return Promise.resolve(7);
+  };
+  const { code, out } = await run(argv, stateDir, h, did);
+  return { code, out, did };
 }
 
 Deno.test("macOS launcher flags match root start task and print-flags", async () => {
@@ -203,6 +269,7 @@ Deno.test("doctor reports served, Funnel and newer device file with correct exit
         port: 7781,
         out: (s) => lines.push(s),
         compat: () => Promise.resolve(["compatible"]),
+        bundle: () => Promise.resolve({ kind: "prebuilt" }),
       });
       return { code, text: lines.join("\n") };
     };
@@ -246,7 +313,9 @@ Deno.test("start reports environment changes and records the new environment", a
         deno: { path: "/fake/deno", version: "2.9.6" },
       }),
     );
-    const r = await run(["start"], state, host({ HOME: root, TMPDIR: "/tmp" }));
+    const h = host({ HOME: root, TMPDIR: "/tmp" });
+    h.repo = await repositoryWith("prebuilt", root);
+    const r = await run(["start"], state, h);
     assertEquals(r.code, 0);
     assertStringIncludes(r.err, "since the last start");
     assertStringIncludes(r.err, "re-run its check");
@@ -254,7 +323,7 @@ Deno.test("start reports environment changes and records the new environment", a
     const recorded = JSON.parse(await Deno.readTextFile(join(state, "environment.json")));
     assertEquals(recorded.osVersion, "26.4 (25E1)");
     assertEquals(recorded.deno.version, "2.9.7");
-    assert((await run(["start"], state, host({ HOME: root, TMPDIR: "/tmp" }))).err === "");
+    assert((await run(["start"], state, h)).err === "");
   } finally {
     await Deno.remove(root, { recursive: true });
   }
@@ -264,6 +333,7 @@ Deno.test("start lease appends only the bridge lease argument", async () => {
   const root = await temp();
   try {
     const h = host({ HOME: root, TMPDIR: tmp });
+    h.repo = await repositoryWith("prebuilt", root);
     const calls: string[][] = [];
     h.runBridge = (args) => {
       calls.push(args);
@@ -276,6 +346,115 @@ Deno.test("start lease appends only the bridge lease argument", async () => {
     assertEquals((await run(["start"], root, h)).code, 0);
     assertEquals((await run(["start", "--lease"], root, h)).code, 0);
     assertEquals(calls[1], [...calls[0], "--lease"]);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("start leaves a fresh or prebuilt device app alone", async () => {
+  const root = await temp();
+  try {
+    for (const kind of ["fresh", "prebuilt"] as const) {
+      const repo = await repositoryWith(kind, root);
+      const r = await startIn(repo, root, () => Promise.resolve({ code: 0, stdout: "", stderr: "" }));
+      assertEquals(r, { code: 7, out: "", did: [{ bridge: repo }] }, kind);
+    }
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("start says why it builds an outdated device app, runs the builder once, then the bridge", async () => {
+  const root = await temp();
+  try {
+    for (const kind of ["stale", "no-stamp", "not-built", "damaged"] as const) {
+      const repo = await repositoryWith(kind, root);
+      const r = await startIn(repo, root, () => Promise.resolve({ code: 0, stdout: "built\n", stderr: "a note\n" }));
+      const did = [BUILDING[kind], { ...BUILDER, cwd: repo }, { bridge: repo }];
+      assertEquals(r, { code: 7, out: "", did });
+    }
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("start reports a rebuild that fails or hangs and starts the bridge all the same", async () => {
+  const root = await temp();
+  try {
+    const stale = await repositoryWith("stale", root);
+    // The first line of what each builder printed, without the punctuation that ends it.
+    const fonts = "missing or outdated font files (run `deno task fonts` in packages/web)";
+    const failures: [string, () => Promise<ExecResult>][] = [
+      [fonts, () => Promise.resolve({ code: 1, stdout: "", stderr: `\n${fonts}:\n  Geist/OFL.txt\n` })],
+      // As Deno writes its own errors, into a pipe too.
+      ['error: Module not found "x"', () =>
+        Promise.resolve({
+          code: 1,
+          stdout: "",
+          stderr: '\x1b[0m\x1b[1m\x1b[31merror\x1b[0m: Module not found "x".\n    at file:///x:1:8\n',
+        })],
+      ["deno exited 134", () => Promise.resolve({ code: 134, stdout: "half\n", stderr: "" })],
+      ["timed out after 120 s", () => Promise.reject(new Error("timed out after 120 s"))],
+    ];
+    for (const [reason, builder] of failures) {
+      const failure = `herdr-relay: device app is older than its sources and the rebuild failed: ${reason}; ` +
+        "devices may show offline until `deno task bundle` succeeds";
+      const did = [BUILDING.stale, { ...BUILDER, cwd: stale }, failure, { bridge: stale }];
+      assertEquals(await startIn(stale, root, builder), { code: 7, out: "", did });
+    }
+    // Only a stale one is known to be older.
+    for (const kind of ["no-stamp", "not-built", "damaged"] as const) {
+      const { did } = await startIn(await repositoryWith(kind, root), root, failures[0][1]);
+      const failure = String(did[2]);
+      assertStringIncludes(failure, `and the rebuild failed: ${fonts}; devices may show offline until `);
+      assertEquals(failure.includes("older than its sources"), false, kind);
+    }
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("start reports a device app it cannot build or check, builds nothing and starts the bridge", async () => {
+  const root = await temp();
+  try {
+    const missing = await repositoryWith("missing", root);
+    const r = await startIn(missing, root, () => Promise.resolve({ code: 0, stdout: "", stderr: "" }));
+    const line = "herdr-relay: packages/web/dist/app.js is missing and this folder has no sources: " +
+      "unpack the release again";
+    assertEquals(r, { code: 7, out: "", did: [line, { bridge: missing }] });
+    const h = host({ HOME: home, TMPDIR: tmp });
+    h.runBridge = () => Promise.resolve(7);
+    const ran: string[][] = [];
+    h.exec = (_command, args) => {
+      ran.push(args);
+      return Promise.reject(new Error("not expected"));
+    };
+    const err: string[] = [];
+    const code = await start({
+      host: h,
+      stateDir: root,
+      printOnly: false,
+      lease: false,
+      out: () => {},
+      err: (line) => err.push(line),
+      ensureBundle: (o) => ensureBundle({ ...o, state: () => Promise.reject(new Error("unreadable")) }),
+    });
+    assertEquals(code, 7);
+    assertEquals(err[0], "herdr-relay: cannot check the device app: unreadable");
+    assertEquals(ran.filter((args) => args[0] === "run"), []);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("start --print-flags builds nothing for an outdated device app", async () => {
+  const root = await temp();
+  try {
+    const repo = await repositoryWith("stale", root);
+    const builder = () => Promise.resolve({ code: 0, stdout: "", stderr: "" });
+    const r = await startIn(repo, root, builder, ["start", "--print-flags"]);
+    assertEquals({ ...r, out: "" }, { code: 0, out: "", did: [] });
+    assertStringIncludes(r.out, "deno run ");
   } finally {
     await Deno.remove(root, { recursive: true });
   }
@@ -406,6 +585,7 @@ Deno.test("doctor reports autostart off, current, foreign, and invalid records",
         tailscale: noTailscale,
         out: (s) => lines.push(s),
         compat: () => Promise.resolve([]),
+        bundle: () => Promise.resolve({ kind: "prebuilt" }),
         fetch: () => Promise.resolve(Response.json({ state: "fresh", relayMod: "0.2.0", outdated: false })),
       });
       return lines.join("\n");
@@ -424,6 +604,79 @@ Deno.test("doctor reports autostart off, current, foreign, and invalid records",
     assertMatch(await check(), /^warn\s+autostart:.*names \/other/m);
     await Deno.writeTextFile(file, JSON.stringify({ v: 1, launcher: launcherOf(REPO) }));
     assertMatch(await check(), /^warn\s+autostart:.*autostart on/m);
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("doctor names the device app's state after the lock and fails only when it is missing", async () => {
+  const root = await temp();
+  try {
+    const state = join(root, "state");
+    await Deno.mkdir(state);
+    const check = async (repo: string, bundle?: () => Promise<BundleState>) => {
+      const lines: string[] = [];
+      const code = await doctor({
+        host: { ...host({ HOME: root, PATH: "/usr/bin" }), repo },
+        stateDir: state,
+        port: 7781,
+        tailscale: noTailscale,
+        out: (s) => lines.push(s),
+        compat: () => Promise.resolve([]),
+        bundle,
+      });
+      const count = (level: string) => lines.filter((line) => line.startsWith(`${level.padEnd(5)} `)).length;
+      assertEquals(lines.at(-1), `${count("FAIL")} failed, ${count("warn")} warnings, ${count("ok")} ok`);
+      return { code, line: lines[lines.findIndex((line) => line.startsWith("ok    lock:")) + 1] };
+    };
+    const expected: Record<BundleState["kind"], string> = {
+      fresh: "ok    bundle: up to date (built <builtAt>)",
+      prebuilt: "ok    bundle: prebuilt (release folder without sources)",
+      stale: "warn  bundle: older than its sources (built <builtAt>): herdr-relay start rebuilds it, or run " +
+        "deno task bundle",
+      "no-stamp": "warn  bundle: built before herdr-relay recorded its sources; its age is unknown: herdr-relay " +
+        "start rebuilds it",
+      damaged: "warn  bundle: packages/web/dist/app.css differs from what was built (edited or half-written): " +
+        "herdr-relay start rebuilds it",
+      "not-built": "warn  bundle: not built: herdr-relay start builds it, or run deno task bundle",
+      missing: "FAIL  bundle: packages/web/dist/app.js is missing and this folder has no sources: unpack the " +
+        "release again",
+    };
+    for (const kind of Object.keys(expected) as BundleState["kind"][]) {
+      const repo = await repositoryWith(kind, root);
+      const line = expected[kind].replace("<builtAt>", (await readStamp(repo))?.builtAt ?? "");
+      assertEquals(await check(repo), { code: kind === "missing" ? 1 : 0, line });
+    }
+    const line = "warn  bundle: not checked: unreadable";
+    assertEquals(await check(root, () => Promise.reject(new Error("unreadable"))), { code: 0, line });
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});
+
+Deno.test("exec with a time limit returns a finished program's result and gives up on one that hangs", async () => {
+  const root = await temp();
+  try {
+    const evaluate = (code: string, timeoutMs: number) =>
+      denoLauncherHost.exec("deno", ["eval", "--no-config", "--no-lock", code], root, timeoutMs);
+    assertEquals(
+      await evaluate(`console.log("out"); console.error("err"); Deno.exit(3);`, 60_000),
+      { code: 3, stdout: "out\n", stderr: "err\n" },
+    );
+    // What the program started (as a builder starts `deno bundle`) outlives it and keeps its output open: here until
+    // `root` is gone, 20 s at most.
+    const holder = `setInterval(() => Deno.statSync(${JSON.stringify(root)}), 100);
+      setTimeout(() => Deno.exit(), 20_000);`;
+    const hanging = `new Deno.Command(Deno.execPath(), {
+        args: ["eval", "--no-config", "--no-lock", ${JSON.stringify(holder)}],
+        stdin: "null",
+        stdout: "inherit",
+        stderr: "inherit",
+      }).spawn();
+      setTimeout(() => {}, 60_000);`;
+    const started = performance.now();
+    await assertRejects(() => evaluate(hanging, 1_000), Error, "timed out after 1 s");
+    assert(performance.now() - started < 10_000, "exec waited for the output of a process it had given up on");
   } finally {
     await Deno.remove(root, { recursive: true });
   }

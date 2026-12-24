@@ -5,15 +5,16 @@
  *   herdr-relay start [--print-flags] [--lease]          the bridge, with flags computed for this machine (./start.ts)
  *   herdr-relay install-mod [--app-home DIR]             copy the mirror mod into Herdr's app home (./install-mod.ts)
  *   herdr-relay autostart on|off|run                     start the bridge while Herdr runs (./autostart.ts)
- *   herdr-relay doctor                                   check versions, sandbox, Tailscale, Herdr, lock, mirror
+ *   herdr-relay doctor                                   check versions, sandbox, Tailscale, Herdr, lock, app, mirror
  *   herdr-relay pair [--scope read|act] [--name NAME]    one-time 6-digit code from the running bridge (2 min)
  *   herdr-relay devices                                  paired devices
  *   herdr-relay revoke <id|name>                         unpair; the device's open sessions close within 2 s
  *   herdr-relay serve [--dry-run]                        tailscale serve --bg --set-path /herdr-relay <port>
  *
  * `--port N` overrides `HERDR_RELAY_PORT` (default 7781). Exit 0 on success, 1 on failure or refusal, 2 on usage or
- * configuration; `start` exits with the bridge's own code. `start --lease` (what `autostart run` starts) stops the
- * bridge once it has had no mirror contact for 45 s and Herdr is not running.
+ * configuration; `start` rebuilds an outdated device app first (./bundle.ts) and exits with the bridge's own code.
+ * `start --lease` (what `autostart run` starts) stops the bridge once it has had no mirror contact for 45 s and there
+ * has been no Herdr for a minute.
  *
  * Run through the `./herdr-relay` shim (`deno task herdr-relay`, `~/.local/bin/herdr-relay`, launchd), which holds
  * this process's permissions and makes sure `deno.lock`'s modules are cached first.

@@ -1,10 +1,17 @@
 /**
  * herdr-relay service worker (scope `/herdr-relay/`), plain JS served from packages/web.
  *
- * - Offline shell: the page, app.js and app.css are fetched from the network first and kept for offline starts
- *   (the app then shows its IndexedDB cache marked stale); fonts and icons are cache-first. A navigation's answer is
- *   kept as the page only when it is one: 200, same-origin, not redirected, `text/html`; any other answer (a script,
- *   an error page, a redirect) passes through uncached, so it can never replace the offline page.
+ * - Offline shell: a start comes whole from the bridge or whole from the store (the app then shows its IndexedDB cache
+ *   marked stale). The page is the bridge's when its answer starts within 3 s and is not 502, 503 or 504, which
+ *   `tailscale serve` gives while the bridge is not running; a sleeping Mac gives none at all. Otherwise it is the kept
+ *   page, and that page's files (app.js, app.css, the manifest, the icon) then come from the store without a request.
+ *   Files of any other page follow the page's rule one by one: a bridge that goes away in the middle of a start leaves
+ *   the rest to the store. So do those of a kept page the worker no longer knows: the browser names no client, or ended
+ *   the worker in between. With nothing kept, the bridge's answer is taken however late and whatever it is.
+ * - The store holds what the last page started with: an answer that was not used is not kept either (`app/update.ts`
+ *   reads the running app's version there). A navigation's answer is kept as the page only when it is one: 200,
+ *   same-origin, not redirected, `text/html`; any other answer (a script, an error page, a redirect) passes through
+ *   uncached, so it can never replace the offline page. Other fonts and icons are cache-first.
  * - Never touched: `api/`, `ws`, `push/`, `assets/` (authenticated, live) and anything outside the scope.
  * - Web Push (D11): the bridge's payload `{title, body, tag, url, terminal, kind}` becomes a notification (a payload
  *   that is not JSON still shows one, with its text as the body: iOS and Chrome expect one for every push); tapping it
@@ -17,6 +24,12 @@ const STATIC_CACHE = "herdr-relay-static-1";
 const SHELL_FILES = ["./", "app.js", "app.css", "manifest.webmanifest", "icons/icon-192.png"];
 const LIVE = /^(api\/|ws$|push\/|assets\/|dev\/)/;
 const STATIC = /^(fonts|icons)\//;
+/** How long the bridge's answer may take to start (its headers; the download has no limit) while a copy is kept. */
+const ANSWER_MS = 3_000;
+/** What `tailscale serve` or the bridge answers while nobody can be served. */
+const AWAY = new Set([502, 503, 504]);
+/** Client ids of the pages that came from the store. */
+const keptPages = new Set();
 
 const scope = new URL(self.registration.scope);
 const rel = (
@@ -48,17 +61,56 @@ function isPage(res) {
   return res.status === 200 && res.type === "basic" && !res.redirected && type === "text/html";
 }
 
-async function networkFirst(request, cacheKey, keep = (res) => res.ok) {
+/** The answer `asked` resolves to, or `null` when it fails or has not started after `ANSWER_MS`. */
+function inTime(asked) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(null), ANSWER_MS);
+    const settle = (res) => {
+      clearTimeout(timer);
+      resolve(res);
+    };
+    asked.then(settle, () => settle(null));
+  });
+}
+
+/** The bridge's answer, else the kept copy; `clientId`: the page this answer starts, if it is one. */
+async function bridgeFirst(request, cacheKey, keep = (res) => res.ok, clientId = "") {
   const cache = await caches.open(SHELL_CACHE);
-  try {
-    const res = await fetch(request);
-    if (keep(res)) await cache.put(cacheKey, res.clone());
-    return res;
-  } catch (e) {
+  const kept = async () => {
     const hit = await cache.match(cacheKey);
-    if (hit) return hit;
-    throw e;
+    if (hit && clientId) keptPages.add(clientId);
+    return hit;
+  };
+  // Aborted once the kept copy is used: Chromium lets later requests for the same URL wait for one still open, so the
+  // next start would miss the bridge too. (With a signal, a navigation reaches the bridge as a same-origin request.)
+  const unused = new AbortController();
+  const asked = fetch(request, { signal: unused.signal });
+  const res = await inTime(asked);
+  if (!res || AWAY.has(res.status)) {
+    const hit = await kept();
+    if (hit) {
+      unused.abort();
+      return hit;
+    }
   }
+  const used = res ?? await asked;
+  if (keep(used)) {
+    try {
+      // Resolves once the body is complete.
+      await cache.put(cacheKey, used.clone());
+    } catch (e) {
+      const hit = await kept();
+      if (hit) return hit;
+      throw e;
+    }
+  }
+  return used;
+}
+
+/** A file of a page that came from the store: from there too, at once. */
+async function keptFirst(cacheKey, otherwise) {
+  const cache = await caches.open(SHELL_CACHE);
+  return await cache.match(cacheKey) ?? await otherwise();
 }
 
 async function cacheFirst(request) {
@@ -77,14 +129,14 @@ self.addEventListener("fetch", (event) => {
   const path = rel(url);
   if (path === null || LIVE.test(path)) return;
   if (req.mode === "navigate") {
-    event.respondWith(networkFirst(req, new URL("./", scope).href, isPage));
+    event.respondWith(bridgeFirst(req, new URL("./", scope).href, isPage, event.resultingClientId));
     return;
   }
-  if (STATIC.test(path)) {
-    event.respondWith(cacheFirst(req));
-    return;
-  }
-  if (SHELL_FILES.includes(path)) event.respondWith(networkFirst(req, new URL(path, scope).href));
+  const shell = SHELL_FILES.includes(path);
+  if (!shell && !STATIC.test(path)) return;
+  const key = new URL(path, scope).href;
+  const answer = () => (STATIC.test(path) ? cacheFirst(req) : bridgeFirst(req, key));
+  event.respondWith(shell && keptPages.has(event.clientId) ? keptFirst(key, answer) : answer());
 });
 
 const text = (v) => (typeof v === "string" ? v : "");

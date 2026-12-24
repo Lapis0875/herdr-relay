@@ -1,10 +1,11 @@
 /**
  * The device's connection to the bridge (PROTOCOL.md §1): `GET api/hello` decides pairing vs app; each socket starts
  * with a one-time ticket (`GET api/ticket`), sends `hello {since}` and applies the bridge's `t`-messages, validated
- * with `@herdr-relay/protocol` (properties a newer bridge adds are dropped, the rest applied), to the store. Reconnects
- * back off 1 → 2 → 5 → 10 → 30 s (SECURITY.md §2) and resume from the last `seq`; while the socket is down the last
- * data stays on screen, marked stale, and is cached in IndexedDB for the next launch. Requests carry ids; their acks
- * resolve the returned promise or time out at 15 s.
+ * with `@herdr-relay/protocol` (properties a newer bridge adds are dropped, the rest applied), to the store. Access
+ * checks that find no bridge (no network, no answer, 502, 503, 504) and reconnects back off 1 → 2 → 5 → 10 → 30 s
+ * (SECURITY.md §2); a reconnect resumes from the last `seq`. While the bridge is away the last data stays on screen,
+ * marked stale, and is cached in IndexedDB for the next launch. Requests carry ids; their acks resolve the returned
+ * promise or time out at 15 s.
  */
 
 import {
@@ -83,6 +84,7 @@ const ACK_TEXT: Record<string, string> = {
 
 export class BridgeClient {
   #ws: WebSocket | null = null;
+  /** Failed access checks or started connects since the last success or the person's last wish to retry. */
   #attempt = 0;
   #retryTimer: ReturnType<typeof setTimeout> | undefined;
   #helloTimer: ReturnType<typeof setTimeout> | undefined;
@@ -109,6 +111,8 @@ export class BridgeClient {
   #sizingSeq = 0;
   /** The sets of dropped properties already reported (`JSON.stringify` of the pointer list). */
   readonly #droppedReported = new Set<string>();
+  /** The bridge sent something this page could not read, so what it holds is not all: see `CacheRecord.seq`. */
+  #incomplete = false;
 
   /**
    * Reads the cache and checks access in parallel, then connects. The cache only fills the screen until the bridge
@@ -124,8 +128,8 @@ export class BridgeClient {
     document.addEventListener("visibilitychange", () => {
       const visible = document.visibilityState === "visible";
       this.#sendRaw({ t: "visible", visible });
-      const conn = getState().conn.kind;
-      if (visible && (conn === "retry" || conn === "idle")) this.reconnectNow();
+      // Also during an access check: one that was suspended with the page fails now, and the next should come soon.
+      if (visible && getState().conn.kind !== "live") this.reconnectNow();
       if (!visible) this.#saveNow();
     });
     this.#cacheRead = loadCache().then((cached) => {
@@ -136,6 +140,7 @@ export class BridgeClient {
 
   /** Called after pairing succeeded or when the person asks to retry. */
   async recheck(): Promise<void> {
+    this.#attempt = 0;
     this.#clearRetry();
     await this.#checkGate();
   }
@@ -147,7 +152,12 @@ export class BridgeClient {
       return;
     }
     const conn = getState().conn.kind;
-    if (conn === "connecting" || (conn === "live" && this.#ws?.readyState === WebSocket.OPEN)) return;
+    if (conn === "live" && this.#ws?.readyState === WebSocket.OPEN) return;
+    if (conn === "connecting") {
+      // The connect that is running is the first of the new series.
+      this.#attempt = 1;
+      return;
+    }
     this.#attempt = 0;
     this.#clearRetry();
     this.#drop();
@@ -286,13 +296,18 @@ export class BridgeClient {
   }
 
   async #runGate(): Promise<void> {
-    if (getState().gate.kind !== "ready") setState({ gate: { kind: "checking" } });
+    const { gate, conn } = getState();
+    setState({
+      gate: gate.kind === "ready" ? gate : { kind: "checking" },
+      // The retry that was scheduled is this check.
+      conn: conn.kind === "retry" ? { kind: "connecting", attempt: conn.attempt } : conn,
+    });
     try {
       const h = await fetchHello();
       if (h.via === "tailnet" && !h.paired) {
         this.#drop();
         await this.#forget();
-        setState({ gate: { kind: "pair", pairing: h.pairing, login: h.login } });
+        setState({ gate: { kind: "pair", pairing: h.pairing, login: h.login }, conn: { kind: "idle" } });
         return;
       }
       setState({ gate: { kind: "ready", via: h.via, device: h.device } });
@@ -300,12 +315,13 @@ export class BridgeClient {
       // Not awaited: the socket's own failures schedule retries (and a refused ticket re-checks access).
       void this.#connect();
     } catch (e) {
-      if (e instanceof HttpError) {
+      if (e instanceof HttpError && !e.away) {
         this.#drop();
         setState({ gate: { kind: "denied", status: e.status, why: e.message }, conn: { kind: "idle" } });
         return;
       }
-      // Network down or the bridge is not running: keep what is on screen and try again.
+      // Network down, the Mac asleep or the bridge not running: keep what is on screen and try again.
+      this.#attempt++;
       this.#scheduleRetry(errorText(e), () => this.#checkGate());
     }
   }
@@ -339,8 +355,10 @@ export class BridgeClient {
       const s = getState();
       const cls = currentClass();
       this.#sentClass = cls;
-      // `session` + `since` ask to continue the session we hold data for (the bridge answers `resumed: true`).
-      const resume = s.seq !== null && s.hello ? { since: s.seq, session: s.hello.session } : {};
+      // `session` + `since` ask to continue the session we hold data for: the bridge answers `resumed: true` and sends
+      // only what came after `since`. Without its snapshot we hold none (the socket was lost right after `hello`, or the
+      // page that cached the rest could not read it): that takes a new session.
+      const resume = s.seq !== null && s.hello && s.live ? { since: s.seq, session: s.hello.session } : {};
       const hello: ClientMessage = {
         t: "hello",
         v: PROTOCOL_VERSION,
@@ -353,6 +371,8 @@ export class BridgeClient {
       this.#helloTimer = setTimeout(() => {
         if (this.#ws === ws) this.#lost(ws, "no hello from the bridge");
       }, HELLO_TIMEOUT_MS);
+      // The bridge is there, whether or not this app can read what it is about to send (`update.ts`).
+      dispatchEvent(new CustomEvent("herdr-relay:open"));
     };
     ws.onmessage = (ev: MessageEvent) => {
       if (this.#ws !== ws) return;
@@ -430,6 +450,7 @@ export class BridgeClient {
 
   #text(data: string): void {
     const r = decodeBridgeMessageTolerant(data);
+    if (!r.ok || r.dropped.length > 0) this.#incomplete = true;
     if (!r.ok) {
       const e = r.errors[0];
       console.warn(`herdr-relay: dropped an invalid bridge message (${e ? `${e.path || "/"}: ${e.message}` : "?"})`);
@@ -545,8 +566,9 @@ export class BridgeClient {
 
   /**
    * The bridge's `hello` starts or continues a session. `resumed: true` (its `seq` repeats our `since`) keeps the view
-   * trees, overlays and live state we hold; the kept messages after `since` follow. Otherwise they are dropped and the
-   * `snapshot`/`view.tree`s that follow replace them. Terminal channels belong to one socket and always start over.
+   * trees, overlays and live state we hold, and a reopened page now shows the overlays of its cache; the kept messages
+   * after `since` follow. Otherwise they are dropped and the `snapshot`/`view.tree`s that follow replace them. Terminal
+   * channels belong to one socket and always start over.
    */
   #hello(m: BridgeHello): void {
     clearTimeout(this.#helloTimer);
@@ -565,7 +587,7 @@ export class BridgeClient {
       sizing: {},
       seq: m.seq,
       views: resumed ? s.views : {},
-      overlays: resumed ? s.overlays : [],
+      overlays: resumed ? s.stale?.overlays ?? s.overlays : [],
       terms: {},
       live: resumed ? s.live : null,
       stale: null,
@@ -647,7 +669,7 @@ export class BridgeClient {
       views: c.views,
       seq: c.seq,
       receivedAt: c.receivedAt,
-      stale: { since: c.receivedAt },
+      stale: { since: c.receivedAt, overlays: c.overlays },
     }));
   }
 
@@ -669,7 +691,8 @@ export class BridgeClient {
       graph: s.graph,
       live: s.live,
       views: { ...s.views },
-      seq: s.seq,
+      overlays: s.overlays,
+      seq: this.#incomplete ? null : s.seq,
     });
   }
 
@@ -691,7 +714,8 @@ export class BridgeClient {
 }
 
 function errorText(e: unknown): string {
-  if (e instanceof DOMException && e.name === "TimeoutError") return "the bridge did not answer";
+  // How a request that ran out of time ends: `TimeoutError` in Chromium, `AbortError` in WebKit.
+  if (e instanceof DOMException && /^(Timeout|Abort)Error$/.test(e.name)) return "the bridge did not answer";
   if (e instanceof TypeError) return "the bridge is unreachable";
   return e instanceof Error ? e.message : String(e);
 }

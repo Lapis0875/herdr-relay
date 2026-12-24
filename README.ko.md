@@ -48,8 +48,8 @@ herdr-relay는 Mac에서 쓰는 [Herdr](https://herdr.dev) 화면을 휴대폰�
 git clone https://github.com/Lapis0875/herdr-relay.git
 cd herdr-relay
 deno install --frozen
-deno task bundle                       # 기기용 웹 앱
 deno task --cwd packages/web fonts     # 웹 앱에 넣을 글꼴
+deno task bundle                       # 기기용 웹 앱(생략하면 첫 실행 때 빌드함)
 ln -s "$PWD/packages/bridge/bin/herdr-relay" ~/.local/bin/herdr-relay
 herdr-relay doctor                     # Deno, 샌드박스, Tailscale, Herdr 점검
 herdr-relay install-mod                # 미러 모드: 기기의 테마·글꼴·포커스를 Mac과 맞춤

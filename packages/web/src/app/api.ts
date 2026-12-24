@@ -30,9 +30,15 @@ export interface HelloInfo {
   url: string | null;
 }
 
-/** A non-2xx answer; `message` is the bridge's one-line reason. */
+/** Statuses that say nobody can be served now: `tailscale serve` without a bridge, the bridge without Tailscale. */
+const AWAY: readonly number[] = [502, 503, 504];
+
+/**
+ * A non-2xx answer; `message` is the bridge's one-line reason. `away`: the bridge cannot be reached now, like a network
+ * error, so asking again later may help (never set for an answer the app itself found malformed).
+ */
 export class HttpError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(readonly status: number, message: string, readonly away = false) {
     super(message);
     this.name = "HttpError";
   }
@@ -51,8 +57,10 @@ async function call(path: string, init: RequestInit = {}, timeoutMs = 10_000): P
     signal: AbortSignal.timeout(timeoutMs),
   });
   if (!res.ok) {
-    const why = (await res.text().catch(() => "")).trim().split("\n")[0] || res.statusText || "request failed";
-    throw new HttpError(res.status, why);
+    const said = (await res.text().catch(() => "")).trim().split("\n")[0];
+    // An empty 502 is not the bridge's: `tailscale serve` found nothing listening on the Mac.
+    const why = said || (res.status === 502 ? "the bridge is not running" : res.statusText || "request failed");
+    throw new HttpError(res.status, why, AWAY.includes(res.status));
   }
   return res;
 }

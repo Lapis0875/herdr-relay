@@ -21,10 +21,12 @@
  *
  * `--lease` (what `autostart run` starts, `./autostart.ts`) appends `--lease` after the bridge entry, in the command it
  * runs and in `--print-flags`' line; the flags before it are unchanged. The bridge then stops itself (exit 0) once it
- * has had no mirror contact for 45 s and `herdr-app status` says Herdr is not running (`src/lease.ts`).
+ * has had no mirror contact for 45 s and `herdr-app status` has found no Herdr for a minute (`src/lease.ts`).
  *
- * Before the bridge starts, `<state>/environment.json` is compared and rewritten (`./environment.ts`). The launcher
- * shim (`./herdr-relay`) has already made sure every module `deno.lock` pins is cached.
+ * Before the bridge starts, an outdated device app is rebuilt (`./bundle.ts`: a separate process with permissions of
+ * its own; when that fails, the bridge starts with the app as it is), then `<state>/environment.json` is compared and
+ * rewritten (`./environment.ts`). The launcher shim (`./herdr-relay`) has already made sure every module `deno.lock`
+ * pins is cached.
  */
 
 import { LSOF, NETSTAT, PROC_NET_TCP, PS } from "../src/auth/peer.ts";
@@ -34,6 +36,7 @@ import { type Platform, TAILSCALE_BIN_ENV } from "../src/platform.ts";
 import { bridgeDenyReadUnderHome } from "../src/policy/scripts.ts";
 import { PUSH_SUBJECT_ENV } from "../src/push/subject.ts";
 import { PUSH_SERVICE_HOSTS } from "../src/push/webpush.ts";
+import { ensureBundle } from "./bundle.ts";
 import { noteEnvironment } from "./environment.ts";
 import type { LauncherHost } from "./host.ts";
 
@@ -129,6 +132,8 @@ export interface StartOptions {
   lease: boolean;
   out: (line: string) => void;
   err: (line: string) => void;
+  /** Rebuilds an outdated device app; default {@link ensureBundle}. */
+  ensureBundle?: typeof ensureBundle;
 }
 
 /** `herdr-relay start [--print-flags] [--lease]`; resolves to the exit code (the bridge's own when it ran). */
@@ -154,6 +159,7 @@ export async function start(o: StartOptions): Promise<number> {
     o.out(["deno", ...args].map(shellQuote).join(" "));
     return 0;
   }
+  await (o.ensureBundle ?? ensureBundle)({ host, err: o.err });
   await noteEnvironment({ host, stateDir: o.stateDir, platform, err: o.err });
   return await host.runBridge(args, host.repo);
 }

@@ -20,8 +20,8 @@
  *
  * `--lease` (anywhere after the entry; `herdr-relay start --lease`, which `herdr-relay autostart run` starts): once the
  * server listens, a {@link Lease} (`lease.ts`) that every loopback `POST` to the mirror endpoint renews. After 45 s
- * without one it asks `herdr-app status`: Herdr running keeps the bridge up, else the bridge stops as on SIGTERM
- * (exit 0).
+ * without one it asks `herdr-app status`: Herdr running keeps the bridge up; no Herdr for a minute stops it as SIGTERM
+ * does (exit 0).
  *
  * `--self-test` (SECURITY.md §3 S32, `selftest.ts`; as the first argument it wins over `--lease`): with the same
  * flags, only the configuration is loaded (exit 2 when invalid), then every probe of what the bridge's flags must
@@ -85,7 +85,7 @@ export async function runSelfTest(host: BridgeHost = {}): Promise<number> {
 
 /** How one bridge run behaves beyond its configuration (the entry reads it from the arguments). */
 export interface BridgeRunOptions {
-  /** `--lease`: stop once the mirror stayed away for a lapse and Herdr is not running (`lease.ts`). */
+  /** `--lease`: stop once the mirror stayed away for a lapse and Herdr for a minute (`lease.ts`). */
   lease?: boolean;
 }
 
@@ -196,13 +196,15 @@ export async function runBridge(host: BridgeHost = {}, opts: BridgeRunOptions = 
     const leased = new Lease({
       herdrRunning: () => herdrAppRunning({ home: cfg.home, appHome: cfg.appHome, PATH: cfg.programEnv.PATH }),
       onExpire: () => {
-        say(`lease: no mirror for ${leased.lapseSeconds} s and Herdr is not running; stopping`);
+        say(`lease: no mirror and no Herdr for ${leased.goneSeconds} s; stopping`);
         stop();
       },
       log: say,
     });
     lease = leased;
-    say(`lease: on (stops after ${leased.lapseSeconds} s without the mirror once Herdr is not running)`);
+    say(
+      `lease: on (stops after ${leased.lapseSeconds} s without the mirror and ${leased.goneSeconds} s without Herdr)`,
+    );
     leased.start();
   }
   await server.finished;

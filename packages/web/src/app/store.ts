@@ -75,8 +75,11 @@ export interface AppState {
   terms: Readonly<Record<string, TermSize>>;
   /** Highest `seq` received (`hello.since` on reconnect). */
   seq: number | null;
-  /** Showing data the bridge has not confirmed this connection (cache or a lost socket), received at `since`. */
-  stale: { since: number } | null;
+  /**
+   * Showing data the bridge has not confirmed this connection (cache or a lost socket), received at `since`. A reopened
+   * page leaves out the cached session's `overlays` until the bridge resumes it: the Mac may have closed them.
+   */
+  stale: { since: number; overlays?: readonly Overlay[] } | null;
   /** When the data shown was last confirmed live (epoch ms). */
   receivedAt: number | null;
   toasts: readonly ToastItem[];
