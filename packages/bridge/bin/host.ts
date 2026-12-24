@@ -28,8 +28,11 @@ export interface LauncherHost {
   arch: string;
   /** The absolute path `--allow-run=deno` resolved (the `deno` the bridge runs), else `deno`. */
   denoPath(): string;
-  /** Runs a program to completion (stdin closed); throws when it cannot start. */
-  exec(command: string, args: string[], cwd?: string): Promise<ExecResult>;
+  /**
+   * Runs a program to completion (stdin closed); throws when it cannot start, and with `timeoutMs` when it has not
+   * finished by then: it is killed.
+   */
+  exec(command: string, args: string[], cwd?: string, timeoutMs?: number): Promise<ExecResult>;
   /** The kernel release (`Deno.osRelease()`), or null when this process may not ask. */
   osRelease(): string | null;
   /**
@@ -41,14 +44,36 @@ export interface LauncherHost {
 
 const decoder = new TextDecoder();
 
+/**
+ * The output of `child`, or an error once `ms` have passed and it is killed. What it started may outlive it and hold
+ * its output open, so that is not waited for then (`runCapped` in `../src/policy/spawn.ts` would).
+ */
+async function outputWithin(child: Deno.ChildProcess, ms: number): Promise<Deno.CommandOutput> {
+  const late = Promise.withResolvers<never>();
+  const timer = setTimeout(() => {
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // Already gone.
+    }
+    late.reject(new Error(`timed out after ${ms / 1000} s`));
+  }, ms);
+  try {
+    return await Promise.race([child.output(), late.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const denoLauncherHost: LauncherHost = {
   env: Deno.env,
   platform: hostPlatform,
   repo: REPO,
   arch: Deno.build.arch,
   denoPath: () => resolveAllowedCommand("deno"),
-  async exec(command, args, cwd) {
-    const r = await new Deno.Command(command, { args, cwd, stdin: "null", stdout: "piped", stderr: "piped" }).output();
+  async exec(command, args, cwd, timeoutMs) {
+    const child = new Deno.Command(command, { args, cwd, stdin: "null", stdout: "piped", stderr: "piped" }).spawn();
+    const r = await (timeoutMs === undefined ? child.output() : outputWithin(child, timeoutMs));
     return { code: r.code, stdout: decoder.decode(r.stdout), stderr: decoder.decode(r.stderr) };
   },
   osRelease() {

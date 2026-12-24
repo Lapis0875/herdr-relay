@@ -13,13 +13,14 @@ S37, the "Cross-site top-level navigation" paragraph of §2 and the matching §4
 (2026-11-11) added the "Declared script" command of §1.2, "Declared scripts (rule E1)" in §1.3, rows S38–S42 and the
 matching §4 notes. Herdr 0.1.20 support (2026-12-04) added row S45 (rule E17, pinning an agent) and the E17 case of
 the §4 "S19 residual" entry. Herdr 0.1.21 support and version tolerance (2026-12-09) added the module surface (§1.2
-to §1.4, §1.6), rows S46–S49 and the matching §4 notes.
+to §1.4, §1.6), rows S46–S49 and the matching §4 notes. Building an outdated device app at start (2026-12-24) added
+the builder's row of §1.1, the "Device app builder" command of §1.2, its §1.4 entry and the §4 note on its bundler.
 
 ---
 
 ## Trust zones
 
-Two trust zones on the Mac. The **bridge** (one `deno run`, privileged: secrets, auth, HTTP/WS, `hc connect`, policy, push, tailscale) never loads mod code. **Mod hosts** (one `deno run` process **per mod folder**, under macOS Seatbelt, with `--allow-read=<that folder>` plus the bridge-authored host package and module surface, and `--allow-net=127.0.0.1:<ctl>` only) load the unmodified mod through a computed `import()` inside a bridge-authored entry, record element trees, and talk to the bridge over a token-authenticated NDJSON/TCP control channel. Every `exec`/`hc`/`readTextFile`/`net` the mods perform is an RPC the bridge decides with an **argument-level** allowlist; `node <script>` becomes a **scoped `deno run`**, which for a mod's declared script also runs under its own Seatbelt profile (§1.3); the two `sh -c` literals shipped mods use are pinned by hash and replaced by native/scoped implementations. The web client is a PWA built with `deno bundle` (no Vite, no npm build tooling) and served by the bridge; fonts per D10 are vendored with licenses and a checksum manifest.
+Two trust zones on the Mac. The **bridge** (one `deno run`, privileged: secrets, auth, HTTP/WS, `hc connect`, policy, push, tailscale) never loads mod code. **Mod hosts** (one `deno run` process **per mod folder**, under macOS Seatbelt, with `--allow-read=<that folder>` plus the bridge-authored host package and module surface, and `--allow-net=127.0.0.1:<ctl>` only) load the unmodified mod through a computed `import()` inside a bridge-authored entry, record element trees, and talk to the bridge over a token-authenticated NDJSON/TCP control channel. Every `exec`/`hc`/`readTextFile`/`net` the mods perform is an RPC the bridge decides with an **argument-level** allowlist; `node <script>` becomes a **scoped `deno run`**, which for a mod's declared script also runs under its own Seatbelt profile (§1.3); the two `sh -c` literals shipped mods use are pinned by hash and replaced by native/scoped implementations. The web client is a PWA built with `deno bundle` (no Vite, no npm build tooling but the esbuild Deno fetches, §4) and served by the bridge; fonts per D10 are vendored with licenses and a checksum manifest.
 
 ---
 
@@ -33,6 +34,7 @@ Two trust zones on the Mac. The **bridge** (one `deno run`, privileged: secrets,
 | `modhost` (`packages/modhost/src/main.js`) | **one per mod folder** referenced by the active layout + overlays (the `workbench` example layout references 5: `workbench-board`, `workspace-chrome`, `tabs`, `files`, `changes`) | unprivileged | yes, via computed `import()` | the folder's realm, its copies, the recorder, the shims; **no** secrets, no env, no fs beyond its folder |
 | scoped script runner (`deno run …`; a declared script as `sandbox-exec -p <profile> <deno> run …`) | per `exec` call, short-lived | narrow, per-script permissions ([POLICY.md](POLICY.md) §2.5); a declared script also under its own Seatbelt profile (§1.3) | runs a mod's declared script / bridge-authored replacements | nothing persistent |
 | `hc connect` | 1 (child of bridge) | user | — | core JSON-RPC stdio |
+| device app builder (`packages/web/tools/bundle.ts`, with `deno bundle` as its child) | at most 1 per `start`, before the bridge, in a clone whose device app is outdated (§1.2); it ends its child after 110 s and is killed after 120 s | its own flags, modules of the repository only; the child runs as the user, outside Deno's sandbox | **never** | nothing; writes the app the bridge serves |
 
 **Why one process per folder (not one process with Workers as the spike ran):** per-Worker permissions need `--unstable-worker-options` **[M]**; a Worker that exceeds its heap aborts the **whole** mod host (exit 133, `Fatal JavaScript out of memory`) **[M]**; `BroadcastChannel`/`caches` cross Workers inside a process and can only be hidden best-effort **[M]**. One process per folder uses only stable flags, gives the kernel (Seatbelt) a per-folder boundary, and makes OOM/crash restart a per-folder event. Cost: one Deno process per folder, 5 for the `workbench` example layout (spike: 232 MB RSS for 15 Workers in one process **[M]**; per-process baseline is the only addition **[I]**; budget ≤ 120 MB RSS per host at idle).
 
@@ -99,7 +101,40 @@ token the mod reads, so whoever can write `autostart.json` can already read the 
 `<state>`, already runs `hc` and `deno` itself, so the file gives it nothing it lacks. Without the file the mod runs
 no program. Network: the mod reaches only `127.0.0.1`; the launcher it runs, like every `herdr-relay` command,
 downloads the locked JSR modules once (`deno install --frozen`) when they are not cached (its first run, or after an
-upgrade changed `deno.lock`).
+upgrade changed `deno.lock`), and its `start` may build the device app (next paragraph).
+
+**Device app builder** (`packages/web/tools/bundle.ts`; a clone only; [INSTALL.md](INSTALL.md) §4 "The device app"). The
+bridge serves the device app from `<repo>/packages/web/dist`, which neither the bridge nor the launcher may write. When
+that app was not built from the sources `<repo>` holds (compared by SHA-256, `packages/bridge/bin/bundle.ts`),
+`herdr-relay start` runs this once before the bridge, waits 120 s at most, then kills it and starts the bridge anyway:
+
+```
+deno run --no-prompt --no-remote --no-npm \
+  --allow-read=packages/web,packages/protocol,deno.json,deno.lock,node_modules \
+  --allow-write=packages/web/dist \
+  --allow-run=deno \
+  packages/web/tools/bundle.ts
+cwd: <repo>   (`deno task bundle`: the same line with --force)
+```
+
+It has no network and no environment access of its own and loads only modules of the repository (`--no-remote
+--no-npm`). The bridge has no code that starts it, so no request from a device does. The launcher and the bridge got no
+new permission for it: their flags above are unchanged. A release folder has neither the sources nor this file, so
+nothing is ever built there.
+
+The one program it runs is Deno's bundler, in `<repo>/packages/web`:
+
+```
+deno bundle --platform browser --minify --frozen -o <repo>/packages/web/dist/.build-<pid>-app.js src/main.tsx
+```
+
+`deno bundle` has no permission flags **[V]**: it runs as the user, with the launcher's environment, outside Deno's
+sandbox. It first installs into `<repo>/node_modules` the npm packages that `deno.lock` pins and that are missing there,
+then runs esbuild (§4). Starting from an empty cache it contacted `registry.npmjs.org` and no other host, and
+`deno.lock` stayed as it was **[M]**. npm lifecycle scripts need `--allow-scripts` **[V]**, which it does not get.
+
+A builder that `start` runs ends `deno bundle` 110 s after its own start and reports that, so no bundler runs on once
+`start` has given up; esbuild exits with `deno bundle` **[M]**. `deno task bundle` has no time limit.
 
 **Mod host** (one per folder; spawned by the bridge supervisor):
 
@@ -321,6 +356,11 @@ the script's own folder is readable and its cache folder writable. A real scanne
 ### 1.4 DENO_DIR and filesystem footprint
 
 - Bridge: `DENO_DIR` unset (default `~/Library/Caches/deno`); the bridge has `--no-remote --no-npm` and a lockfile, so the cache is only the TS emit cache.
+- Device app builder (a clone only, §1.2): `<repo>/packages/web/dist` gets `app.js`, `app.css` and the dot-files
+  `.stamp.json` (digests of the sources and of both files), `.lock` and, during a build, `.build-<pid>-*`. The new files
+  replace the served ones only when both are complete, so a build that fails leaves those as they were. The bridge
+  serves no dot-file and the release archive packs none. `deno bundle` also writes `<repo>/node_modules` and the Deno
+  cache (npm packages, and the esbuild binary under `dl/`).
 - Mod hosts: `DENO_DIR=<run>/deno-dir/<folder>` (fresh, 0700). With `--no-remote --no-npm` and `.js` mods there is nothing to cache; the directory exists so `caches`/`location_data` cannot land in a shared place **[M]**. Deleted with `<run>` on bridge exit.
 - Module surfaces: `<run>/surface/<digest>/` (0700, files 0600), written by the bridge (§1.2), read-only to the hosts
   through their read permission and Seatbelt profile. A new one is written when Herdr's declarations change; earlier
@@ -356,7 +396,7 @@ code; `read`-scope write refusals) still hold.
 
 **Push (agent done/blocked).** Web Push (VAPID ES256, RFC 8291 aes128gcm) with WebCrypto, modelled on Shepherdr `push.ts` **[V]**; subscriptions in `~/.herdr/herdr-relay/push.json`. A device's `push.sub` adds, replaces or evicts only that device's own subscriptions: at most 4 per device (its own oldest go) and 32 in all; an endpoint that another paired device holds, and a new record when the table is full of paired devices' records, are refused. Triggers from `events.subscribe`: `status.state` transitions `working→blocked` (title "Needs you") and `working→idle` (title "Finished") per terminal/turn, deduped by `(address, turn)`; muted while any device socket reports `visible:true`; tap opens the pane route. iPad: PWA must be installed to Home Screen; the Android PWA works in Chrome. No APNs/FCM in v1.
 
-**Offline/reconnect.** Client keeps the last ScreenGraph + trees + snapshot in IndexedDB and renders them greyed with a "stale since HH:MM" banner. WebSocket reconnect with backoff 1→2→5→10→30 s; `hello {since: seq}` resumes from the bridge's patch ring (last 512 patches, else full snapshot). Terminals re-attach observe-only; typed input never replayed; pending `run` acks time out at 15 s (core default) and surface as toasts. Bridge ↔ core: on `disconnected` from `hc connect`, re-negotiate and emit `reset` (Shepherdr `live.ts` pattern).
+**Offline/reconnect.** Client keeps the last ScreenGraph + trees + snapshot in IndexedDB and renders them greyed with a "stale since HH:MM" banner; the overlays it keeps with them are shown only once the bridge has resumed their session. WebSocket reconnect with backoff 1→2→5→10→30 s; `hello {since: seq}`, sent only when the client holds the session's snapshot, resumes from the bridge's patch ring (last 512 patches, else full snapshot). Terminals re-attach observe-only; typed input never replayed; pending `run` acks time out at 15 s (core default) and surface as toasts. Bridge ↔ core: on `disconnected` from `hc connect`, re-negotiate and emit `reset` (Shepherdr `live.ts` pattern).
 
 ---
 
@@ -527,6 +567,13 @@ Regression rule: any Deno upgrade re-runs `deno task test:security`; any macOS u
   device can set it or add to it. One changed byte, or the same literal from another folder, shows as blocked again.
   Accepted: any mod in one of those folders that runs exactly one of these literals gets no banner for it; the call is
   refused all the same.
+- **The device app's bundler is not pinned (accepted; §1.2).** `deno bundle` runs an esbuild binary that Deno downloads
+  from `registry.npmjs.org` when its cache has none (`@esbuild/darwin-arm64` 0.25.5 with Deno 2.9.8 **[M]**). Deno
+  chooses the version; `deno.lock` holds neither it nor its digest, only the npm packages bundled into the app. esbuild
+  runs as the user, outside Deno's sandbox, and writes the code paired devices load. Since 2026-12-24 `herdr-relay
+  start` runs it too, when the device app of a clone is outdated; before, only `deno task bundle` did. Trusted: the
+  `deno` on this Mac and the npm registry. Accepted: a clone's device app was always built with it, and a release
+  folder, whose app the release workflow built, never runs it.
 
 Seatbelt availability on this Mac (measured 2026-11-09): `sandbox-exec -p '(version 1)(allow default)' /usr/bin/true` → exit
 0; `(deny default)(allow process-exec)(allow file-read*)` → exit 0; `(deny default)` → `execvp … Operation not

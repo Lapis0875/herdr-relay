@@ -1,7 +1,8 @@
 /**
  * Offline cache (SECURITY.md §2 "Offline/reconnect"): the last bridge hello (layout, ScreenGraph, theme), live state
- * and view trees in IndexedDB, so a reopened app shows the last known screen greyed with "stale since HH:MM" until
- * the socket is back. One record, replaced at most once a second while live, and on `pagehide`.
+ * and view trees in IndexedDB, so a reopened app shows the last known screen greyed with "stale since HH:MM" until the
+ * socket is back. The session's open overlays are kept with them, to resume it, but not shown before that. One record,
+ * replaced at most once a second while live, and on `pagehide`.
  */
 
 import {
@@ -9,6 +10,7 @@ import {
   definition,
   type ElementNode,
   type JsonValue,
+  type Overlay,
   pruneToSchema,
   type ScreenGraph,
   validate,
@@ -29,6 +31,13 @@ export interface CacheRecord {
   graph: ScreenGraph;
   live: LiveState | null;
   views: Record<string, ElementNode>;
+  /** Open in the session; `AppState.stale` holds them until the bridge resumes it. */
+  overlays: readonly Overlay[];
+  /**
+   * The next page asks to resume from here, so the record holds all the session sent up to it. Null when that is not
+   * sure: this page could not read some of it (a newer one might, and a resume would not bring it again), or an earlier
+   * build saved the record.
+   */
   seq: number | null;
 }
 
@@ -75,7 +84,8 @@ export async function loadCache(): Promise<CacheRecord | null> {
     const hello = validate(BridgeHelloSchema, pruned);
     if (!hello.ok || !rec.graph || typeof rec.views !== "object") return null;
     rec.hello = hello.value;
-    return rec;
+    // An earlier build saved no overlays, nor did it note what it could not read: nobody knows what is missing.
+    return rec.overlays ? rec : { ...rec, overlays: [], seq: null };
   } catch {
     return null;
   }
