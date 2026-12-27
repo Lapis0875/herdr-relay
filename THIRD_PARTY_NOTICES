@@ -18,9 +18,10 @@ any of them.
 ------------------------------
 
 `deno task bundle` compiles packages/web into packages/web/dist, which the
-bridge serves to phones and tablets. The packages come from npm (deno.json
-"imports", locked in deno.lock); they are fetched by `deno install`, not
-committed.
+bridge serves to phones and tablets; in a clone, `herdr-relay start` does so
+when that app is outdated. The packages come from npm (deno.json "imports",
+locked in deno.lock); they are fetched by `deno install` or by that build,
+not committed.
 
 react 19.3.1 — MIT
   Copyright (c) Meta Platforms, Inc. and affiliates.
@@ -48,14 +49,17 @@ highlight.js 11.12.0 — BSD-3-Clause (full text below)
 2. Used at run time and in development (JSR and npm)
 ----------------------------------------------------
 
-Fetched into the Deno cache by `deno install` or the herdr-relay launcher,
-never committed or bundled into the device app.
+Fetched into the Deno cache by `deno install`, the herdr-relay launcher or,
+for esbuild, `deno bundle`; never committed or bundled into the device app.
 
 @std/path 1.1.6, @std/internal 1.0.14 (the bridge at run time) — MIT
   Copyright 2018-2026 the Deno authors.
 @std/assert 1.0.19, @std/async 1.5.1, @std/data-structures 1.1.3,
 @std/fs 1.0.24, @std/testing 1.0.21 (tests only) — MIT
   Copyright 2018-2026 the Deno authors.
+esbuild 0.25.5 (the bundler `deno bundle` runs to build the device app; Deno
+2.9.8 chooses this version, deno.lock does not pin it) — MIT
+  Copyright (c) 2020 Evan Wallace
 @types/react 19.3.0, @types/react-dom 19.3.0, @types/trusted-types 2.0.7
 (type checking only) — MIT
   Copyright (c) Microsoft Corporation.

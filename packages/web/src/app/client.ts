@@ -109,6 +109,8 @@ export class BridgeClient {
   #sizingSeq = 0;
   /** The sets of dropped properties already reported (`JSON.stringify` of the pointer list). */
   readonly #droppedReported = new Set<string>();
+  /** The bridge sent something this page could not read, so what it holds is not all: see `CacheRecord.seq`. */
+  #incomplete = false;
 
   /**
    * Reads the cache and checks access in parallel, then connects. The cache only fills the screen until the bridge
@@ -339,8 +341,10 @@ export class BridgeClient {
       const s = getState();
       const cls = currentClass();
       this.#sentClass = cls;
-      // `session` + `since` ask to continue the session we hold data for (the bridge answers `resumed: true`).
-      const resume = s.seq !== null && s.hello ? { since: s.seq, session: s.hello.session } : {};
+      // `session` + `since` ask to continue the session we hold data for: the bridge answers `resumed: true` and sends
+      // only what came after `since`. Without its snapshot we hold none (the socket was lost right after `hello`, or the
+      // page that cached the rest could not read it): that takes a new session.
+      const resume = s.seq !== null && s.hello && s.live ? { since: s.seq, session: s.hello.session } : {};
       const hello: ClientMessage = {
         t: "hello",
         v: PROTOCOL_VERSION,
@@ -430,6 +434,7 @@ export class BridgeClient {
 
   #text(data: string): void {
     const r = decodeBridgeMessageTolerant(data);
+    if (!r.ok || r.dropped.length > 0) this.#incomplete = true;
     if (!r.ok) {
       const e = r.errors[0];
       console.warn(`herdr-relay: dropped an invalid bridge message (${e ? `${e.path || "/"}: ${e.message}` : "?"})`);
@@ -545,8 +550,9 @@ export class BridgeClient {
 
   /**
    * The bridge's `hello` starts or continues a session. `resumed: true` (its `seq` repeats our `since`) keeps the view
-   * trees, overlays and live state we hold; the kept messages after `since` follow. Otherwise they are dropped and the
-   * `snapshot`/`view.tree`s that follow replace them. Terminal channels belong to one socket and always start over.
+   * trees, overlays and live state we hold, and a reopened page now shows the overlays of its cache; the kept messages
+   * after `since` follow. Otherwise they are dropped and the `snapshot`/`view.tree`s that follow replace them. Terminal
+   * channels belong to one socket and always start over.
    */
   #hello(m: BridgeHello): void {
     clearTimeout(this.#helloTimer);
@@ -565,7 +571,7 @@ export class BridgeClient {
       sizing: {},
       seq: m.seq,
       views: resumed ? s.views : {},
-      overlays: resumed ? s.overlays : [],
+      overlays: resumed ? s.stale?.overlays ?? s.overlays : [],
       terms: {},
       live: resumed ? s.live : null,
       stale: null,
@@ -647,7 +653,7 @@ export class BridgeClient {
       views: c.views,
       seq: c.seq,
       receivedAt: c.receivedAt,
-      stale: { since: c.receivedAt },
+      stale: { since: c.receivedAt, overlays: c.overlays },
     }));
   }
 
@@ -669,7 +675,8 @@ export class BridgeClient {
       graph: s.graph,
       live: s.live,
       views: { ...s.views },
-      seq: s.seq,
+      overlays: s.overlays,
+      seq: this.#incomplete ? null : s.seq,
     });
   }
 

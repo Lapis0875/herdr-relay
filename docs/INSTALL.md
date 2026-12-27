@@ -21,7 +21,9 @@ launcher; a Homebrew formula is prepared but not published). Device operations: 
 
 ## 2. Get herdr-relay
 
-Pick one. Both give a folder (called `<repo>` below) that herdr-relay runs from; running, it writes nothing inside it.
+Pick one. Both give a folder (called `<repo>` below) that herdr-relay runs from. Running, it writes nothing inside a
+release folder. In a clone, `herdr-relay start` may build the device app (§4), which writes `packages/web/dist` and
+`node_modules`.
 
 ### 2a. git clone (follows the main branch)
 
@@ -29,9 +31,12 @@ Pick one. Both give a folder (called `<repo>` below) that herdr-relay runs from;
 git clone https://github.com/Lapis0875/herdr-relay.git
 cd herdr-relay
 deno install --frozen                 # the locked dependencies (web build included); deno.lock stays as it is
-deno task bundle                      # the device app → packages/web/dist
 deno task --cwd packages/web fonts    # the bundled fonts → packages/web/public/fonts (woff2_compress optional)
+deno task bundle                      # optional: the device app → packages/web/dist
 ```
+
+Fetch the fonts first: the device app does not build without them. The last line is optional, as the first
+`herdr-relay start` builds the app when it is not there (§4).
 
 ### 2b. Release tarball (a tagged version)
 
@@ -62,15 +67,16 @@ Inside `<repo>`, `deno task herdr-relay <command>` runs the same script, with on
 autostart on` or `sh packages/bridge/bin/herdr-relay autostart on` instead (§9).
 
 Before every command the launcher checks that each module `deno.lock` pins for the launcher and the bridge is in the
-Deno cache (both run with `--cached-only`, so nothing is ever downloaded while they run). When some are missing — the
-first run, or after an upgrade changed the lock — it fetches exactly those once:
-`deno install --entrypoint --frozen --no-npm --no-check --lock=deno.lock …`. The lock file is never rewritten.
+Deno cache (both run with `--cached-only`, so neither downloads anything while it runs; the device app's npm packages
+are fetched when it is built, §4). When some are missing — the first run, or after an upgrade changed the lock — it
+fetches exactly those once: `deno install --entrypoint --frozen --no-npm --no-check --lock=deno.lock …`. The lock file
+is never rewritten.
 
 Commands:
 
 | Command | What it does |
 |---|---|
-| `herdr-relay start [--print-flags] [--lease]` | runs the bridge in the foreground (§4); `--print-flags` prints its `deno run` line instead; `--lease` lets it stop itself after Herdr quits (§4) |
+| `herdr-relay start [--print-flags] [--lease]` | runs the bridge in the foreground, after building an outdated device app (§4); `--print-flags` prints its `deno run` line instead; `--lease` lets it stop itself after Herdr quits (§4) |
 | `herdr-relay serve [--dry-run] [--port N]` | publishes the bridge on the tailnet (§5) |
 | `herdr-relay pair [--scope read\|act] [--name NAME]` | a one-time pairing code (§6) |
 | `herdr-relay devices` / `revoke <id\|name>` | paired devices / unpair one |
@@ -84,7 +90,9 @@ Exit codes: 0 success, 1 failure or refusal, 2 usage or configuration error; `st
 The launcher's own permissions (in the script): read `$HOME`, `<repo>`, the app home and the Tailscale app binary
 (`~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.config/gh`, `~/Library/Keychains`, `~/Library/Cookies` denied); write
 `~/.herdr/herdr-relay`, `<appHome>/mods` and `<appHome>/data/herdr-relay`; network `127.0.0.1` only; run `deno`,
-`herdr-app`, `hc` (`autostart run`), `sandbox-exec`, `/usr/bin/sw_vers` and the Tailscale CLI; JSR imports only.
+`herdr-app`, `hc` (`autostart run`), `sandbox-exec`, `/usr/bin/sw_vers` and the Tailscale CLI; JSR imports only. It
+cannot write `<repo>`: the device app is built by a separate process with permissions of its own (§4,
+[SECURITY.md](SECURITY.md) §1.2).
 
 ## 4. Start the bridge
 
@@ -106,10 +114,10 @@ the machine:
 
 One bridge per port: a `start` while a bridge (or any other program) holds `127.0.0.1:<port>` exits 1 with
 `127.0.0.1:7781 is already in use (set HERDR_RELAY_PORT)` before it creates its run folder or writes the discovery file
-(`mirror-endpoint.json`), so the running bridge keeps its file. (The launcher's `start` has already rewritten
-`environment.json` by then, §8.) The check is a test listen, not a lock: two starts in the same instant can both pass
-it, and the later one then fails to bind with the same message; in that race the running bridge's discovery file can
-still be removed, which a restart of that bridge repairs.
+(`mirror-endpoint.json`), so the running bridge keeps its file. (By then the launcher's `start` has already built an
+outdated device app and rewritten `environment.json`, §8.) The check is a test listen, not a lock: two starts in the
+same instant can both pass it, and the later one then fails to bind with the same message; in that race the running
+bridge's discovery file can still be removed, which a restart of that bridge repairs.
 
 `herdr-relay start --lease` is what autostart runs (§9). It appends `--lease` after the bridge entry (`--print-flags`
 shows it; the flags before it do not change), and the bridge then stops itself once Herdr has quit: after 45 s without
@@ -129,6 +137,37 @@ Settings, all optional:
 
 Each start compares this Mac with the last one (`~/.herdr/herdr-relay/environment.json`: macOS version, `deno` path and
 version) and prints a prompt when either changed (§8).
+
+### The device app
+
+Phones and tablets load the device app from `<repo>/packages/web/dist`. An app older than the bridge may not understand
+what the bridge sends ([DEVICES.md](DEVICES.md) "A device keeps going offline"). So in a clone, `start` first checks
+that the app was built from the sources `<repo>` has now. When it was not (the first time, after a `git pull` or an
+edit), it says so, for example `herdr-relay: the device app is older than its sources; rebuilding it`, and builds it
+before the bridge starts. That takes about a second, or a few when npm packages have to be fetched from
+`registry.npmjs.org` (the first time, or after an upgrade changed them); `start` waits two minutes at most. Devices get
+the new app when they load its page again.
+
+A build that fails never keeps the bridge from starting. The bridge serves the app as it was (none, if it was never
+built), and the terminal or the log (§9) says what went wrong: ``herdr-relay: device app is older than its sources and
+the rebuild failed: <cause>; devices may show offline until `deno task bundle` succeeds``. Do what the cause asks for,
+then run `deno task bundle` in `<repo>`. It prints the whole error if there is another, it has no time limit, and a
+running bridge serves what it builds without a restart. The usual causes:
+
+- `missing or outdated font files`: the fonts were never fetched, or an update changed them. Run
+  `deno task --cwd packages/web fonts`.
+- No network for a package that is not in the Deno cache.
+- An installed npm package that lost a file: the line names the package or `node_modules`. If the network is up, run
+  `rm -r node_modules` in `<repo>`; the next build installs the packages again.
+
+Two cases are left to you:
+
+- `deno task start` and `deno task start:dev` run the bridge without the launcher and neither check nor build the device
+  app. Run `deno task bundle` before them; `herdr-relay doctor` says when the app is outdated (§7).
+- The check does not cover the font files. After fetching them again although `fonts.manifest.json` did not change (for
+  example to get `.woff2` files once `woff2_compress` is installed), run `deno task bundle`.
+
+A release folder (§2b) comes with its device app built and has no sources, so `start` never builds there.
 
 ## 5. Publish it on your tailnet
 
@@ -182,9 +221,21 @@ One line per check, `ok`, `info`, `warn` or `FAIL`, then a count; exit 1 when an
 (2.9 or newer), the platform against the last start, the sandbox (`sandbox-exec` works), the access mode (Tailscale),
 Tailscale login and `tailscale serve status`, Herdr compatibility (`herdr-app --version`, `herdr-app commands`, the app
 home's contract files, the names Herdr declares that mods cannot use yet, and the commands devices are refused), the
-lock cache, the paired devices file, the mirror mod (installed against bundled version), the running bridge with its
-mirror status, and autostart (`info` while off; `warn` when `autostart.json` is invalid or names another launcher, or
-when it is on and no bridge runs).
+lock cache, the device app (`bundle`, below), the paired devices file, the mirror mod (installed against bundled
+version), the running bridge with its mirror status, and autostart (`info` while off; `warn` when `autostart.json` is
+invalid or names another launcher, or when it is on and no bridge runs).
+
+### The `bundle` line
+
+It compares the device app with the sources in `<repo>`, by content and not by file times (§4 "The device app"):
+
+- `ok`: up to date, or `prebuilt`, the app that came with a release folder.
+- `warn` with `older than its sources` (they changed since the build, by a `git pull` or an edit), `built before
+  herdr-relay recorded its sources` (by a version without this check), `… differs from what was built` (a built file
+  was changed, or a build was cut short) or `not built`: restart the bridge (§8, step 4), and `start` builds the app.
+  Devices get it when they load its page again.
+- `warn` with `not checked`: the files could not be read; the line says why.
+- `FAIL`: the app is missing, and the folder has no sources to build it from. Unpack the release again (§2b).
 
 ### Notifications
 
@@ -210,17 +261,21 @@ when it is on and no bridge runs).
 
 ## 8. Upgrade
 
-1. Clone: `git pull`, then `deno task bundle` and `deno task --cwd packages/web fonts`. Tarball: unpack the new one
-   (and point the `~/.local/bin/herdr-relay` link and the launchd agent at it; with autostart, run its
-   `herdr-relay autostart on`).
-2. Run `herdr-relay doctor`. The launcher fetches the modules a changed `deno.lock` pins on this first run.
+1. Clone: `git pull`. The restart in step 4 rebuilds the device app (§4). Only when the pull changed
+   `packages/web/public/fonts/fonts.manifest.json`, run `deno task --cwd packages/web fonts`, then `deno task bundle`.
+   Tarball: unpack the new one (and point the `~/.local/bin/herdr-relay` link and the launchd agent at it; with
+   autostart, run its `herdr-relay autostart on`).
+2. Run `herdr-relay doctor`. The launcher fetches the modules a changed `deno.lock` pins on this first run. In a clone,
+   a `bundle` warning is normal here: step 4 clears it.
 3. A `mirror` warning: `herdr-relay install-mod`.
 4. Restart the bridge (`launchctl kickstart -k gui/$(id -u)/io.github.lapis0875.herdr-relay` under launchd;
    `hc kill herdr-relay` with autostart, after which the mirror mod starts the new one; an exit 3 `not_found … was
-   removed` from `hc kill` still means it worked, §9).
+   removed` from `hc kill` still means it worked, §9). A bridge you run with `deno task start` or `start:dev` does not
+   rebuild the device app: run `deno task bundle` first (`doctor` reports an outdated one).
 5. Reload the device app on each device once if its page was loaded from a herdr-relay build before 2026-12-09: in a
    browser, reload the page; a Home Screen app, close it and open it again. Such a page checks the bridge's messages
-   against the shapes it was built with and drops every message a newer bridge extends, so its lists stop updating.
+   against the shapes it was built with and drops every message a newer bridge extends, so its lists stop updating, or
+   it goes offline and redraws again and again ([DEVICES.md](DEVICES.md) "A device keeps going offline").
    From that build on a reload is optional: a page loaded before an upgrade drops only the properties it does not know
    and applies the rest, so it keeps updating; it lacks only what the new client adds until it is reloaded.
 

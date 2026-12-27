@@ -49,8 +49,8 @@ upgrades and uninstalling. From a clone:
 git clone https://github.com/Lapis0875/herdr-relay.git
 cd herdr-relay
 deno install --frozen
-deno task bundle                       # the device app
 deno task --cwd packages/web fonts     # the bundled fonts
+deno task bundle                       # the device app (optional: the first start builds it)
 ln -s "$PWD/packages/bridge/bin/herdr-relay" ~/.local/bin/herdr-relay
 herdr-relay doctor                     # checks Deno, the sandbox, Tailscale and Herdr
 herdr-relay install-mod                # the mirror mod: exact theme, fonts and focus on devices

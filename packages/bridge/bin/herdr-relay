@@ -9,8 +9,10 @@
 #   read   $HOME (state, Tailscale CLI candidates under it), the repository, the app home, the Tailscale app binary
 #   write  <state>, <appHome>/mods and <appHome>/data/herdr-relay (install-mod), nothing else
 #   net    127.0.0.1 (pair, doctor's bridge status)
-#   run    deno (the bridge, deno --version, the lock check), herdr-app and sandbox-exec (doctor), hc (autostart run:
-#          the bridge's herdr-core terminal), sw_vers, the Tailscale CLI (serve, doctor)
+#   run    deno (the bridge, deno --version, the lock check, the device app's builder), herdr-app and sandbox-exec
+#          (doctor), hc (autostart run: the bridge's herdr-core terminal), sw_vers, the Tailscale CLI (serve, doctor)
+# `start` runs that builder when packages/web/dist is older than its sources (packages/bridge/bin/bundle.ts): a separate
+# deno run with permissions of its own, since neither the launcher nor the bridge may write packages/web/dist.
 # <appHome> is `install-mod --app-home DIR` when given, else HERDR_APP_HOME, else ~/.config/herdr-app.
 set -eu
 
