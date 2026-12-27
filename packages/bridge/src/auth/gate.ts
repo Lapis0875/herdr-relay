@@ -87,7 +87,7 @@ export async function gate(r: GateRequest, g: GateConfig): Promise<GatePass> {
   const login = h.get("tailscale-user-login");
   if (login !== null) {
     if (!g.tailnetEnabled) return deny(403, "tailnet access is off (HERDR_RELAY_DEV=insecure-no-sandbox)");
-    if (!g.tailnet) return deny(503, "Tailscale isn't running here");
+    if (!g.tailnet) return deny(503, "Tailscale is not running on the Mac");
     if (login !== g.tailnet.owner) return deny(403, "only this machine's owner");
     if (host !== g.tailnet.dns && host !== `${g.tailnet.dns}:443`) return deny(421, "wrong host");
     if (r.access === "write" || r.access === "socket") {

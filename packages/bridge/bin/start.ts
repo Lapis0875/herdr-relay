@@ -21,7 +21,7 @@
  *
  * `--lease` (what `autostart run` starts, `./autostart.ts`) appends `--lease` after the bridge entry, in the command it
  * runs and in `--print-flags`' line; the flags before it are unchanged. The bridge then stops itself (exit 0) once it
- * has had no mirror contact for 45 s and `herdr-app status` says Herdr is not running (`src/lease.ts`).
+ * has had no mirror contact for 45 s and `herdr-app status` has found no Herdr for a minute (`src/lease.ts`).
  *
  * Before the bridge starts, an outdated device app is rebuilt (`./bundle.ts`: a separate process with permissions of
  * its own; when that fails, the bridge starts with the app as it is), then `<state>/environment.json` is compared and

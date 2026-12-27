@@ -1,6 +1,7 @@
 /**
  * Starts the app: reads launch parameters, installs the default theme, renders, registers the service worker
- * (`sw.js`: offline shell, Web Push), follows the device class across rotations and Split View, and connects.
+ * (`sw.js`: offline shell, Web Push), follows the device class across rotations and Split View and the app the bridge
+ * serves (`update.ts`), and connects.
  */
 
 import { StrictMode } from "react";
@@ -11,6 +12,7 @@ import { resendSubscription } from "./push.ts";
 import { unlockAudioOnGesture } from "./sound.ts";
 import { blankState, initStore, setState } from "./store.ts";
 import { applyTheme, DEFAULT_FONTS } from "./theme.ts";
+import { followServedApp } from "./update.ts";
 import { App } from "./ui/App.tsx";
 import { captureInstallPrompt } from "./ui/DevicePanel.tsx";
 
@@ -18,9 +20,12 @@ const CLASS_DEBOUNCE_MS = 150;
 
 function registerServiceWorker(): void {
   if (!("serviceWorker" in navigator) || !isSecureContext) return;
-  navigator.serviceWorker.register(appUrl("sw.js"), { scope: baseUrl().pathname }).catch((e) => {
-    console.warn(`herdr-relay: service worker not registered: ${e instanceof Error ? e.message : e}`);
-  });
+  // Registering may install a newer worker, which replaces the kept files: the app reads its own version first.
+  void followServedApp()
+    .then(() => navigator.serviceWorker.register(appUrl("sw.js"), { scope: baseUrl().pathname }))
+    .catch((e) => {
+      console.warn(`herdr-relay: service worker not registered: ${e instanceof Error ? e.message : e}`);
+    });
   // A tapped notification while the app is open: focus that terminal.
   navigator.serviceWorker.addEventListener("message", (ev: MessageEvent) => {
     const data = ev.data as { type?: unknown; terminal?: unknown } | null;

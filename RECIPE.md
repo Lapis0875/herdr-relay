@@ -116,6 +116,5 @@ entry out of the layouts it relays).
 - Quitting the Herdr window turns the same `curl` to `"state":"stale"` within 30 s, and the device keeps the theme.
 - Autostart: after `herdr-relay autostart on`, with no bridge running and the entry in the shown layout, within 15 s
   `hc get herdr-relay --json` says `live`, the same `curl` prints `"state":"fresh"`, and `herdr-relay doctor` shows
-  `autostart` as `ok`. After quitting Herdr, within a minute `hc get herdr-relay` fails and
-  `~/Library/Logs/herdr-relay.log` ends with `lease: no mirror for 45 s and Herdr is not running; stopping` and
-  `stopped`.
+  `autostart` as `ok`. After quitting Herdr, within about two minutes `hc get herdr-relay` fails and
+  `~/Library/Logs/herdr-relay.log` ends with `lease: no mirror and no Herdr for 60 s; stopping` and `stopped`.

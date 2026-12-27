@@ -41,7 +41,7 @@ Every `$HOME` entry of the deny list is applied twice:
 
 | Exit | When | Where |
 |---|---|---|
-| 0 | stopped by SIGINT, SIGTERM or SIGHUP; with `--lease`, also when the lease expires: no mirror POST for 45 s and `herdr-app status` fails ([PROTOCOL.md](PROTOCOL.md) §4) | `bridge/main.ts:185-212`, `bridge/lease.ts:94-116` |
+| 0 | stopped by SIGINT, SIGTERM or SIGHUP; with `--lease`, also when the lease expires: no mirror POST for 45 s, then no Herdr for a minute ([PROTOCOL.md](PROTOCOL.md) §4) | `bridge/main.ts:186-214`, `bridge/lease.ts:110-134` |
 | 1 | `127.0.0.1:<port>` is in use (a test listen before the run folder and discovery file are written, not a lock; again when the server binds), or the session layer cannot start | `main.ts:114-122,157-164,176-183` |
 | 2 | configuration error (`ConfigError`), see the list below | `main.ts:69-78,96-98` |
 | 3 | the platform has a sandbox and it does not work here (macOS: the Seatbelt probe fails or `sandbox-exec` is missing): `sandbox-exec is not available, so mod hosts cannot be confined by Seatbelt; refusing to start. …` | `main.ts:106-112`, `seatbelt.ts:261` |

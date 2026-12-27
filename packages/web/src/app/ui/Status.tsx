@@ -19,6 +19,7 @@ export function formatTime(epochMs: number): string {
 /** `live`, `connecting` or `offline`, for dots and labels. */
 export function connTone(s: AppState): "live" | "connecting" | "offline" {
   if (s.conn.kind === "live" && s.stale === null) return "live";
+  if (s.conn.kind === "retry") return "offline";
   if (s.conn.kind === "connecting" || s.gate.kind === "checking") return "connecting";
   return "offline";
 }
@@ -60,19 +61,19 @@ export function ShellButton(): ReactElement {
 /** The visible connection line; counts down to the next attempt. */
 function statusLine(s: AppState, now: number): string {
   const c = s.conn;
-  if (s.gate.kind === "checking" || c.kind === "connecting") return "Connecting to the Mac…";
   if (c.kind === "retry") {
     const secs = Math.max(0, Math.ceil((c.retryAt - now) / 1000));
     return secs > 0 ? `Reconnecting in ${secs}\u00a0s` : "Reconnecting…";
   }
+  if (s.gate.kind === "checking" || c.kind === "connecting") return "Connecting to the Mac…";
   if (c.kind === "live") return "Connected";
   return "Offline";
 }
 
 /** What screen readers hear: state changes only, never the countdown. */
 function statusAnnouncement(s: AppState): string {
-  if (s.gate.kind === "checking" || s.conn.kind === "connecting") return "Connecting to the Mac.";
   if (s.conn.kind === "retry") return "Offline. Reconnecting.";
+  if (s.gate.kind === "checking" || s.conn.kind === "connecting") return "Connecting to the Mac.";
   return s.conn.kind === "live" ? "Connected." : "Offline.";
 }
 

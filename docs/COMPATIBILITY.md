@@ -48,8 +48,8 @@ The bridge runs two read-only commands once at start, each with a 5 s deadline a
 - `herdr-app --version`;
 - `herdr-app commands`.
 
-A bridge started with `--lease` also runs `herdr-app status` the same way, at most once per 45 s without the mirror
-(`version.ts:87-96`, [PROTOCOL.md](PROTOCOL.md) §4); it only reads its exit code.
+A bridge started with `--lease` also runs `herdr-app status` the same way: once per 45 s without the mirror, and every
+5 s while it finds no Herdr (`version.ts:89-98`, [PROTOCOL.md](PROTOCOL.md) §4). It only reads its exit code.
 
 The version the bridge goes by (`HerdrVersion.current()`, `bridge/herdr/version.ts`) is, in order: the mirror mod's
 `updates().app.version` while the mirror is **fresh** (the window may still run an older process than the installed
@@ -59,7 +59,7 @@ so devices compared 0.1.18 with 0.1.16's pins. The version, and the compat outco
 version changes, e.g. `Herdr 0.1.18 (herdr-app --version)`.
 
 When Herdr rewrites `herdr.d.ts`, `gpui-kit.d.ts` or `installed.json` in the app home (an update), the bridge probes
-and compares again, once per burst (`HERDR_REOBSERVE_DEBOUNCE_MS` = 1 s), without a restart (`version.ts:98-142`). It
+and compares again, once per burst (`HERDR_REOBSERVE_DEBOUNCE_MS` = 1 s), without a restart (`version.ts:100-144`). It
 then reads Herdr's declarations and the shipped folders again (below), one change at a time; a step that fails is
 logged as `following Herdr's contract files: <message>`, and the next change is still followed (`bridge/app.ts`). The
 next `hello` carries the new outcome, and a change in what is blocked reaches connected devices at once (§4).

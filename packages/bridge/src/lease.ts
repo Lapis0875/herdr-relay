@@ -8,13 +8,15 @@
  * - Time is counted in ticks of {@link LEASE_TICK_MS}, never compared with the wall clock: a Mac waking from sleep
  *   adds at most one tick. Every tick adds one miss; a renewal sets the count back to 0. The count starts at 0, so the
  *   first lapse is also the startup grace.
- * - After {@link LEASE_MISSED_TICKS} misses in a row (a lapse, 45 s) the lease asks `herdrRunning()` once (a rejection
+ * - After {@link LEASE_MISSED_TICKS} misses in a row (a lapse, 45 s) the lease asks `herdrRunning()` (a rejection
  *   counts as not running). Ticks during that probe neither count nor probe again. Running (the shown layout has no
  *   mirror entry, or the mod's timers are throttled): the count restarts at 0, so Herdr is asked again every lapse.
  *   Only the first such lapse of a streak — since start or since the last renewal — logs one line; the lapses after it
- *   with Herdr still running log nothing, and a renewal arms the line again. Not running: the lease stops and
- *   `onExpire` is called, exactly once. A renewal while the probe runs cancels the expiry; {@link Lease.stop} before
- *   the probe settles cancels it too.
+ *   with Herdr still running log nothing, and a renewal arms the line again.
+ * - Not running: Herdr may only be restarting, after an update for instance, and in a layout without the mirror entry
+ *   nothing would start the bridge again. So every tick asks from then on, and the lease ends once Herdr has stayed away
+ *   for {@link LEASE_GONE_TICKS} more (a minute): it stops and `onExpire` is called, exactly once. A Herdr that is back
+ *   or a renewal, also while a probe runs, starts everything over; {@link Lease.stop} cancels a probe too.
  * - The tick timer is unref'd: the lease never keeps the process alive by itself.
  *
  * Tests drive it with fake time (`@std/testing/time` `FakeTime`) and may shorten `tickMs` and `missedTicks`.
@@ -24,11 +26,13 @@
 export const LEASE_TICK_MS = 5_000;
 /** Ticks in a row without a renewal before Herdr is probed: 9 × 5 s = 45 s, three times the mod's worst gap. */
 export const LEASE_MISSED_TICKS = 9;
+/** Ticks for which Herdr must stay away, after the first probe that found none, before the lease ends: 12 × 5 s. */
+export const LEASE_GONE_TICKS = 12;
 
 export interface LeaseOptions {
-  /** Whether Herdr runs (the bridge: `herdrAppRunning`); asked once per lapse. A rejection counts as false. */
+  /** Whether Herdr runs (the bridge: `herdrAppRunning`); asked once per lapse, and every tick while it does not. */
   herdrRunning: () => Promise<boolean>;
-  /** Called once, after the lease stopped, when a lapse found Herdr not running. */
+  /** Called once, after the lease stopped, when Herdr stayed away. */
   onExpire: () => void;
   /** Gets one line for the first lapse of a streak that found Herdr running (again after each renewal). */
   log: (line: string) => void;
@@ -36,14 +40,19 @@ export interface LeaseOptions {
   tickMs?: number;
   /** Default {@link LEASE_MISSED_TICKS}. */
   missedTicks?: number;
+  /** Default {@link LEASE_GONE_TICKS}. */
+  goneTicks?: number;
 }
 
 export class Lease {
   readonly #o: LeaseOptions;
   readonly #tickMs: number;
   readonly #missedTicks: number;
+  readonly #goneTicks: number;
   #timer: ReturnType<typeof setInterval> | undefined;
   #missed = 0;
+  /** Probes in a row that found no Herdr. */
+  #gone = 0;
   /** Bumped by every renewal: a probe that finds another value when it settles was overtaken by a POST. */
   #renewals = 0;
   #probing = false;
@@ -55,11 +64,17 @@ export class Lease {
     this.#o = o;
     this.#tickMs = o.tickMs ?? LEASE_TICK_MS;
     this.#missedTicks = o.missedTicks ?? LEASE_MISSED_TICKS;
+    this.#goneTicks = o.goneTicks ?? LEASE_GONE_TICKS;
   }
 
   /** How long a lapse lasts, in seconds (45 with the defaults); the bridge's lease log lines name it. */
   get lapseSeconds(): number {
     return (this.#tickMs * this.#missedTicks) / 1000;
+  }
+
+  /** How long Herdr must stay away, in seconds (60 with the defaults). */
+  get goneSeconds(): number {
+    return (this.#tickMs * this.#goneTicks) / 1000;
   }
 
   /** Starts ticking with the count at 0. Does nothing when already started or stopped. */
@@ -70,11 +85,12 @@ export class Lease {
   }
 
   /**
-   * The mirror reached the bridge: the count goes back to 0, a probe in flight can no longer expire the lease, and the
-   * next lapse that finds Herdr running logs its line again.
+   * The mirror reached the bridge: both counts go back to 0, a probe in flight changes nothing any more, and the next
+   * lapse that finds Herdr running logs its line again.
    */
   renew(): void {
     this.#missed = 0;
+    this.#gone = 0;
     this.#renewals++;
     this.#announced = false;
   }
@@ -105,12 +121,14 @@ export class Lease {
     if (this.#stopped || this.#renewals !== renewals) return;
     if (running) {
       this.#missed = 0;
+      this.#gone = 0;
       if (!this.#announced) {
         this.#announced = true;
         this.#o.log(`lease: no mirror for ${this.lapseSeconds} s, Herdr is running; staying up`);
       }
       return;
     }
+    if (this.#gone++ < this.#goneTicks) return;
     this.stop();
     this.#o.onExpire();
   }
