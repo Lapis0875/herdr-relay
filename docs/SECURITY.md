@@ -398,6 +398,10 @@ code; `read`-scope write refusals) still hold.
 
 **Offline/reconnect.** A start of the app comes whole from the bridge, or whole from the service worker's store, which holds the files the last page started with (`packages/web/sw.js`): from the store when the bridge's answer has not begun after 3 s (the Mac sleeps) or is 502, 503 or 504 (`tailscale serve` answers 502 while the bridge is not running); a bridge that goes away in the middle of a start leaves the files still missing to the store. These answers are no refusal: the app keeps asking `api/hello`, as it does without a network. Whenever a socket opens, the app compares the `etag` of its own `app.js` with the one the bridge serves (`HEAD app.js`) and loads the page again when they differ, at most once per served version in a browsing session (`packages/web/src/app/update.ts`), so an app older than the bridge replaces itself. Client keeps the last ScreenGraph + trees + snapshot in IndexedDB and renders them greyed with a "stale since HH:MM" banner; the overlays it keeps with them are shown only once the bridge has resumed their session. Access checks and WebSocket reconnects back off 1→2→5→10→30 s; `hello {since: seq}`, sent only when the client holds the session's snapshot, resumes from the bridge's patch ring (last 512 patches, else full snapshot). Terminals re-attach observe-only; typed input never replayed; pending `run` acks time out at 15 s (core default) and surface as toasts. Bridge ↔ core: on `disconnected` from `hc connect`, re-negotiate and emit `reset` (Shepherdr `live.ts` pattern).
 
+A page left open notices a sleeping Mac by itself: it asks a silent bridge with a `ping` ([PROTOCOL.md](PROTOCOL.md) §3)
+and reconnects as above when nothing comes back. A `ping` carries no data, needs no write permission and changes
+nothing on the Mac; what was sent into the dead socket is not sent again.
+
 ---
 
 ## 3. Security test matrix

@@ -116,7 +116,6 @@
       "handlers": [],
       "children": [{ "text": "a" }, { "text": "b" }],
       "props": { "count": 2, "keys": ["a", "b"], "sizes": 20 }
-    },
-    { "entity": "workbench-board:queue#2" }
+    }
   ]
 }

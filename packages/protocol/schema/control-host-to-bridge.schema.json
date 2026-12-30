@@ -410,19 +410,6 @@
             "text"
           ],
           "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "entity": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": [
-            "entity"
-          ],
-          "additionalProperties": false
         }
       ]
     },

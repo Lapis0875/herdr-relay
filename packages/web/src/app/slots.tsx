@@ -1,7 +1,7 @@
 /**
  * The stable seam between the shell (T15) and the renderers. The navigator never draws mod content itself; every
- * block, bar, pane header, overlay and nested `k:"view"` node calls `renderView(viewId)`, and every terminal screen
- * (and `k:"terminal"` node) calls `renderTerminal(...)`. Without a provided renderer they draw a labelled placeholder.
+ * block, bar, pane header and overlay calls `renderView(viewId)`, and every terminal screen (and `k:"terminal"` node)
+ * calls `renderTerminal(...)`. Without a provided renderer they draw a labelled placeholder.
  *
  * - T16 (`src/render/mod.tsx`) calls `provideViewRenderer(ViewRenderer)`: the component receives the view's current
  *   `ElementTree` (reference-stable between patches that do not touch it), the stale flag, its mod host's state and
@@ -70,7 +70,7 @@ const ViewSlot = memo(function ViewSlot({ view }: { view: string }) {
   return <Renderer view={view} tree={tree} stale={stale} host={host} scope={scope} />;
 });
 
-/** The content of a mod view slot. Stable entry point for nested views too (T16's `k:"view"` nodes). */
+/** The content of a mod view slot. */
 export function renderView(viewId: string): ReactElement {
   return <ViewSlot key={viewId} view={viewId} />;
 }

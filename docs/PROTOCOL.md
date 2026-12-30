@@ -52,7 +52,7 @@ term.size  {terminal, cols, rows}                                           // t
 reset      {}
 compat     {compat}                                                         // hello.compat + what is blocked
 ```
-`ElementTree` node: `{k:"el"|"text"|"svg"|"image"|"path"|"terminal"|"view", id?:string, tag?:string, style:Record<string,string|number>, states?:{hover?:Style, active?:Style, focus?:Style}, anim?:{spin?:ms, loop?:{prop,from,to,period}, transition?:[prop,policy][], frames?:[string[],ms]}, on?:{click?:number, mousedown?:{left?,right?,middle?}, …}, widget?:{type:"input"|"textarea"|"editor"|"markdown"|"html"|"vlist"|"hovercard"|"resizable"|"scrollbar", state:string, props:object}, children?:Node[]}`. Handler ids are per view and invalidated on each view re-render; stale ids are acked `ok:false` silently.
+`ElementTree` node: `{k:"el"|"text"|"svg"|"image"|"path"|"terminal", id?:string, tag?:string, style:Record<string,string|number>, states?:{hover?:Style, active?:Style, focus?:Style}, anim?:{spin?:ms, loop?:{prop,from,to,period}, transition?:[prop,policy][], frames?:[string[],ms]}, on?:{click?:number, mousedown?:{left?,right?,middle?}, …}, widget?:{type:"input"|"textarea"|"editor"|"markdown"|"html"|"vlist"|"hovercard"|"resizable"|"scrollbar", state:string, props:object}, children?:Node[]}`. Handler ids are per view and invalidated on each view re-render; stale ids are acked `ok:false` silently.
 
 Invariants: `seq` strictly increases; a `patch` never references a view the client has not received `view.tree` for; terminal binary frames only after `term.size`; the bridge never sends mod source; `scope:"read"` sessions receive `ack {ok:false, error:"read-only device"}` for `event` kinds `key`/`input` and for `command`.
 
@@ -122,6 +122,21 @@ device ──WS event {view, handler, kind, data}──▶ bridge.session ──
 device ◀──WS patch {seq, views:[{view, ops}]} / view.tree (first render) ─── bridge
 ```
 State the mods read synchronously (`spaces()`, `panes()`, `theme()`, `layout()`, `shared()`…) is pushed to hosts as `state`/`shared`. One host serves every connected device, as one Herdr window serves every screen, so the per-folder snapshot is the Mac's data with the **lead session's view** on top — the lead is the device session that acted last: its `layout()` and `focused()`, and its own selection, focus and zoom flags in `spaces()`/`panes()`/`agents()` (the `active` space and each space's `active` tab, the `focused` pane and that pane's agent, `zoomed` tabs and panes; nothing zoomed on a phone). Without a session hosts read the Mac's own. Each device's `snapshot`/`patch.state` carries that device's view the same way, so a device selecting a tab moves its tab-bar highlight and never the Mac's focus; other devices see the lead's view inside mod views and their own in the ScreenGraph and their `snapshot`. `props()/placement()/nextCommand()` are copy-scoped via `AsyncLocalStorage`, measured across exec RPC replies, timers, shared promises and `Promise.all` **[M]**.
+
+**Nested views** (`cx.new(Class, props)`). The mod host draws a nested view into the tree of the copy that made it. A
+device sees one tree: the nested view has no view id, `view.tree` or handler ids of its own, and a key pressed in it
+travels on to the elements around it. Redrawing it is a render of the copy: `cx.notify()` in it, `cx.notify(handle)`,
+and `set_props`, which runs its `update` first. A view that draws one twice, a released one or one of another copy fails
+the whole render. `release()` ends its timers, its `cx.sleep`s and its waits for commands and folders; views it made
+itself stay. A failed `init` or `update` is reported and the view stays as it is, as with the copy's own view (Herdr
+takes back what a failed `update` changed).
+
+**Silence.** A Mac that falls asleep closes no socket. A visible page whose live connection has brought nothing for 5 s
+sends `{t:"ping", id}`; the bridge answers at once with `ack {id, ok:true}`. A `ping` changes nothing, does not make its
+session the lead and is allowed on `scope:"read"` devices. Anything received counts as an answer. Without one for 10 s,
+15 s after the last thing received, the page drops the socket and reconnects; each such loss doubles the 10 s, up to
+60 s, until a connection still brings something 5 s after it went live. When the page or the network comes back, it asks
+at once and waits 4 s. A hidden page asks nothing.
 
 ---
 

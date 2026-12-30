@@ -17,7 +17,8 @@
  *   bridge `compat`: that value with `impact` (what is blocked on devices), after `hello` and whenever it changes;
  * - client `layout` (set/reset this device's layout profile) and `ScreenGraph.overridden` (the nodes it resizes);
  * - client `push.test` (one test notification to this device's own push subscriptions, acked with what the push
- *   services answered).
+ *   services answered);
+ * - client `ping` (is the bridge still there?), acked at once: a socket whose other end is gone may never close.
  *
  * Invariants (checked by the bridge, not expressible in a schema): `seq` strictly increases across `hello`,
  * `snapshot` and `patch` (a resumed `hello` repeats the client's `since`); a `patch` only names views the client has
@@ -323,6 +324,12 @@ export const PushSubSchema = define(
  */
 export const PushTestSchema = define("PushTest", () => object({ t: literal("push.test"), id: requestId() }));
 
+/**
+ * "Is the bridge still there?": answered at once with `ack {id, ok:true}`. Not something the person did: it changes
+ * nothing, on this session or any other. Allowed on `scope:"read"` devices.
+ */
+export const ClientPingSchema = define("ClientPing", () => object({ t: literal("ping"), id: requestId() }));
+
 const layoutBase = { t: literal("layout"), id: requestId() };
 
 /** Most entries one layout `set` changes (a divider drag sets two: a weight pair). */
@@ -369,6 +376,7 @@ export const ClientMessageSchema = define("ClientMessage", () =>
     VisibleSchema,
     PushSubSchema,
     PushTestSchema,
+    ClientPingSchema,
     LayoutMessageSchema,
   ]));
 export type ClientMessage = Static<typeof ClientMessageSchema>;
@@ -381,6 +389,7 @@ export type TermClose = Static<typeof TermCloseSchema>;
 export type Visible = Static<typeof VisibleSchema>;
 export type PushSub = Static<typeof PushSubSchema>;
 export type PushTest = Static<typeof PushTestSchema>;
+export type ClientPing = Static<typeof ClientPingSchema>;
 export type LayoutMessage = Static<typeof LayoutMessageSchema>;
 
 export const CLIENT_MESSAGE_TYPES = [
@@ -393,6 +402,7 @@ export const CLIENT_MESSAGE_TYPES = [
   "visible",
   "push.sub",
   "push.test",
+  "ping",
   "layout",
 ] as const;
 const _clientTypesComplete: Same<(typeof CLIENT_MESSAGE_TYPES)[number], ClientMessage["t"]> = true;

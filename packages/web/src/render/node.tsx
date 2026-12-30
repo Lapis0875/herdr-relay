@@ -6,17 +6,8 @@
  */
 
 import { memo, type ReactElement, type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
-import type {
-  ElementNode,
-  ElNode,
-  ErrorNode,
-  ImageNode,
-  SvgNode,
-  TerminalNode,
-  TextNode,
-  ViewNode,
-} from "@herdr-relay/protocol";
-import { renderTerminal, renderView } from "../app/slots.tsx";
+import type { ElementNode, ElNode, ErrorNode, ImageNode, SvgNode, TerminalNode, TextNode } from "@herdr-relay/protocol";
+import { renderTerminal } from "../app/slots.tsx";
 import { RenderContext } from "./context.ts";
 import { useElement } from "./interact.ts";
 import { PathView } from "./path.tsx";
@@ -157,13 +148,6 @@ function Terminal({ node }: { node: TerminalNode }): ReactElement {
   return <div {...dom}>{renderTerminal({ id: `${env.view}#${terminal}`, terminal })}</div>;
 }
 
-/** A retained nested view: its own `view.tree`, laid out in place (no box of its own unless styled). */
-function Nested({ node }: { node: ViewNode }): ReactElement {
-  const styled = Object.keys(node.style ?? {}).length > 0;
-  const { dom } = useElement(node, styled ? "r-el r-nested" : "r-el r-nested r-contents");
-  return <div {...dom}>{typeof node.view === "string" && node.view ? renderView(node.view) : null}</div>;
-}
-
 /** `k:"error"`: a block (or element) that cannot render, with the reason. */
 function ErrorBlock({ node }: { node: ErrorNode }): ReactElement {
   const { dom } = useElement(node, "r-el r-error");
@@ -218,8 +202,6 @@ export const Node = memo(function Node({ node }: { node: ElementNode }): ReactEl
       return <PathView node={node} />;
     case "terminal":
       return <Terminal node={node} />;
-    case "view":
-      return <Nested node={node} />;
     case "error":
       return <ErrorBlock node={node} />;
     default:

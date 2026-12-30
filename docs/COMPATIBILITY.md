@@ -203,7 +203,7 @@ version or a contract file that differs alone:
 | `command` | `<n> command(s) not available on devices yet: <names>`: the names that `bridge/policy/commands.json` does not classify, from the command list the bridge serves (Herdr's `commands()`, §2) together with every name the last `herdr-app commands` capture lists (an unreadable entry included); worked out again whenever either changes | when neither has one |
 | `mod-load` | `<folder> did not load`: one of Herdr's own mods whose `main.js` failed to load | when that folder's host runs or stops |
 | `mod-call` | `<folder> uses <method>[ <program>], which herdr-relay does not allow`: one of Herdr's own mods made a call refused as not on the exec allowlist (E16) that herdr-relay did not review (below), a command no class covers (`run.unknown`) or an unknown host RPC (`rpc.unknown`) | when that folder's host starts again or stops |
-| `mod-call` | `<folder> uses <module>.<name>, which herdr-relay does not support yet`, or `<folder> uses an API, which herdr-relay does not support yet`: one of Herdr's own mods used an API its host does not implement, reported once per name and host (a placeholder of a name Herdr declares, a stub such as `fs/promises.readFile`, or a call the host cannot carry out, such as `cx.notify(target)`; the host's `error {where: "unknown-api"}`) | when that folder's host starts again or stops |
+| `mod-call` | `<folder> uses <module>.<name>, which herdr-relay does not support yet`, or `<folder> uses an API, which herdr-relay does not support yet`: one of Herdr's own mods used an API its host does not implement, reported once per name and host (a placeholder of a name Herdr declares, a stub such as `fs/promises.readFile`, or a call the host cannot carry out, such as `cx.open_url`; the host's `error {where: "unknown-api"}`) | when that folder's host starts again or stops |
 
 "Herdr's own mods" are the folders governed by a built-in `herdr-shipped*` profile, by name or because they verify
 (§2): a mod the user wrote already shows its own error in its view. A refusal under another rule (an argument check of
@@ -217,7 +217,7 @@ programs given by bare name matching `^[A-Za-z0-9._:+-]{1,64}$` (else left out; 
 not even its last part, and one rule's path programs share one entry); an unsupported API as `<module>.<name>` only
 when the module matches `^[a-z][a-z0-9-]{0,31}(?:/[a-z][a-z0-9-]{0,31})?$` and the name
 `^[A-Za-z_$][A-Za-z0-9_$]{0,63}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,63})?$` (`herdr.futureSync`, `fs/promises.readFile`),
-else as "an API" (`cx.notify(target)`, a retained object's method); and command names in Herdr's `<area>.<name>` form,
+else as "an API" (a retained object's method, for example); and command names in Herdr's `<area>.<name>` form,
 `^[a-z][a-z0-9_]{0,31}(?:\.[a-z0-9_]{1,63}){1,3}$`, any other command name being counted, never named. No detail holds
 a path.
 

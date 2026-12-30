@@ -483,12 +483,33 @@
           "$ref": "#/$defs/PushTest"
         },
         {
+          "$ref": "#/$defs/ClientPing"
+        },
+        {
           "$ref": "#/$defs/LayoutMessage"
         }
       ],
       "discriminator": {
         "propertyName": "t"
       }
+    },
+    "ClientPing": {
+      "type": "object",
+      "properties": {
+        "t": {
+          "const": "ping"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "client-chosen; echoed by ack"
+        }
+      },
+      "required": [
+        "t",
+        "id"
+      ],
+      "additionalProperties": false
     },
     "Command": {
       "type": "object",

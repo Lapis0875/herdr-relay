@@ -326,11 +326,6 @@ export interface TerminalNode extends ElementNodeBase {
   k: "terminal";
   terminal: string;
 }
-/** A retained nested view (`cx.new(...)` entity) rendered by its own `view.tree`. */
-export interface ViewNode extends ElementNodeBase {
-  k: "view";
-  view: string;
-}
 /** A block that cannot render (host failed, folder refused, unconvertible element). */
 export interface ErrorNode extends ElementNodeBase {
   k: "error";
@@ -339,7 +334,7 @@ export interface ErrorNode extends ElementNodeBase {
 }
 
 /** One node of an `ElementTree`, discriminated on `k`. */
-export type ElementNode = ElNode | TextNode | SvgNode | ImageNode | PathNode | TerminalNode | ViewNode | ErrorNode;
+export type ElementNode = ElNode | TextNode | SvgNode | ImageNode | PathNode | TerminalNode | ErrorNode;
 export type ElementTree = ElementNode;
 export type ElementKind = ElementNode["k"];
 
@@ -366,7 +361,6 @@ const elementNodeBody = tagged("k", [
   object({ k: literal("image"), style, src: string({ minLength: 1 }) }, nodeOptional),
   object({ k: literal("path"), style, path: PathSpecSchema, paint: PaintSchema }, nodeOptional),
   object({ k: literal("terminal"), style, terminal: string({ minLength: 1 }) }, nodeOptional),
-  object({ k: literal("view"), style, view: string({ minLength: 1 }) }, nodeOptional),
   object({ k: literal("error"), style, reason: string() }, { ...nodeOptional, folder: string() }),
 ]);
 
@@ -431,11 +425,8 @@ export interface RecordedElement {
 export interface RecordedText {
   text: string;
 }
-/** A retained nested view (`cx.new(...)` entity) mounted as a child or returned from render. */
-export interface RecordedEntity {
-  entity: string;
-}
-export type RecordedNode = RecordedElement | RecordedText | RecordedEntity;
+/** A nested view (`cx.new`) is recorded as what it draws. */
+export type RecordedNode = RecordedElement | RecordedText;
 /** The whole tree of one render. */
 export type RecordedTree = RecordedNode;
 
@@ -454,11 +445,7 @@ const recordedElementBody = object({
   slots: record(RecordedElementSchema),
   props: jsonObjectRef,
 });
-const recordedNodeBody = union([
-  RecordedElementSchema,
-  object({ text: string() }),
-  object({ entity: string({ minLength: 1 }) }),
-]);
+const recordedNodeBody = union([RecordedElementSchema, object({ text: string() })]);
 
 const _recordedElementMatches: Same<Static<typeof recordedElementBody>, RecordedElement> = true;
 const _recordedNodeMatches: Same<Static<typeof recordedNodeBody>, RecordedNode> = true;
@@ -511,9 +498,7 @@ class Converter {
   }
 
   node(rec: RecordedNode, path: string): ElementNode {
-    if ("tag" in rec) return this.element(rec, path);
-    if ("text" in rec) return { k: "text", style: {}, text: rec.text };
-    return { k: "view", style: {}, view: rec.entity };
+    return "tag" in rec ? this.element(rec, path) : { k: "text", style: {}, text: rec.text };
   }
 
   /** Style-only calls (base `style` of a refinement): generated and argument style methods. */
