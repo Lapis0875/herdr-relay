@@ -27,6 +27,12 @@ Deno.test({
     await Deno.writeTextFile(file, "original");
     await Deno.mkdir(directory);
     await Deno.writeTextFile(join(directory, "sentinel"), "untouched");
+    // The largest file a mod may read, and names that take six bytes a character as JSON: over one control line.
+    const large = join(mod, "large");
+    await Deno.writeFile(large, new Uint8Array(2 * 1024 * 1024));
+    const loud = join(mod, "loud");
+    await Deno.mkdir(loud);
+    for (let i = 0; i < 4000; i++) Deno.writeFileSync(join(loud, "\x01".repeat(200) + i), new Uint8Array());
     await Deno.writeTextFile(
       join(mod, "main.js"),
       `
@@ -51,6 +57,9 @@ import { exec, pickFiles, writeTextFile } from "herdr";
 const file = ${JSON.stringify(file)};
 const directory = ${JSON.stringify(directory)};
 const newDirectory = ${JSON.stringify(newDirectory)};
+const dataDir = ${JSON.stringify(dataDir)};
+const large = ${JSON.stringify(large)};
+const loud = ${JSON.stringify(loud)};
 const rejection = async (fn) => { try { await fn(); return "RESOLVED"; } catch (e) { return e.message; } };
 export default class Probe extends View {
   render(cx) {
@@ -71,17 +80,24 @@ export default class Probe extends View {
       try { exit(); } catch (e) { exitError = e.message; }
       const tick = Promise.withResolvers();
       nextTick(() => tick.resolve(exec("compat-tick-command", ["tick"])));
+      for (let i = 0; i < 5; i++) readFile("stuck");
       Promise.all([
         rejection(() => writeFile(file, "changed")), rejection(() => unlink(file)),
         rejection(() => mkdir(newDirectory)), rejection(() => mkdir(directory, { recursive: true })),
-        rejection(() => rmdir(directory)), rejection(() => readFile(file)),
-        rejection(() => readdir(directory)), rejection(() => exists(file)),
+        rejection(() => rmdir(directory)), rejection(() => readFile("/etc/hosts")),
+        rejection(() => readdir("/etc")), rejection(() => exists("/etc/hosts")),
         rejection(() => pickFiles()), rejection(() => WebSocket.connect("wss://example.invalid")),
         rejection(() => writeTextFile(file, "changed")),
-        rejection(() => readFile(file)),
+        rejection(() => readFile(newDirectory)),
         run("compat-denied-command", ["same"]),
         exec("compat-denied-command", ["same"]),
         tick.promise,
+        readFile(file, "utf8"), readFile(file, { encoding: "utf8" }), readFile(file).then((b) => [...b]),
+        readdir(dataDir), readdir(dataDir, { withFileTypes: true }).then((l) => l.map((e) => [e.name, e.isDirectory()])),
+        Promise.all([exists(file), exists(directory), exists(newDirectory)]),
+        exists(file + "/below"),
+        Promise.all(Array.from({ length: 24 }, () => readFile(large).then((b) => b.length))),
+        rejection(() => readdir(loud)),
       ]).then(refusals => { this.result = { pure, exitError, refusals }; cx.notify(); });
     }
     return div().child(this.result ? "RESULT:" + btoa(JSON.stringify({ ...this.result, renders: this.renders })) : "pending");
@@ -133,6 +149,8 @@ export default class Probe extends View {
       passthrough: () => Promise.reject(new Error("unexpected passthrough")),
       rpc: (host, msg, origin) => {
         calls.push(msg);
+        // A read that never ends (a network folder that is gone) holds up no other.
+        if (msg.method === "fs.readFile" && msg.args[0] === "stuck") return new Promise(() => {});
         return source.rpc(host, msg, origin);
       },
     };
@@ -185,9 +203,6 @@ export default class Probe extends View {
       assertEquals(
         errors.map((e) => `${e.folder}: ${e.error}`).sort(),
         [
-          "probe: fs/promises:exists",
-          "probe: fs/promises:readFile",
-          "probe: fs/promises:readdir",
           "probe: herdr:pickFiles",
           "probe: process:exit",
           "probe: websocket:WebSocket.connect",
@@ -249,7 +264,18 @@ export default class Probe extends View {
       assertEquals(first.refusals[12].code, 126, "S0 process.run is refused by bridge exec policy");
       assertMatch(first.refusals[12].stderr, /^herdr-relay:/, "S0 process.run returns the policy refusal");
       assertEquals(first.refusals[14].code, 126, "S0 nextTick callback reaches bridge exec policy");
-      assertMatch(first.refusals[11], /not supported remotely/, "S0 repeated read stub still rejects");
+      assertMatch(first.refusals[11], /no such file or directory$/, "S0 readFile of a missing file rejects");
+      assertEquals(first.refusals.slice(15), [
+        "original",
+        "original",
+        [...new TextEncoder().encode("original")],
+        ["keep-dir", "keep.txt"],
+        [["keep-dir", true], ["keep.txt", false]],
+        [true, true, false],
+        false,
+        Array(24).fill(2 * 1024 * 1024),
+        "fs.readdir: the answer is too large to send",
+      ], "S0 fs/promises reads answer inside the mod's own folder");
       for (const [i, name] of ["writeFile", "unlink", "mkdir", "mkdir recursive existing", "rmdir"].entries()) {
         assertEquals(
           first.refusals[i],
@@ -258,7 +284,7 @@ export default class Probe extends View {
         );
       }
       for (const [i, name] of ["readFile", "readdir", "exists"].entries()) {
-        assertMatch(first.refusals[i + 5], /not supported remotely/, `S0 ${name} read refusal`);
+        assertMatch(first.refusals[i + 5], /is outside the readable folders$/, `S0 ${name} read refusal`);
       }
       assertMatch(first.refusals[8], /not supported remotely/, "S0 pickFiles rejects");
       assertMatch(first.refusals[9], /not supported remotely/, "S0 WebSocket.connect rejects");

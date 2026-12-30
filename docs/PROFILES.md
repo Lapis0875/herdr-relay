@@ -59,7 +59,7 @@ a shipped mod, which gets `herdr-shipped` (§5):
 
 | Request | Outcome |
 |---|---|
-| `readTextFile`, `watchFolder` | `<appHome>/mods/<folder>/**`, `<appHome>/data/<folder>/**` and every space folder (`bridge/policy/read.ts:72-90`); files ≤ 1 MiB (`read.ts:167`) |
+| `readTextFile`, `fs/promises` reads, `watchFolder` | `<appHome>/mods/<folder>/**`, `<appHome>/data/<folder>/**` and every space folder (`bridge/policy/read.ts`); files ≤ 1 MiB (`fs/promises` ≤ 2 MiB) |
 | `exec`, `hc` | refused: `no profile for <folder>: exec and hc are off` (`bridge/policy/exec.ts:249`) |
 | `net.connect` | refused: `no profile for <folder>: net is off` (`bridge/herdr/net.ts:132`) |
 | `openOverlay` | opens on devices (`overlay: "device"`) |
@@ -122,12 +122,13 @@ are required. After the schema, `profileProblems` (`protocol/profile.ts:226-261`
 | `reads.appHome` | patterns relative to `<appHome>`, ≤ 512 characters (§4.1) | adds read roots (`bridge/policy/read.ts:80`) | `"reads": { "appHome": ["icons/**", "layouts/*.svg", "data/{folder}/cache.json"] }` |
 | `reads.spaces` | boolean; default `true` | `false` drops the space folders from the roots (`read.ts:77-79`) | `"reads": { "spaces": false }` |
 | `reads.extra` | paths starting `~/`, `/`, `$cockpit.cache/` or `$cockpit.home/`, ≤ 1024 characters | adds read roots; a `$cockpit.*` path is dropped while `<appHome>/cockpit.json` names no `cache`/`home` (`read.ts:55-66,81-84`) | `"reads": { "extra": ["~/.config/status-board/config.json"] }` |
+| `reads.except` | as `reads.appHome`; a folder named by any pattern is closed with everything below it | closed to file reads, folder watches and path arguments (not to what git prints from a repository under E4, nor to the mod's own code folder, which its host reads itself): never read or reported by a folder watch, whatever the roots, also through a link: `<path> is closed by this mod's profile` | `"reads": { "except": ["data/{folder}/private/**"] }` |
 | `writes.appHome` | as `reads.appHome` | **grants nothing**: no bridge code reads it. It records what the profile's scripts and the picture runner (E15) write (`profile.ts:187-189`); a declared script's write access is its `allow.write` (§4.2) | `"writes": { "appHome": ["data/cockpit/show/**"] }` |
 | `writes.extra` | as `reads.extra` | as `writes.appHome` | `"writes": { "extra": ["~/.cache/workbench/**"] }` |
 | `exec.rows` | any of `E1 E2 E4 E5 E6 E7 E10 E11 E14 E15 E17` (`profile.ts:48`); default none | a row not listed is refused: `<row> is not enabled for <folder> (profile <id>)` (`bridge/policy/exec.ts:259-261`); §6 lists what each row still checks | `"exec": { "rows": ["E6", "E7"] }` |
 | `exec.git.gitDirUnderRoots` | boolean; default `false` | E4 also accepts `--git-dir <dir>` and `git config --file <f>` / `--blob <rev:path>`, with values under the read roots (`exec.ts:532-541,623-657`) | `"exec": { "rows": ["E4"], "git": { "gitDirUnderRoots": true } }` |
 | `scripts` | object: path relative to `<appHome>` inside `mods/<folder>/` → a script spec (§4.2): `{subcommands, maxArgs?, allow?}` runs as E1, `{refuse}` is refused as E2. The folder must be one of `folders` and the form's row enabled | `node <that path> …` runs under `deno run` with the spec's permissions and its own Seatbelt profile, or is refused with the spec's reason (§6) | `"scripts": { "mods/workbench/tools/scan.mjs": { "subcommands": ["tree"], "allow": { "write": ["~/.cache/workbench/**"] } } }` |
-| `shLiterals` | object: lowercase 64-hex SHA-256 → `listing` (E14), `picture-remote` or `picture-local` (E15); the row must be enabled (`profile.ts:200-203,219-224`) | `sh -c <literal>` with that hash is replaced by bridge-native code (§7) | `"shLiterals": { "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing" }` |
+| `shLiterals` | object: lowercase 64-hex SHA-256 → `listing` or `listing-markers` (E14), `picture-remote` or `picture-local` (E15); the row must be enabled (`profile.ts:200-203,219-224`) | `sh -c <literal>` with that hash is replaced by bridge-native code (§7) | `"shLiterals": { "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing" }` |
 | `net.hubPortFrom` | `"cockpit.json"` (the only value, `protocol/profile.ts:72-73,204-211`) | `net.connect` to `127.0.0.1`/`localhost` at the port `<cockpit cache>/hub.json` names, ≤ 16 connections per folder (`bridge/herdr/net.ts:49,114-164`) | `"net": { "hubPortFrom": "cockpit.json" }` |
 | `net.writes` | `"act"` (default) or `"cockpit-hub"`; only beside `net.hubPortFrom` (`protocol/profile.ts:75-84,204-211`; schema lines 178-184) | how each `net.write` is decided for the device the call came from (`bridge/policy/profiles.ts:77-85`, `bridge/herdr/net.ts:212-256`). `act`: the write is sent as written only for a connected `act`-scope device; a `read` device, a downgraded origin and a mod's own task (`init`, a timer) send nothing. `cockpit-hub`: the bridge reads the cockpit hub's newline-delimited JSON requests and decides each by its `op` — reads for anyone, actions for a connected `act` device, changes only the Herdr window makes for no one, `open_url` as a link on the device ([POLICY.md](POLICY.md) §2.8, `bridge/policy/hub.table.ts`). A refused write sends nothing, rejects with the reason and closes the connection. The built-in `cockpit` uses `cockpit-hub` (`packages/bridge/profiles/cockpit.json:23`); `cockpit-hub` fits only a client that speaks the cockpit hub's request format, such as a fork of the cockpit mod | `"net": { "hubPortFrom": "cockpit.json", "writes": "act" }` |
 | `overlay` | `"device"` (default) or `"host-only"` (`profile.ts:70,212`) | `host-only`: opening the mod's overlay from a device toasts `<mod> opens only in the Herdr window` and creates no copy (`bridge/views/overlays.ts:8-10,61`, `bridge/herdr/source.ts:650-653`) | `"overlay": "host-only"` |
@@ -318,7 +319,7 @@ whether the row is on. These checks always apply:
 | E7 | `hc ls --json`, `hc terminal list --json`, `hc terminal get <id> --json`, `hc schema`, `hc --version` | every other form refused; `hc machine add\|rm` is a named refusal with a toast (`exec.table.ts:401-412`, `exec.ts:313-321,455-475`); `hc label` is E17 |
 | E10 | `env HOME=… HERDR_APP_HOME=… COCKPIT_FRONTEND=app [K=V…] <bin> hub start` | `<bin>` is `<appHome>/cockpit.json`'s `bin` and the program the bridge's `--allow-run=cockpit` resolved; each assignment matches cockpit.json; `DYLD_*`, `LD_*`, `NODE_OPTIONS`, `PATH` never pass (`exec.ts:745-783`, `exec.table.ts:417-425`) |
 | E11 | `open <http(s) url>` (`xdg-open` on Linux) | opened on the device that triggered it (U3), never on the Mac (`exec.ts:341-353`) |
-| E14 | `sh -c <pinned listing literal> files <dir>` | `<dir>` under the read roots; answered by the native listing (`exec.ts:343-346`, `bridge/policy/listing.ts:1-12`); the literal by its hash alone, on every Herdr version (§7) |
+| E14 | `sh -c <pinned listing literal> files <dir>`; pinned as `listing-markers`: `… lazuli-files <dir> [<marker>…]` | `<dir>` under the read roots; answered by the native listing (`exec.ts:343-346`, `bridge/policy/listing.ts:1-12`); the literal by its hash alone, on every Herdr version (§7) |
 | E15 | `sh -c <pinned picture literal> sh <appHome>/data/cockpit/show/<key> <src>` | destination fixed by code to `data/cockpit/show`; remote `<src>` http(s) only; local `<src>` under the read roots; runs `fetch-picture.ts` (`exec.ts:785-831`, `scripts.ts:146-174`) |
 | E17 | `hc label <address> herdr.pinned=1`, `hc label <address> herdr.pinned=` | exactly these two forms, every other `hc label` form refused; a connected `act`-scope device session (a `read` device is refused with the toast "read-only device"); `<address>` is a terminal the core lists; cleared environment `{HOME, PATH}` (`exec.table.ts:413-414`, `exec.ts:322-338,477-492`). Built-in: `herdr-shipped`, for the shipped `sheet-side`'s pin and unpin ([COMPATIBILITY.md](COMPATIBILITY.md) §9); its serialized pin writes reach the S19 residual ([SECURITY.md](SECURITY.md) §4) |
 
@@ -338,7 +339,7 @@ reproduces Herdr's `files` script byte for byte (`listing.ts:1-12`), and E15 run
 
 - Any change to the string (one space, one flag) gives a new hash, so the mod falls back to E16 and gets exit 126.
   Nothing unreviewed ever reaches a shell.
-- The kind (`listing`, `picture-remote`, `picture-local`) says which replacement answers. Pinning your own unrelated
+- The kind (`listing`, `listing-markers`, `picture-remote`, `picture-local`) says which replacement answers. Pinning your own unrelated
   script as `listing` gets a directory listing back, not your script's output.
 
 Because the hash pins the exact script, a pin holds on every Herdr version: a literal is allowed when the folder's
@@ -372,6 +373,10 @@ for (const line of Deno.readTextFileSync(log).split("\n")) {
   console.log([...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join(""), r.rule, r.decision);
 }' my-mod
 ```
+
+The lazuli mod's own listing literal is pinned as `listing-markers` in the built-in `lazuli` profile: the same listing,
+which also names the project markers (`.git`, `package.json`, …) each folder holds, as long as the mod may read that
+folder. A lazuli release that changes the script needs a new pin; until then its Files panel shows the refusal.
 
 ## 8. Examples
 

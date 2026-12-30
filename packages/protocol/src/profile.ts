@@ -62,8 +62,11 @@ export const SCRIPT_MAX_ARGS = 8;
 /** Longest `refuse` reason. */
 export const SCRIPT_REFUSAL_MAX_LENGTH = 200;
 
-/** What a pinned `sh -c` literal is replaced by: the native listing (E14) or `fetch-picture.ts` (E15). */
-export const SH_LITERAL_KINDS = ["listing", "picture-remote", "picture-local"] as const;
+/**
+ * What a pinned `sh -c` literal is replaced by: the native listing, plain or with project markers (E14), or
+ * `fetch-picture.ts` (E15).
+ */
+export const SH_LITERAL_KINDS = ["listing", "listing-markers", "picture-remote", "picture-local"] as const;
 export type ShLiteralKind = (typeof SH_LITERAL_KINDS)[number];
 
 /** `device`: `mod.open` opens the overlay on a device; `host-only`: a device gets a toast instead. */
@@ -183,7 +186,11 @@ export const PolicyProfileSchema = define("PolicyProfile", () =>
       appHome: appHomePatterns(),
       spaces: boolean({ description: "the space folders; default true" }),
       extra: extraPaths(),
-    }, { description: "read roots besides the folder itself and data/<folder>" }),
+      except: appHomePatterns(),
+    }, {
+      description:
+        "read roots besides the folder itself and data/<folder>; `except`: closed to file reads and folder watches, whatever the roots",
+    }),
     writes: object({}, { appHome: appHomePatterns(), extra: extraPaths() }, {
       description: "what this profile's scripts write; listed, not granted (a declared script's allow.write grants)",
     }),
@@ -219,6 +226,7 @@ export const PolicyProfileFileSchema = union([PolicyProfileSchema, array(PolicyP
 /** Rows an `sh -c` literal kind needs. */
 const LITERAL_ROW: Readonly<Record<ShLiteralKind, ProfileExecRule>> = {
   listing: "E14",
+  "listing-markers": "E14",
   "picture-remote": "E15",
   "picture-local": "E15",
 };

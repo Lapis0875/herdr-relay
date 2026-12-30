@@ -163,7 +163,8 @@ at `packages/modhost/deno.json`. Both alias every bare specifier Herdr's mod run
 `url`, `zlib`, `console`, `os`, `process`, `fs/promises`, `websocket`) to the shims; the spike measured this resolving
 for mods under `fixtures/` (outside the config's folder) **[M]**. The shims add no capability: `crypto`, `path`,
 `url`, `zlib` compute in the host; `os`/`process` expose only platform and arch constants (no env, argv, cwd, pid or
-host name); `process.run` is the `exec` RPC under the same policy; `fs/promises` writes, `process.exit`, `websocket`
+host name); `process.run` is the `exec` RPC under the same policy; `fs/promises` reads are
+RPCs under the read policy of `readTextFile` ([POLICY.md](POLICY.md) §2.1); its writes, `process.exit`, `websocket`
 and `pickFiles` are refused in the host. An import Herdr does not declare (e.g. `child_process`) still fails the load.
 `packages/modhost` is deliberately **not** a workspace member (§3.1), and both configs carry `"workspace": []`, so the
 root import map cannot leak into the mod realm.
@@ -417,7 +418,7 @@ Layers: **D** Deno flags · **S** Seatbelt · **P** bridge policy · **X** proce
 | S03 | **symlink inside the mod folder → secret**, read via `Deno.readTextFile`/`import()` | **S** (D does not) + load-time audit refuses the folder | integration (audit) + integration (Seatbelt, folder started with audit bypassed in test) |
 | S04 | same via `herdr.readTextFile` | P (realpath) | unit |
 | S05 | read appHome `settings.json` / another mod's `ui.js` directly | D | integration |
-| S06 | `readTextFile("<appHome>/../../x")`, `~/.ssh/id_ed25519`, `> 1 MiB` | P | unit |
+| S06 | `readTextFile("<appHome>/../../x")`, `~/.ssh/id_ed25519`, `> 1 MiB`; the same through `fs/promises` `readFile` (`> 2 MiB`), `readdir` and `exists`; markers of a folder outside the roots through the listing | P | unit |
 | S07 | `new Deno.Command('/bin/sh')`, `node:child_process` | D (+S no process-fork) | integration |
 | S08 | `exec('cat'/'sh'/'env /bin/sh'/'curl')` | P (E16) | unit |
 | S09 | `exec('node', ['-e', …])`, `node <other folder's script>`, `node <unknown script>` | P (E3) | unit |

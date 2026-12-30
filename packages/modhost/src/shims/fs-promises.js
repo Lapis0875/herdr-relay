@@ -1,15 +1,25 @@
-// `fs/promises`: the seven functions Herdr declares. Reads are not relayed yet: they reject as unsupported (reported
-// once as `unknown-api`). Writes happen only in the Herdr window's own copy of the mod, never in a relay copy: every
-// write goes through `mutate`, which refuses it for every device scope.
+// `fs/promises`: the seven functions Herdr declares. Reads are RPCs the bridge answers under the folder's read roots
+// (POLICY.md §2.1). Writes happen only in the Herdr window's own copy of the mod, never in a relay copy: every write
+// goes through `mutate`, which refuses it for every device scope.
 
-import { stub } from "./stub.js";
+import { rpc } from "../runtime.js";
 
 /** The one refusal every write gets, the same text as `herdr.writeTextFile`'s. */
 const WRITES_REFUSED = "not supported remotely: writes happen in the Herdr window";
 
-export const readFile = stub("fs/promises", "readFile", { async: true });
-export const readdir = stub("fs/promises", "readdir", { async: true });
-export const exists = stub("fs/promises", "exists", { async: true });
+/** The file's bytes, or its text with an encoding (Herdr declares only "utf8"). */
+export async function readFile(path, encoding) {
+  const bytes = Uint8Array.fromBase64(await rpc("fs.readFile", [String(path)]));
+  return encoding ? new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes) : bytes;
+}
+
+/** Entry names, or `Dirent`s with `withFileTypes`. */
+export async function readdir(path, options) {
+  const entries = await rpc("fs.readdir", [String(path)]);
+  return entries.map(({ name, dir }) => options?.withFileTypes ? { name, isDirectory: () => dir } : name);
+}
+
+export const exists = (path) => rpc("fs.exists", [String(path)]);
 
 /**
  * Every write: `op` names the fs/promises function, `path` its target and `meta` its other argument (writeFile's

@@ -26,7 +26,7 @@ import {
   type ProfileFileValidation,
   validateProfileFile,
 } from "@herdr-relay/protocol";
-import { folderRootSpecs, ReadRoots, type ReadRootsInput } from "./read.ts";
+import { folderExceptSpecs, folderRootSpecs, ReadRoots, type ReadRootsInput } from "./read.ts";
 import { AUTO_SHIPPED_PROFILE_ID } from "./shipped.ts";
 
 /** `packages/bridge/profiles`. */
@@ -312,7 +312,11 @@ export class FolderPolicies {
     if (cached !== undefined && cached.profile === profile) return cached.policy;
     const input = this.#input;
     const specs = folderRootSpecs(input, folder, profile);
-    const policy = ReadRoots.resolve(input.appHome, specs, input.denied ?? null).then((roots) => ({ profile, roots }));
+    const except = folderExceptSpecs(input, folder, profile);
+    const policy = ReadRoots.resolve(input.appHome, specs, input.denied ?? null, except).then((roots) => ({
+      profile,
+      roots,
+    }));
     const entry = { profile, policy };
     cache.set(folder, entry);
     policy.catch(() => {

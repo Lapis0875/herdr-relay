@@ -15,7 +15,7 @@ The first public version.
   refused).
 - One unprivileged mod-host process per mod folder under a macOS Seatbelt profile; every `exec`, `hc`, file read,
   folder watch and network request is decided by the bridge with argument-level rules.
-- Policy profiles: built-in profiles for Herdr's shipped mods (24 from Herdr 0.1.19 on) and for the cockpit mod; a
+- Policy profiles: built-in profiles for Herdr's shipped mods (24 from Herdr 0.1.19 on), the cockpit mod and lazuli; a
   folder without a profile reads its own files and runs nothing ([docs/PROFILES.md](docs/PROFILES.md)). A profile
   declares the mod's own scripts: the subcommands a device may run and the reads, cache folder and program each may
   use, or a reason they are refused.
@@ -97,7 +97,7 @@ The first public version.
   `process`, `fs/promises`, `websocket`, `gpui-component`, `gpui-fps`, `gpui-shell`, besides the existing ones) and
   `herdr.pickFiles`. What a device cannot do fails only where it is called: `fs/promises` writes are refused with
   `not supported remotely: writes happen in the Herdr window` (writes happen only in the Herdr window's copies), and
-  `fs/promises` reads, `process.exit`, `WebSocket.connect` and `pickFiles` reject with `not supported remotely: …`
+  `process.exit`, `WebSocket.connect` and `pickFiles` reject with `not supported remotely: …`
   ([docs/PROTOCOL.md](docs/PROTOCOL.md) "Herdr 0.1.18 and newer releases").
 - Herdr 0.1.20 support ([docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) §9, [docs/PROTOCOL.md](docs/PROTOCOL.md)
   "Herdr 0.1.20 additions"): mods may import `layoutOptions()` (the shown layout's option values, with the choices
@@ -253,5 +253,12 @@ The first public version.
 - An app left open did not notice that the Mac had fallen asleep: it looked connected, and a tap brought "No answer from
   the Mac" after 15 s. It now notices within 15 s, or within 4 s when you come back to it, shows the last screen greyed
   and connects by itself once the Mac is back ([docs/DEVICES.md](docs/DEVICES.md) "While the Mac is away").
+- A mod that read many large files at once could lose its connection to the bridge and restart. It now
+  gets them a few at a time.
+- Mods can read files through `fs/promises` (`readFile`, `readdir`, `exists`), in the folders and under the limits that
+  already held for `readTextFile`; before, each call failed with "not supported remotely". lazuli's Home, Inbox
+  and Routines show what your Mac saved, and its Files panel lists the folder: lazuli has a read-only profile for that
+  listing, and still runs no program. A profile can also close paths to its mod (`reads.except`)
+  ([docs/POLICY.md](docs/POLICY.md) §2.1, §2.7).
 
 [0.1.0]: https://github.com/Lapis0875/herdr-relay/releases/tag/v0.1.0

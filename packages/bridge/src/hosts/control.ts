@@ -315,6 +315,11 @@ export class ControlConnection {
     return this.#queued;
   }
 
+  /** Resolves once everything queued so far is written (or the connection is closed). */
+  flushed(): Promise<void> {
+    return this.#queue;
+  }
+
   /**
    * Queues one message. False when the connection is closed or the line is over the limit (then nothing is sent);
    * a host that stops reading is dropped once `MAX_QUEUED_BYTES` are waiting.

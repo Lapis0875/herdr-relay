@@ -182,6 +182,9 @@ export type EmitMethod = (typeof EMIT_METHODS)[number];
 export const RPC_METHODS = [
   "readTextFile",
   "writeTextFile",
+  "fs.readFile",
+  "fs.readdir",
+  "fs.exists",
   "exec",
   "hc",
   "knownAgents",

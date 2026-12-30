@@ -20,7 +20,8 @@
  *   `setWindowTitle`/`setBadge` (the Mac's own copy owns the title and the badge) and `terminalRows` (`null`: the
  *   bridge keeps no terminal rows) are answered in the host;
  * - RPCs (`rpc`): `exec`, `hc` (exec policy E1–E17, E11 `open <url>` → a toast with `action.open` on the originating
- *   device), `readTextFile` (the folder's read roots), `writeTextFile` (refused with {@link WRITE_REFUSED}: files are
+ *   device), `readTextFile` and the `fs/promises` reads `fs.readFile` (base64), `fs.readdir` and `fs.exists` (all four
+ *   under the folder's read roots), `writeTextFile` (refused with {@link WRITE_REFUSED}: files are
  *   written only in the Herdr window), `knownAgents`, `watchFolder` (`./watch.ts`; the `watchFolder.cancel` emit
  *   settles one call with `[]`), and `net.*` for the cockpit hub (`./net.ts`; each write is decided for the call's
  *   origin under the folder's `net.writes`); each folder is decided under its policy profile (PROFILES.md,
@@ -92,8 +93,11 @@ import {
   type PolicyContext,
   policyContext,
   policyExec,
+  policyExists,
   policyHerdrAppDo,
   type PolicyLog,
+  policyReadDir,
+  policyReadFile,
   policyReadTextFile,
   PolicyRefusal,
   ProfileSet,
@@ -219,6 +223,10 @@ const PLATFORM: WindowInfo["platform"] = Deno.build.os === "darwin"
   ? "windows"
   : "linux";
 
+/** The path argument of a file read. */
+function pathOf(v: JsonValue | undefined): string {
+  return typeof v === "string" ? v : refuse("read", "a file read takes a path");
+}
 const isObject = (v: unknown): v is JsonObject => typeof v === "object" && v !== null && !Array.isArray(v);
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -483,8 +491,19 @@ export class HerdrSource implements HerdrData {
           if (isObject(a[1]) && typeof a[1].on === "string" && a[1].on !== "") {
             refuse("read", "remote machines are out of scope");
           }
-          if (typeof a[0] !== "string") refuse("read", "readTextFile takes a path");
-          return policyReadTextFile((await this.#policies.policyFor(host.folder)).roots, a[0]);
+          return await policyReadTextFile(await this.#readRoots(host), pathOf(a[0]));
+        });
+      case "fs.readFile":
+        return await this.#guard(host, msg.method, a, session, async () => {
+          return (await policyReadFile(await this.#readRoots(host), pathOf(a[0]))).toBase64();
+        });
+      case "fs.readdir":
+        return await this.#guard(host, msg.method, a, session, async () => {
+          return await policyReadDir(await this.#readRoots(host), pathOf(a[0]));
+        });
+      case "fs.exists":
+        return await this.#guard(host, msg.method, a, session, async () => {
+          return await policyExists(await this.#readRoots(host), pathOf(a[0]));
         });
       case "writeTextFile":
         return await this.#guard(host, "writeTextFile", a.slice(0, 1), session, () => {
@@ -613,6 +632,10 @@ export class HerdrSource implements HerdrData {
 
   // -------------------------------------------------------------------------------------------------------------------
   // RPCs.
+
+  async #readRoots(host: HostRef): Promise<ReadRoots> {
+    return (await this.#policies.policyFor(host.folder)).roots;
+  }
 
   /** Runs `fn`; a policy refusal is logged under its rule and rethrown, so the mod's promise rejects with its reason. */
   async #guard<T>(
