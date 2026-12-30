@@ -379,6 +379,9 @@ export class ViewManager implements SessionHandler {
         return this.#command(d, msg);
       case "layout":
         return this.#layout(d, msg);
+      case "ping":
+        // The app asks, not the person: the session has not acted.
+        return this.#ack(d, msg.id, true);
     }
     if (this.#next) return this.#next.message(conn, msg);
     if ("id" in msg) this.#ack(d, msg.id, false, "refused", "not available");

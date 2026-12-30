@@ -6,6 +6,12 @@
  * (SECURITY.md §2); a reconnect resumes from the last `seq`. While the bridge is away the last data stays on screen,
  * marked stale, and is cached in IndexedDB for the next launch. Requests carry ids; their acks resolve the returned
  * promise or time out at 15 s.
+ *
+ * A Mac that falls asleep closes no socket. So while the page is visible and the connection live, 5 s without anything
+ * from the bridge bring a `ping`, and 10 s more of silence end the socket: 15 s after the last thing heard, before a
+ * request made since times out. Coming back to the page, or to a network, asks at once and waits 4 s. Each socket lost
+ * this way doubles the 10 s (at most 60 s) until a connection still brings something 5 s after it went live: a slow
+ * link busy with one large message is not cut again and again.
  */
 
 import {
@@ -37,6 +43,14 @@ export const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000] as const;
 export const ACK_TIMEOUT_MS = 15_000;
 /** A socket that has not received the bridge's `hello` by then is dropped and retried. */
 export const HELLO_TIMEOUT_MS = 15_000;
+/** Nothing heard from the bridge for this long: ask it with a `ping`. */
+export const QUIET_MS = 5_000;
+/** Nothing heard for this long after a `ping`: the socket is dead. Doubled by every such loss… */
+export const ANSWER_MS = 10_000;
+/** …up to this, until a connection has shown that it works (`#settle`). */
+export const ANSWER_MAX_MS = 60_000;
+/** The same limit for the `ping` sent when the page or the network comes back; never doubled. */
+export const RETURN_MS = 4_000;
 const SAVE_DELAY_MS = 1_000;
 /** How long a connect waits for the cache (the session to resume) before opening without it. */
 const CACHE_WAIT_MS = 400;
@@ -113,6 +127,14 @@ export class BridgeClient {
   readonly #droppedReported = new Set<string>();
   /** The bridge sent something this page could not read, so what it holds is not all: see `CacheRecord.seq`. */
   #incomplete = false;
+  /** When the socket last brought anything (epoch ms); null: nothing since the `ping` that waits for an answer. */
+  #heardAt: number | null = null;
+  /** The `ping` that waits for an answer: when it was sent and how long it may take. */
+  #asked: { at: number; limit: number } | null = null;
+  /** How long the next `ping` may take ({@link ANSWER_MS}, doubled by losses). */
+  #answerMs: number = ANSWER_MS;
+  /** Set exactly while the page is visible and the connection live. */
+  #watchTimer: ReturnType<typeof setTimeout> | undefined;
 
   /**
    * Reads the cache and checks access in parallel, then connects. The cache only fills the screen until the bridge
@@ -129,8 +151,12 @@ export class BridgeClient {
       const visible = document.visibilityState === "visible";
       this.#sendRaw({ t: "visible", visible });
       // Also during an access check: one that was suspended with the page fails now, and the next should come soon.
-      if (visible && getState().conn.kind !== "live") this.reconnectNow();
-      if (!visible) this.#saveNow();
+      // A socket that looks live may have died while the page slept: that is asked.
+      if (visible) this.reconnectNow();
+      else {
+        this.#unwatch();
+        this.#saveNow();
+      }
     });
     this.#cacheRead = loadCache().then((cached) => {
       if (cached && !this.#live && !getState().hello) this.#showCache(cached);
@@ -145,14 +171,20 @@ export class BridgeClient {
     await this.#checkGate();
   }
 
-  /** Drops any wait and connects at once (network back, app foregrounded, "Reconnect now"). */
+  /**
+   * Drops any wait and connects at once (network back, app foregrounded, "Reconnect now"). A connection that looks live
+   * must prove it within {@link RETURN_MS}.
+   */
   reconnectNow(): void {
     if (getState().gate.kind !== "ready") {
       void this.recheck();
       return;
     }
     const conn = getState().conn.kind;
-    if (conn === "live" && this.#ws?.readyState === WebSocket.OPEN) return;
+    if (conn === "live" && this.#ws?.readyState === WebSocket.OPEN) {
+      if (document.visibilityState === "visible") this.#ask(RETURN_MS);
+      return;
+    }
     if (conn === "connecting") {
       // The connect that is running is the first of the new series.
       this.#attempt = 1;
@@ -206,7 +238,7 @@ export class BridgeClient {
     const ack = await this.request({ t: "nav", ...req }, null);
     if (!ack.ok) {
       setState({ optimistic: null });
-      if (ack.message !== "offline") this.#reportAck(ack);
+      this.#reportAck(ack);
     }
   }
 
@@ -330,6 +362,7 @@ export class BridgeClient {
 
   async #connect(): Promise<void> {
     const gen = ++this.#connectGen;
+    this.#unwatch();
     this.#clearRetry();
     this.#attempt++;
     setState({ conn: { kind: "connecting", attempt: this.#attempt } });
@@ -376,12 +409,14 @@ export class BridgeClient {
     };
     ws.onmessage = (ev: MessageEvent) => {
       if (this.#ws !== ws) return;
+      this.#heardAt = Date.now();
       if (typeof ev.data === "string") this.#text(ev.data);
       else this.#frame(new Uint8Array(ev.data as ArrayBuffer));
     };
     ws.onclose = (ev: CloseEvent) => {
       if (this.#ws !== ws) return;
       if (ev.code === 1008 && /revoked/.test(ev.reason)) {
+        this.#unwatch();
         this.#ws = null;
         void this.#forget().then(() => this.#checkGate());
         return;
@@ -400,6 +435,7 @@ export class BridgeClient {
 
   #drop(): void {
     clearTimeout(this.#helloTimer);
+    this.#unwatch();
     this.#connectGen++;
     const ws = this.#ws;
     this.#ws = null;
@@ -446,6 +482,66 @@ export class BridgeClient {
     return true;
   }
 
+  // --- silence -------------------------------------------------------------------------------------------------------
+
+  /**
+   * Asks whether the bridge is still there; anything it sends within `limit` ms is an answer. A `ping` that already
+   * waits and is due sooner stands: asking again never gives a dead socket more time.
+   */
+  #ask(limit: number): void {
+    this.#settle();
+    if (this.#asked && this.#asked.at + this.#asked.limit <= Date.now() + limit) return;
+    if (!this.#sendRaw({ t: "ping", id: this.#nextId++ })) {
+      if (this.#ws) this.#lost(this.#ws, "connection lost");
+      return;
+    }
+    this.#asked = { at: Date.now(), limit };
+    this.#heardAt = null;
+    this.#watch(limit);
+  }
+
+  /**
+   * Looks again in `ms`, or in {@link QUIET_MS} when that is sooner: what is heard from now on makes a `ping` due no
+   * earlier than that, so hearing something never has to move the timer.
+   */
+  #watch(ms: number): void {
+    clearTimeout(this.#watchTimer);
+    this.#watchTimer = setTimeout(() => this.#look(), Math.min(ms, QUIET_MS));
+  }
+
+  #unwatch(): void {
+    this.#settle();
+    clearTimeout(this.#watchTimer);
+    this.#watchTimer = undefined;
+    this.#asked = null;
+  }
+
+  /**
+   * Takes in what was heard: a waiting `ping` has its answer, and a connection that still brings something
+   * {@link QUIET_MS} after it went live needs no longer limit.
+   */
+  #settle(): void {
+    if (this.#heardAt === null) return;
+    this.#asked = null;
+    const { conn } = getState();
+    if (conn.kind === "live" && this.#heardAt - conn.since >= QUIET_MS) this.#answerMs = ANSWER_MS;
+  }
+
+  #look(): void {
+    this.#settle();
+    const now = Date.now();
+    if (this.#asked) {
+      const left = this.#asked.at + this.#asked.limit - now;
+      if (left > 0) return this.#watch(left);
+      this.#answerMs = Math.min(this.#answerMs * 2, ANSWER_MAX_MS);
+      if (this.#ws) this.#lost(this.#ws, "the bridge did not answer");
+      return;
+    }
+    const left = (this.#heardAt ?? now) + QUIET_MS - now;
+    if (left > 0) this.#watch(left);
+    else this.#ask(this.#answerMs);
+  }
+
   // --- bridge messages -----------------------------------------------------------------------------------------------
 
   #text(data: string): void {
@@ -467,7 +563,8 @@ export class BridgeClient {
       this.rehello();
       return;
     }
-    this.#scheduleSave();
+    // An ack changes nothing that is cached, and an idle page gets one every few seconds.
+    if (r.value.t !== "ack") this.#scheduleSave();
   }
 
   /** Names, once per distinct set, the properties of a bridge message this page does not know and did not apply. */
@@ -596,7 +693,9 @@ export class BridgeClient {
       // The bridge's class is what the session navigates; the navigator recomposes locally only until it answers.
       deviceClass: m.screens.class,
     }));
-    this.#sendRaw({ t: "visible", visible: document.visibilityState === "visible" });
+    const visible = document.visibilityState === "visible";
+    this.#sendRaw({ t: "visible", visible });
+    if (visible) this.#watch(QUIET_MS);
     dispatchEvent(new CustomEvent("herdr-relay:live"));
     const terminal = this.#launchTerminal;
     if (terminal) {
@@ -617,7 +716,9 @@ export class BridgeClient {
     for (const l of this.#binary) l(frame.channel, frame.bytes);
   }
 
+  /** A refused request. What is lost with the connection is left to the banner, which says so. */
   #reportAck(ack: Ack): void {
+    if (ack.message === "offline") return;
     const text = (ack.error && ACK_TEXT[ack.error]) ?? ack.message ?? "The Mac refused that.";
     pushToast({ title: text, level: ack.error === "read-only-device" ? "info" : "warning", local: true });
   }

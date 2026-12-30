@@ -15,7 +15,7 @@ export class FakeSocket {
   readyState = 1;
   binaryType = "";
   onopen?: () => void;
-  onmessage?: (event: { data: string }) => void;
+  onmessage?: (event: { data: string | ArrayBuffer }) => void;
   onclose?: (event: { code: number; reason: string }) => void;
   readonly sent: ClientMessage[] = [];
   send(text: string): void {
@@ -26,6 +26,10 @@ export class FakeSocket {
   receive(message: BridgeMessage | { t: string; [property: string]: unknown }): void {
     this.onmessage!({ data: JSON.stringify(message) });
   }
+  /** The bridge sends a binary frame. */
+  receiveBytes(bytes: Uint8Array<ArrayBuffer>): void {
+    this.onmessage!({ data: bytes.buffer });
+  }
 }
 
 export interface FakeBrowser {
@@ -34,12 +38,16 @@ export interface FakeBrowser {
   socket(): Promise<FakeSocket>;
   /** Fires a `window` event (`pagehide`) or the document's `visibilitychange`. */
   fire(type: string): void;
+  /** The page is shown or hidden. */
+  show(visible: boolean): void;
   /** The bridge's HTTP answers, by path below the mount (`api/hello`). A test replaces it to refuse or be away. */
   answer: (path: string, init?: RequestInit) => Response | Promise<Response>;
   /** What the app asked of the bridge, and when (ms since the browser opened). */
   readonly requests: { at: number; request: string }[];
   /** The service worker's kept `app.js`. */
   kept: Response | undefined;
+  /** How often the page wrote its cache. */
+  readonly saves: number;
   /** How often the page was loaded again. */
   readonly reloads: number;
 }
@@ -48,6 +56,7 @@ const admit = (path: string) => Response.json(path === "api/hello" ? { via: "loc
 
 /** The cached record. `cache.ts` keeps the database it opened, so every test of a file sees this one. */
 let record: unknown;
+let saves = 0;
 const database = {
   transaction() {
     const tx: { oncomplete?: () => void; objectStore: () => unknown } = {
@@ -55,6 +64,7 @@ const database = {
         get: () => ({ result: structuredClone(record) }),
         put: (value: unknown) => {
           record = structuredClone(value);
+          saves++;
           return { result: undefined };
         },
         delete: () => {
@@ -71,6 +81,7 @@ const database = {
 /** Runs `check` in a browser that has cached `cached` (nothing when undefined). */
 export async function inBrowser(cached: unknown, check: (browser: FakeBrowser) => Promise<void>): Promise<void> {
   record = cached;
+  saves = 0;
   const opened: FakeSocket[] = [];
   const listeners = new Map<string, () => void>();
   const original = new Map<string, PropertyDescriptor | undefined>();
@@ -100,12 +111,13 @@ export async function inBrowser(cached: unknown, check: (browser: FakeBrowser) =
   const listen = (type: string, listener: () => void) => listeners.set(type, listener);
   set("addEventListener", listen);
   set("dispatchEvent", (event: Event) => listeners.get(event.type)?.());
-  set("document", {
+  const page = {
     addEventListener: listen,
     querySelector: () => null,
     documentElement: { style: { setProperty() {}, removeProperty() {} }, dataset: {} },
     visibilityState: "visible",
-  });
+  };
+  set("document", page);
   set("fetch", async (url: string, init?: RequestInit) => {
     const path = new URL(url).pathname.replace("/herdr-relay/", "");
     browser.requests.push({ at: Date.now() - openedAt, request: `${init?.method ?? "GET"} ${path}` });
@@ -134,9 +146,16 @@ export async function inBrowser(cached: unknown, check: (browser: FakeBrowser) =
       return socket;
     },
     fire: (type) => listeners.get(type)!(),
+    show: (visible) => {
+      page.visibilityState = visible ? "visible" : "hidden";
+      listeners.get("visibilitychange")!();
+    },
     answer: admit,
     requests: [],
     kept: undefined,
+    get saves() {
+      return saves;
+    },
     get reloads() {
       return reloads;
     },

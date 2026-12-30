@@ -13,12 +13,12 @@ const microtask = globalThis.queueMicrotask.bind(globalThis);
 export const run = (command, args) => exec(command, args);
 /** Throws `not supported remotely: process.exit`; the host keeps running. */
 export const exit = stub("process", "exit");
-/** Calls `callback(...args)` in a microtask, in the calling copy's context (its copy and device session). */
+/** Calls `callback(...args)` in a microtask, in the calling view's context (its copy and device session). */
 export function nextTick(callback, ...args) {
   if (typeof callback !== "function") throw new TypeError("process.nextTick: callback is not a function");
   const store = currentStore();
   microtask(() => {
-    if (store) enter(store.copy, () => callback(...args), store.origin);
+    if (store) enter(store.copy, () => callback(...args), store.origin, store.nested);
     else callback(...args);
   });
 }

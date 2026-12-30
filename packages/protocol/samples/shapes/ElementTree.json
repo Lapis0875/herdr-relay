@@ -252,11 +252,6 @@
           "sizes": 20
         }
       }
-    },
-    {
-      "k": "view",
-      "style": {},
-      "view": "workbench-board:queue#2"
     }
   ]
 }

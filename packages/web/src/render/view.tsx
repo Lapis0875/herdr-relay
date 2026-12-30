@@ -4,7 +4,7 @@
  * is stale, and key events only from an `act` device. `TreeView` is the same without the bridge (any sink).
  */
 
-import { Component, type ReactElement, type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
+import { Component, type ReactElement, type ReactNode, useEffect, useMemo, useRef } from "react";
 import type { ElementNode } from "@herdr-relay/protocol";
 import { bridge } from "../app/client.ts";
 import { ViewPlaceholder, type ViewRendererProps } from "../app/slots.tsx";
@@ -55,7 +55,6 @@ export interface TreeViewProps {
 }
 
 export function TreeView({ view, tree, send, typing, stale = false }: TreeViewProps): ReactElement {
-  const nested = useContext(RenderContext).view !== "";
   const overlay = view.includes(":overlay:");
   const env = useMemo<RenderEnv>(() => ({ view, send, typing, overlay }), [view, send, typing, overlay]);
   const root = useRef<HTMLDivElement>(null);
@@ -75,7 +74,7 @@ export function TreeView({ view, tree, send, typing, stale = false }: TreeViewPr
   return (
     <div
       ref={root}
-      className={nested ? "r-view r-view--nested" : "r-view"}
+      className="r-view"
       data-view={view}
       data-stale={stale ? "" : undefined}
     >

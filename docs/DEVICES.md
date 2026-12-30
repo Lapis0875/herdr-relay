@@ -123,5 +123,9 @@ example `the bridge is not running` or `the bridge did not answer`, and from whe
 1, 2, 5 and 10 s, then every 30 s, and at once when you tap `Retry Now` or bring it back to the front. What you tap or
 type until then does not reach the Mac.
 
+An app that is open while the Mac falls asleep notices within 15 seconds and greys the screen in the same way. Coming
+back to the app, or to a network, checks the connection at once: without an answer within 4 seconds the app reconnects.
+Where a connection is so slow that this cuts it off, every cut doubles the time the open app waits, up to a minute.
+
 The device keeps the app and the last screen from its last visit. Before the first one there is nothing to show: the page
 stays blank, or the browser says that it cannot open it.

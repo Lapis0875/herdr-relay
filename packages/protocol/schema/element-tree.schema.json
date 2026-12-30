@@ -602,63 +602,6 @@
           "type": "object",
           "properties": {
             "k": {
-              "const": "view"
-            },
-            "style": {
-              "$ref": "#/$defs/Style"
-            },
-            "view": {
-              "type": "string",
-              "minLength": 1
-            },
-            "id": {
-              "type": "string"
-            },
-            "tag": {
-              "type": "string"
-            },
-            "states": {
-              "$ref": "#/$defs/States"
-            },
-            "anim": {
-              "$ref": "#/$defs/Anim"
-            },
-            "on": {
-              "$ref": "#/$defs/Handlers"
-            },
-            "widget": {
-              "$ref": "#/$defs/Widget"
-            },
-            "attrs": {
-              "$ref": "#/$defs/JsonObject"
-            },
-            "scrollTo": {
-              "$ref": "#/$defs/ScrollRequest"
-            },
-            "slots": {
-              "type": "object",
-              "additionalProperties": {
-                "$ref": "#/$defs/ElementNode"
-              }
-            },
-            "children": {
-              "type": "array",
-              "items": {
-                "$ref": "#/$defs/ElementNode"
-              }
-            }
-          },
-          "required": [
-            "k",
-            "style",
-            "view"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "k": {
               "const": "error"
             },
             "style": {

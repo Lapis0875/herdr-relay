@@ -11,11 +11,6 @@
   white-space: pre-wrap;
 }
 
-.r-view--nested,
-.r-contents {
-  display: contents;
-}
-
 /* GPUI lays out border-box, and every element is positioned: an absolute child sits in its own parent. A border is
    only as wide as the tree says per side: `tree.ts` adds `border-style: solid` when any side has a width, and the
    sides without one must stay 0, not CSS's `medium`. */

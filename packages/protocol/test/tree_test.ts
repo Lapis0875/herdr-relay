@@ -35,9 +35,8 @@ Deno.test("the RecordedTree sample converts to the ElementTree sample without di
   assertEquals(tree, readJson("ElementTree.json") as ElementNode);
 });
 
-Deno.test("text and entity roots", () => {
+Deno.test("a text root", () => {
   assertEquals(convert({ text: "hi" }).tree, { k: "text", style: {}, text: "hi" });
-  assertEquals(convert({ entity: "e7" }).tree, { k: "view", style: {}, view: "e7" });
 });
 
 Deno.test("a border width without a style gets borderStyle solid, also inside states", () => {

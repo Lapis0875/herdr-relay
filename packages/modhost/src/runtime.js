@@ -126,13 +126,16 @@ function inheritedOrigin(copy) {
   return store && store.copy === copy ? store.origin : null;
 }
 
-/** Runs `fn` as a host call of `copy` (a fresh store, so the origin of one entry never leaks into another). */
-export function enter(copy, fn, origin = null) {
-  return alsRun({ copy, origin }, fn);
+/**
+ * Runs `fn` as a host call of `copy` (a fresh store, so the origin of one entry never leaks into another). `nested`:
+ * the nested view (`newNested`) the call belongs to; `null`: the copy's own view.
+ */
+export function enter(copy, fn, origin = null, nested = null) {
+  return alsRun({ copy, origin, nested }, fn);
 }
 
-function guarded(copy, where, origin, fn) {
-  return enter(copy, () => {
+function guarded(copy, nested, where, origin, fn) {
+  return alsRun({ copy, origin, nested }, () => {
     try {
       const r = fn();
       if (r && typeof r.then === "function") r.then(undefined, (e) => report(copy, where, e));
@@ -140,7 +143,7 @@ function guarded(copy, where, origin, fn) {
     } catch (e) {
       report(copy, where, e);
     }
-  }, origin);
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -149,8 +152,8 @@ function guarded(copy, where, origin, fn) {
 
 let rpcSeq = 0;
 /**
- * Requests awaiting their `rpc-result`, by id: `{resolve, reject}`, plus `{copy, cancel}` for one its caller may
- * withdraw (`cancelableRpc`).
+ * Requests awaiting their `rpc-result`, by id: `{resolve, reject}`, plus `{copy, nested, cancel}` for one its caller
+ * may withdraw (`cancelableRpc`).
  */
 const pending = new Map();
 
@@ -190,14 +193,17 @@ const noop = () => {};
  * A request its caller may withdraw (`herdr.watchFolder`'s `FolderWatch`), as `rpc` from the current context:
  * `{promise, cancel}`. While the request is pending, `cancel()` resolves `promise` with `cancelValue` at once, drops
  * the request (its late `rpc-result` is ignored) and posts `emit <cancelMethod> [id]` attributed to the call's copy and
- * origin; afterwards it does nothing. `closeCopy` cancels the copy's pending ones the same way. Outside a copy's host
- * call, or from a closed copy (whose pending ones were cancelled), `promise` rejects and nothing is sent.
+ * origin; afterwards it does nothing. `closeCopy` cancels the copy's pending ones the same way, `releaseNested` those
+ * of a nested view. Outside a copy's host call, or from a closed copy or a released view (whose pending ones were
+ * cancelled), `promise` rejects and nothing is sent.
  */
 export function cancelableRpc(method, args, cancelMethod, cancelValue) {
   const store = alsStore();
   if (!store) return { promise: Promise.reject(outside(method)), cancel: noop };
-  const { copy, origin } = store;
-  if (copy.closed) return { promise: Promise.reject(new Error(`${method}() called by a closed copy`)), cancel: noop };
+  const { copy, origin, nested } = store;
+  if (copy.closed || nested?.released) {
+    return { promise: Promise.reject(new Error(`${method}() called by a closed copy`)), cancel: noop };
+  }
   const { id, promise } = request(copy, origin, method, args);
   const cancel = () => {
     const p = pending.get(id);
@@ -207,7 +213,7 @@ export function cancelableRpc(method, args, cancelMethod, cancelValue) {
     emitAs(copy, origin, cancelMethod, [id]);
   };
   const p = pending.get(id);
-  if (p) Object.assign(p, { copy, cancel });
+  if (p) Object.assign(p, { copy, nested, cancel });
   return { promise, cancel };
 }
 
@@ -251,13 +257,18 @@ export class Copy {
     this.lastRender = -Infinity;
     /** Renders sent (`tree.n` of the latest); an `event` for another render runs no handler. */
     this.renders = 0;
-    /** Handler ids of the latest sent render → functions; ids restart at 1 on every render. */
+    /**
+     * Handler ids of the latest sent render → `{fn, nested}`, `nested` being the nested view that drew the element or
+     * `null`; ids restart at 1 on every render.
+     */
     this.handlers = new Map();
     this.handlerSeq = 0;
     /** The root element record of the latest sent render: where a key press finds its element's path. */
     this.root = null;
     /** Presses held as a chord prefix, `{entries, timer}` (`dispatchKey`). */
     this.pendingKeys = null;
+    /** The nested views made with `cx.new` and not released. */
+    this.nested = new Set();
     /** Undelivered commands `{command, origin}` and waiting `nextCommand()` calls `{store, resolve}`. */
     this.commands = [];
     this.waiters = [];
@@ -284,6 +295,8 @@ export class Copy {
 export function nextCommand() {
   const store = alsStore();
   if (!store) throw outside("nextCommand");
+  // A released view waits for ever: the command is for one that is still there.
+  if (store.nested?.released) return new Promise(noop);
   const copy = store.copy;
   const queued = copy.commands.shift();
   if (queued) {
@@ -325,16 +338,25 @@ export function flushLocalStorage(copy) {
   return copy.persisting ?? copy.persisted ?? Promise.resolve();
 }
 
-/** Stops the copy: its timers, handlers and waiters go; its withdrawable requests (`cancelableRpc`) are cancelled. */
-export function closeCopy(copy) {
-  copy.closed = true;
-  if (copy.renderTimer !== null) clearT(copy.renderTimer);
-  copy.renderTimer = null;
-  for (const id of copy.timers) {
+/** Clears the timers of a copy or of a nested view. */
+function clearTimers({ timers }) {
+  for (const id of timers) {
     clearT(id);
     clearI(id);
   }
-  copy.timers.clear();
+  timers.clear();
+}
+
+/**
+ * Stops the copy and its nested views: their timers, handlers and waiters go; their withdrawable requests
+ * (`cancelableRpc`) are cancelled.
+ */
+export function closeCopy(copy) {
+  copy.closed = true;
+  for (const nested of copy.nested) releaseNested(nested);
+  if (copy.renderTimer !== null) clearT(copy.renderTimer);
+  copy.renderTimer = null;
+  clearTimers(copy);
   copy.handlers.clear();
   copy.root = null;
   copy.pendingKeys = null;
@@ -383,15 +405,115 @@ export function emitFor(copy, method, args) {
   emitAs(copy, inheritedOrigin(copy), method, args);
 }
 
-const CX_UNSUPPORTED = new Set(["phase", "theme", "open_url", "read_from_clipboard", "new"]);
+// ---------------------------------------------------------------------------------------------------------------------
+// Nested views (`cx.new`).
+
+/** Handle (`Entity`: `{set_props, release}`) → `{copy, view, released, timers, drawnIn}`. */
+const nestedViews = new WeakMap();
+/** The instance of a nested view → the same record (`TaskOptions.owner` names a view by its instance). */
+const nestedOwners = new WeakMap();
+
+/**
+ * `cx.new(Class, props)`: a nested view, kept until its `release()` or until `copy` closes, whatever becomes of the
+ * view that made it. It is drawn into the tree of `copy` (`mount`), so it has no tree, handler ids or key route of its
+ * own, and a redraw of it is one of the copy. As with the copy's own view, a failure in its `init` or `update` is
+ * reported and the view stays as it is (Herdr takes back what a failed `update` changed).
+ */
+function newNested(copy, Class, props) {
+  if (rendering === copy) throw new Error("cx.new() during render");
+  if (copy.closed) throw new Error("cx.new() called by a closed copy");
+  if (typeof Class !== "function") throw new TypeError("cx.new(): not a view class");
+  const nested = { copy, view: null, released: false, timers: new Set(), drawnIn: new WeakSet() };
+  const handle = {
+    set_props(next) {
+      if (rendering === copy) throw new Error("set_props() during render");
+      nestedOf(copy, handle);
+      guarded(copy, nested, "update", inheritedOrigin(copy), () => {
+        const r = nested.view.update?.(next);
+        markDirty(copy);
+        return r;
+      });
+    },
+    release() {
+      if (rendering === copy) throw new Error("release() during render");
+      return releaseNested(nested);
+    },
+  };
+  nestedViews.set(handle, nested);
+  copy.nested.add(nested);
+  guarded(copy, nested, "init", inheritedOrigin(copy), () => {
+    nested.view = new Class(props);
+    nestedOwners.set(nested.view, nested);
+    return nested.view.init?.(props, makeCx(copy, nested));
+  });
+  return handle;
+}
+
+/** The nested view behind `handle`; throws unless it is one of `copy`'s and not released. */
+function nestedOf(copy, handle) {
+  const nested = nestedViews.get(handle);
+  if (nested?.copy !== copy) throw new TypeError("not a nested view of this copy");
+  if (nested.released) throw new TypeError("the nested view was released");
+  return nested;
+}
+
+/**
+ * Ends a nested view: its timers and sleeps never fire, its waits for a command or a folder end, and its handlers in
+ * the tree last sent are stale. `false` when it had been released before.
+ */
+function releaseNested(nested) {
+  if (nested.released) return false;
+  nested.released = true;
+  const { copy } = nested;
+  copy.nested.delete(nested);
+  clearTimers(nested);
+  for (const [id, h] of copy.handlers) if (h.nested === nested) copy.handlers.delete(id);
+  copy.waiters = copy.waiters.filter((w) => w.store.nested !== nested);
+  for (const p of pending.values()) if (p.nested === nested) p.cancel();
+  return true;
+}
+
+/** What nested view `handle` draws into the tree being built. As in Herdr, a `render()` may draw it only once. */
+function mount(handle) {
+  const nested = nestedOf(rendering, handle);
+  const parent = alsStore(); // of this very `render()` call: each has a store of its own
+  if (nested.drawnIn.has(parent)) throw new TypeError("a view drew the same nested view twice");
+  nested.drawnIn.add(parent);
+  return enter(rendering, () => drawn(nested.view.render(makeCx(rendering, nested))), null, nested);
+}
+
+/** The element or text a view's `render()` returned; for a nested view, what that one draws. */
+function drawn(out) {
+  if (nestedViews.has(out)) return mount(out);
+  if (isElement(out) || typeof out === "string" || typeof out === "number") return out;
+  throw new TypeError(`render() returned ${out === null ? "null" : typeof out}, not an element`);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+const CX_UNSUPPORTED = new Set(["phase", "theme", "open_url", "read_from_clipboard"]);
 const NOT_API = new Set(["then", "toJSON", "constructor"]);
 
-export function makeCx(copy) {
+/** The `cx` of `copy`'s own view, or of its nested view `nested`. */
+export function makeCx(copy, nested = null) {
+  /**
+   * The nested view a task ends with: the running one, or the one `TaskOptions.owner` names. `null` (also for the
+   * copy's own view): the task ends with the copy, which nothing outlives here.
+   */
+  const ownerOf = (options) => {
+    const owner = options?.owner === undefined ? nested : nestedOwners.get(options.owner) ?? null;
+    if (owner?.released) throw new TypeError("the nested view was released");
+    return owner;
+  };
   const impl = {
+    /** Redraws the copy; `target`, one of its nested views, is drawn with it. */
     notify(target) {
       if (rendering === copy) throw new Error("cx.notify() during render");
-      if (target !== undefined) noteUnknown("cx", "notify(target)");
+      if (target !== undefined) nestedOf(copy, target);
       markDirty(copy);
+    },
+    new(Class, props) {
+      return newNested(copy, Class, props);
     },
     /**
      * `App::bind_keys`: validates the whole list, then installs it in the keymap and answers how many. Illegal from
@@ -401,45 +523,54 @@ export function makeCx(copy) {
       if (rendering !== null) throw new Error("cx.bind_keys() during render");
       return keymap.add(parseBindings(bindings));
     },
-    spawn(body) {
+    spawn(body, options) {
+      const owner = ownerOf(options);
       const { t, handle } = task();
-      enter(copy, () => {
+      alsRun({ copy, origin: inheritedOrigin(copy), nested: owner }, () => {
         try {
-          Promise.resolve(body(makeCx(copy))).then(
+          Promise.resolve(body(makeCx(copy, owner))).then(
             () => (t.done = true),
             (e) => report(copy, "cx.spawn", e),
           );
         } catch (e) {
           report(copy, "cx.spawn", e);
         }
-      }, inheritedOrigin(copy));
+      });
       return handle;
     },
     timer: {
-      after(ms, handler) {
+      after(ms, handler, options) {
+        const owner = ownerOf(options);
+        const { timers } = owner ?? copy;
         const origin = inheritedOrigin(copy);
         const id = timeout(() => {
-          copy.timers.delete(id);
-          if (!t.cancelled && !copy.closed) guarded(copy, "cx.timer.after", origin, () => handler(makeCx(copy)));
+          timers.delete(id);
+          if (!t.cancelled && !copy.closed) {
+            guarded(copy, owner, "cx.timer.after", origin, () => handler(makeCx(copy, owner)));
+          }
           t.done = true;
         }, ms);
         const { t, handle } = task(() => {
           clearT(id);
-          copy.timers.delete(id);
+          timers.delete(id);
         });
-        copy.timers.add(id);
+        timers.add(id);
         return handle;
       },
-      every(ms, handler) {
+      every(ms, handler, options) {
+        const owner = ownerOf(options);
+        const { timers } = owner ?? copy;
         const origin = inheritedOrigin(copy);
         const id = interval(() => {
-          if (!t.cancelled && !copy.closed) guarded(copy, "cx.timer.every", origin, () => handler(makeCx(copy)));
+          if (!t.cancelled && !copy.closed) {
+            guarded(copy, owner, "cx.timer.every", origin, () => handler(makeCx(copy, owner)));
+          }
         }, ms);
         const { t, handle } = task(() => {
           clearI(id);
-          copy.timers.delete(id);
+          timers.delete(id);
         });
-        copy.timers.add(id);
+        timers.add(id);
         return handle;
       },
     },
@@ -458,7 +589,12 @@ export function makeCx(copy) {
     },
     sleep(ms = 0) {
       const { promise, resolve } = Promise.withResolvers();
-      timeout(resolve, ms);
+      // The sleep of a released view never ends, and with it the loop it paces.
+      const id = timeout(() => {
+        nested?.timers.delete(id);
+        if (!nested?.released) resolve();
+      }, ms);
+      nested?.timers.add(id);
       return promise;
     },
   };
@@ -511,7 +647,7 @@ export function renderCopy(copy) {
   enter(copy, () => {
     rendering = copy;
     try {
-      const out = copy.view.render(makeCx(copy));
+      const out = drawn(copy.view.render(makeCx(copy)));
       tree = serialize(out);
       root = records.get(out) ?? null;
     } catch (e) {
@@ -537,14 +673,15 @@ export function renderCopy(copy) {
  * render's handlers, no handler runs and the result is `{ok:false, stale:true, error}` — a click that raced a
  * re-render never reaches a handler of the newer tree. A key press sent to an `on_key_down` listener goes through the
  * keymap first ({@link dispatchKey}).
+ * @param {number | null} [n]
  */
 export function dispatch(copy, id, args, origin, n = null) {
   if (n !== null && n !== copy.renders) {
     return { ok: false, stale: true, error: `stale handler ${id}: render ${n}, current ${copy.renders}` };
   }
-  const fn = copy.handlers.get(id);
-  if (!fn) return { ok: false, stale: true, error: `stale handler ${id}` };
-  const press = { fn, args, origin, where: `handler ${id}` };
+  const handler = copy.handlers.get(id);
+  if (!handler) return { ok: false, stale: true, error: `stale handler ${id}` };
+  const press = { ...handler, args, origin, where: `handler ${id}` };
   const route = keymap.size > 0 ? keyRoute(copy, id, args[0]) : null;
   const r = route === null ? run(copy, press) : dispatchKey(copy, route, press);
   return r.ok ? { ok: true } : { ok: false, error: r.error };
@@ -553,16 +690,18 @@ export function dispatch(copy, id, args, origin, n = null) {
 /**
  * Runs listener `call.fn(...call.args, cx)` as a host call of `copy` with `call.origin`: `{ok, error?, stopped}`.
  * `stopped` is the propagation state the listener starts with and may change (`cx.stop_propagation()`,
- * `cx.propagate()`); a listener that throws keeps the event.
+ * `cx.propagate()`); a listener that throws keeps the event. One of a nested view released since (a held key press,
+ * an action whose earlier listener released it) does not run and stops nothing.
  */
 function run(copy, call, stopped = false) {
+  if (call.nested?.released) return { ok: true, stopped: false };
   const event = { stopped };
   copy.event = event;
   try {
-    enter(copy, () => {
-      const r = call.fn(...call.args, makeCx(copy));
+    alsRun({ copy, origin: call.origin, nested: call.nested }, () => {
+      const r = call.fn(...call.args, makeCx(copy, call.nested));
       if (r && typeof r.then === "function") r.then(undefined, (e) => report(copy, call.where, e));
-    }, call.origin);
+    });
     return { ok: true, stopped: event.stopped };
   } catch (e) {
     report(copy, call.where, e);
@@ -595,8 +734,8 @@ function keyFrame(copy, rec) {
   }
   const actions = [];
   for (const h of rec.handlers) {
-    const fn = h.event === "on_action" && typeof h.args?.[0] === "string" ? copy.handlers.get(h.id) : undefined;
-    if (fn) actions.push({ action: h.args[0], fn });
+    const handler = h.event === "on_action" && typeof h.args?.[0] === "string" ? copy.handlers.get(h.id) : undefined;
+    if (handler) actions.push({ action: h.args[0], ...handler });
   }
   return context === null && actions.length === 0 ? null : { context, actions };
 }
@@ -630,7 +769,7 @@ function dispatchAction(copy, frames, action, origin) {
   for (let i = frames.length - 1; i >= 0; i--) {
     for (const a of frames[i].actions) {
       if (a.action !== action) continue;
-      const r = run(copy, { fn: a.fn, args: [{ action }], origin, where: `action ${action}` }, true);
+      const r = run(copy, { ...a, args: [{ action }], origin, where: `action ${action}` }, true);
       if (r.stopped) return r;
     }
   }
@@ -687,7 +826,8 @@ function dispatchKey(copy, route, press) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Element recorder. Every builder method is accepted and recorded; a few have structural meaning. The output is the
 // protocol `RecordedTree` (PROTOCOL.md, contract additions of 2026-11-09, item 7): refinements in `states`, integer
-// handler ids, factory data under `props`, slots by name, children only elements / `{text}` / `{entity}`.
+// handler ids, factory data under `props`, slots by name, children only elements / `{text}` (a nested view is what it
+// draws).
 
 /** Proxy → its record. */
 const records = new WeakMap();
@@ -702,7 +842,6 @@ export const hostObjects = new WeakMap();
  */
 export const lateHostObjects = new WeakMap();
 export const isElement = (v) => v !== null && (typeof v === "object" || typeof v === "function") && records.has(v);
-export const entityMark = Symbol("entity");
 
 const REFINEMENTS = new Set([
   "hover",
@@ -760,7 +899,7 @@ function registerHandler(fn) {
   const copy = rendering ?? alsStore()?.copy;
   if (!copy) return null;
   const id = ++copy.handlerSeq;
-  copy.handlers.set(id, fn);
+  copy.handlers.set(id, { fn, nested: alsStore()?.nested ?? null });
   return id;
 }
 
@@ -778,10 +917,10 @@ export function setProp(el, key, value) {
   (rec.props ??= {})[key] = value;
 }
 
-/** The `cx` a list renderer is handed: the copy being rendered (or the current host call's), else `undefined`. */
+/** The `cx` a list renderer is handed: the view's being rendered (or the current host call's), else `undefined`. */
 export function listCx() {
   const copy = rendering ?? alsStore()?.copy;
-  return copy ? makeCx(copy) : undefined;
+  return copy ? makeCx(copy, alsStore()?.nested ?? null) : undefined;
 }
 
 /**
@@ -897,6 +1036,7 @@ function consume(el) {
 const recordSet = new WeakSet();
 
 function addChild(rec, c) {
+  if (nestedViews.has(c)) c = mount(c);
   if (typeof c === "boolean") return; // declared child type; `cond && el` leaves nothing
   if (c === null || c === undefined) return noteUnknown("element", `child(${c})`);
   if (typeof c === "string" || typeof c === "number") rec.children.push({ text: String(c) });
@@ -904,8 +1044,7 @@ function addChild(rec, c) {
     const r = consume(c);
     recordSet.add(r);
     rec.children.push(r);
-  } else if (c[entityMark]) rec.children.push({ entity: String(c[entityMark]) });
-  else noteUnknown("element", `child(${Array.isArray(c) ? "array" : typeof c})`);
+  } else noteUnknown("element", `child(${Array.isArray(c) ? "array" : typeof c})`);
 }
 
 function toTree(rec) {
@@ -920,12 +1059,9 @@ function toTree(rec) {
   return out;
 }
 
-/** What `render()` returned → `RecordedTree`. Anything but an element, a string or an entity is a render error. */
+/** What `drawn` gave for the copy's own view → `RecordedTree`. */
 export function serialize(root) {
-  if (isElement(root)) return toTree(consume(root));
-  if (typeof root === "string" || typeof root === "number") return { text: String(root) };
-  if (root && root[entityMark]) return { entity: String(root[entityMark]) };
-  throw new TypeError(`render() returned ${root === null ? "null" : typeof root}, not an element`);
+  return isElement(root) ? toTree(consume(root)) : { text: String(root) };
 }
 
 /** A JSON value for a recorded argument. */

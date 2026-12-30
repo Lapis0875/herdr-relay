@@ -247,5 +247,11 @@ The first public version.
   a single `herdr-app status` that a busy Herdr did not answer within 5 s, or that fell into a restart of Herdr, counted
   as Herdr having quit. No answer now counts as a running Herdr, and the bridge stops only once there has been none for a
   minute ([docs/PROTOCOL.md](docs/PROTOCOL.md) §4).
+- A mod that uses nested views (`cx.new` of Herdr's API) broke on devices at that call: the rest of its start did not
+  run, and its block showed "Mod … can't be shown" or only a part of itself. Nested views now work
+  ([docs/PROTOCOL.md](docs/PROTOCOL.md) §3).
+- An app left open did not notice that the Mac had fallen asleep: it looked connected, and a tap brought "No answer from
+  the Mac" after 15 s. It now notices within 15 s, or within 4 s when you come back to it, shows the last screen greyed
+  and connects by itself once the Mac is back ([docs/DEVICES.md](docs/DEVICES.md) "While the Mac is away").
 
 [0.1.0]: https://github.com/Lapis0875/herdr-relay/releases/tag/v0.1.0
