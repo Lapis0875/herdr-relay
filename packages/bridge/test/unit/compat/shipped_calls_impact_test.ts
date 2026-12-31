@@ -345,6 +345,9 @@ Deno.test("the mod host sends only the RPC methods the bridge handles", async ()
   }
   assertEquals([...rpcMethods].sort(), [
     "exec",
+    "fs.exists",
+    "fs.readFile",
+    "fs.readdir",
     "hc",
     "knownAgents",
     "net.connect",

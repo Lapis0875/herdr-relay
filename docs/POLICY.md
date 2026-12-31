@@ -13,7 +13,7 @@ in [SECURITY.md](SECURITY.md) §2 and row S33, not here.
 
 Deny by default. Every decision is logged `{folder, method, argv, decision}` to `<state>/log/policy.ndjson` (ring, 10 MB).
 
-### 2.1 Read policy (`readTextFile`, `watchFolder`, `svg()/image()` static route)
+### 2.1 Read policy (`readTextFile`, `fs/promises` reads, `watchFolder`, `svg()/image()` static route)
 
 Roots are **per mod folder**, decided by the folder's policy profile (§2.7), and realpath'ed on first use and again when
 the space folders or cockpit's install change:
@@ -23,7 +23,10 @@ the space folders or cockpit's install change:
 - the profile's `reads.appHome` patterns (relative to `<appHome>`) and `reads.extra` paths (`~/…`, `/…`,
   `$cockpit.cache/…`, `$cockpit.home/…`; the last two only while `cockpit.json` names them). Pattern rules: a last
   segment `**` = the folder and everything under it; a last segment with `*` = the matching entries of that folder;
-  otherwise exactly that file; `{folder}` = the mod folder's name; no `.`, `..` or empty segments.
+  otherwise exactly that file; `{folder}` = the mod folder's name; no `.`, `..` or empty segments;
+- minus the profile's `reads.except` patterns (relative to `<appHome>`), closed by name and by
+  real path to file reads, folder watches and path arguments, a folder with everything below it. What git prints from a
+  repository (E4) is not covered, and a link that a `*` pattern matches closes its name, not what it leads to.
 
 A missing exact-file root reads as missing, not refused (`ReadRoots.isAbsentFileRoot` and `resolveUnderRoots` in
 `policy/read.ts`): `readTextFile` of exactly that path resolves `null`, as Herdr's does, when no readable file is there
@@ -75,7 +78,7 @@ Static route `/herdr-relay/assets/*` (icons for `svg("mods/x/icons/y.svg")`, and
 | E11 | `hub.js:19`, `win98/kit.js:398`, `machine-add/main.js:216` (not an http(s) url: refused) | `<this platform's URL opener> <http(s) url>` — `open` on macOS, `xdg-open` on Linux (`packages/bridge/src/platform.ts`) | **intercept** when the profile enables E11 (U3): not executed on the computer; toast `{title:"Open link", body:url, action:{open:url}}` to the connected device that asked; no such device → refused ("no device to open the link on"); the opener with `-a` is E13; any other argument (file path, non-http scheme, more than one) refused | — |
 | E12 | `hub.js:20–21`, `files/main.js:67`, `win98/kit.js:398`, `worktree/main.js:160` (with `on`) | another platform's opener — the platform's `foreign` list in `platform.ts`: on macOS `xdg-open`, `cmd`, `cmd.exe`, `powershell`, `powershell.exe`, `pwsh`, `start`; on Linux `open` and the same Windows names | **refuse** ("`<name>` does not exist on `<platform label>`"), whatever the profile | — |
 | E13 | `editor.js:38/41/45`, `code.js:208` | `<editor> <folder>`, `code -g <file:line>`, `code --folder-uri …`, `open -a <App> <folder>` | **refuse** ("opens an app on the Mac; not available remotely") | — |
-| E14 | `files/main.js:73–75` | `sh -c <L1> files <path>` | **allow** when the profile enables E14 and pins `sha256(L1)` as `listing` (`shLiterals`), by the hash alone, whatever Herdr version runs (Herdr's own literal `a3163594…`, pinned by `herdr-shipped`, is the same in every release from 0.1.13 to 0.1.21, [COMPATIBILITY.md](COMPATIBILITY.md) §1); any other byte is another hash, which falls to E16 (refused; the `files` mod shows the refusal text); `<path>` under the folder's read roots | **native** listing (`packages/bridge/src/policy/listing.ts`): the same `kind\0name\0` stream, ≤ 501 entries, skips `.git`, exit 0 iff a directory — no shell |
+| E14 | `files/main.js:73–75` | `sh -c <L1> files <path>` | **allow** when the profile enables E14 and pins `sha256(L1)` as `listing` (`shLiterals`), by the hash alone, whatever Herdr version runs (Herdr's own literal `a3163594…`, pinned by `herdr-shipped`, is the same in every release from 0.1.13 to 0.1.21, [COMPATIBILITY.md](COMPATIBILITY.md) §1); any other byte is another hash, which falls to E16 (refused; the `files` mod shows the refusal text); `<path>` under the folder's read roots | **native** listing (`packages/bridge/src/policy/listing.ts`): the same `kind\0name\0` stream, ≤ 501 entries, skips `.git`, exit 0 iff a directory — no shell. A literal pinned as `listing-markers` (lazuli's `06e60f0c…`, `sh -c <L3> lazuli-files <path> [<marker>…]`, at most 32 plain names) gives the same stream with each folder's markers in its kind (`d/.git/package.json`); a child folder the mod may not read is a plain `d` |
 | E15 | `show.js:238–244` | `sh -c <L2[remote\|local][macos]> sh <appHome>/data/cockpit/show/<key> <src>` — 4 literal variants pinned by hash **[V]** | **allow** by hash; destination realpath under `<appHome>/data/cockpit/show/`; `src` is `http(s)://` (remote variant) or a file under read roots (local) | scoped `deno run` of **bridge-authored** `packages/bridge/scripts/fetch-picture.ts` (profile `picture`, §2.5), output identical to `sips -g pixelWidth -g pixelHeight` format |
 | E16 | any other `sh`, `bash`, `zsh`, `env`, `cat`, `ls`, `curl`, `python`, `osascript`, `sips`… | — | **refuse** **[M]**. For one of Herdr's own mods the refusal shows on devices as blocked ([COMPATIBILITY.md](COMPATIBILITY.md) §4), except the `sh -c` literals herdr-relay reviewed for a shipped folder (`win98/taskbar.js:51/84`, `worktree/main.js:159`; `REVIEWED_REFUSED_SH` in `exec.table.ts`, pinned by sha256 and folder). That list changes only the banner, never the decision: those calls are refused like every other E16 call | — |
 | E17 | `sheet-side/agents.js:147` (pin or unpin an agent) | `hc label <address> herdr.pinned=1`, `hc label <address> herdr.pinned=` | **allow** when the profile enables E17 (built-in: `herdr-shipped` only), in exactly these two forms, for a connected `act` device, and when `<address>` is a terminal the core lists; any other `hc label` form → refused ("hc label only sets or clears herdr.pinned: …"); a `read` device or no device → refused ("pinning an agent needs a connected device with act scope", toast "read-only device"); an address the core does not list → refused ("hc label: `<address>` is not a terminal the core lists") (`policy/exec.ts:322-338`; [COMPATIBILITY.md](COMPATIBILITY.md) §9); `sheet-side`'s serialized pin writes reach the S19 residual ([SECURITY.md](SECURITY.md) §4) | `hc`, cleared env `{HOME, PATH}` |
@@ -128,7 +131,7 @@ confinement.
 | Writer | May write | Notes |
 |---|---|---|
 | `herdr.writeTextFile` (mods) | **nothing in v1** — refused: the mod sees `not supported remotely: writes happen in the Herdr window` (rule `write`) | only caller is `code.js:131` (save) **[V]**; D2/D3 keep editing out. Writes happen only in the Herdr window's own copies |
-| `fs/promises` `writeFile`, `unlink`, `mkdir`, `rmdir` (mods, Herdr's built-in module) | **nothing** — rejected in the mod host with the same message, for every scope; no request reaches the bridge | relay copies run beside the Herdr window's copies; both writing the same files would lose updates. `readFile`, `readdir`, `exists` are stubs until the read RPC (S3) |
+| `fs/promises` `writeFile`, `unlink`, `mkdir`, `rmdir` (mods, Herdr's built-in module) | **nothing** — rejected in the mod host with the same message, for every scope; no request reaches the bridge | relay copies run beside the Herdr window's copies; both writing the same files would lose updates. `readFile`, `readdir` and `exists` are reads (§2.1) |
 | `setShared` from devices | session overlay only (D8) | `shared.json` is never written. Each overlay map (one per session, and the bridge-wide one for a `setShared` outside a device event) holds at most 1024 keys and 1 MiB; one value at most 256 KiB (UTF-8 bytes of its JSON); one mod folder at most 256 keys and 256 KiB of a map. An entry counts as its key and its value as JSON plus 2 bytes, so the largest value one folder can keep is 256 KiB less its key. A write over a limit is dropped and logged on the Mac; the mod is not told, and a key is never removed (`null` is stored as a value) |
 | mod `localStorage`/`sessionStorage` | `storage.set` RPC → `<state>/storage/<folder>.json` (≤ 1 MiB, debounced 1 s) | used by `agentsui.js:329` **[V]**; per folder, like Herdr's per-mod realm |
 | declared script (E1) | its `allow.write` folder `~/.cache/<name>/` | via scoped runner; its Seatbelt profile allows no other write ([SECURITY.md](SECURITY.md) §1.3) |
@@ -153,7 +156,7 @@ a list of them.
 | `exec.rows` | rows the folder may use: any of E1, E2, E4, E5, E6, E7, E10, E11, E14, E15, E17 |
 | `exec.git.gitDirUnderRoots` | E4 `--git-dir`, `config --file`/`--blob` with values under the read roots |
 | `scripts` | `mods/<folder>/…` path → run form `{subcommands, maxArgs?, allow?: {read?, write?, run?}}` (E1, §2.5) or refuse form `{refuse}` (E2) |
-| `shLiterals` | sha256 of an `sh -c` literal → `listing` (E14), `picture-remote` / `picture-local` (E15) |
+| `shLiterals` | sha256 of an `sh -c` literal → `listing` / `listing-markers` (E14), `picture-remote` / `picture-local` (E15) |
 | `net.hubPortFrom` | `cockpit.json`: `net.connect` to 127.0.0.1 at the cockpit hub's port; absent → `net` refused |
 | `net.writes` | how each `net.write` on such a connection is decided (§2.8): `act` (the default) or `cockpit-hub` (`protocol/profile.ts:75-84,204-211`; `policy/profiles.ts:77-85`) |
 | `overlay` | `device` (default) or `host-only`: `openOverlay`/`mod.open` of the mod on a device toasts "`<mod>` opens only in the Herdr window" and creates no copy |
@@ -181,6 +184,7 @@ Built-in profiles:
 | `herdr-shipped-worktree` | `worktree` | as `herdr-shipped`, and `settings.json` (Herdr 0.1.16 reads its `worktrees.directory`) | E4 with `gitDirUnderRoots` | `requires.herdr >=0.1.13` |
 | `herdr-shipped-machine-add` | `machine-add` | as `herdr-shipped` | E6 E7 | `overlay: host-only`; `requires.herdr >=0.1.13` |
 | `cockpit` | `cockpit` | `cockpit.json`, `data/cockpit/**`, `~/.config/cockpit/config.json`, `$cockpit.home/.config/cockpit/config.json`, `$cockpit.cache/**` | E4 E6 E7 E10 E11 E15; 4 picture literals | `net.hubPortFrom: cockpit.json`, `net.writes: cockpit-hub` (`packages/bridge/profiles/cockpit.json:23`) |
+| `lazuli` | `lazuli` | none; `except` `data/lazuli/routines/**` (its scheduler stays off here) | E14; listing literal `06e60f0c…` as `listing-markers` | read-only: `git`, `gh`, `hc` and its own scripts stay refused |
 
 Reported: the applied id is in `hello.hosts[].profile` and in every policy record made for a folder
 (`PolicyLogRecord.profile`, PROTOCOL.md). Not profile-gated: E9 and the static asset route (§2.1).

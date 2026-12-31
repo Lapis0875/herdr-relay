@@ -480,6 +480,9 @@
           "enum": [
             "readTextFile",
             "writeTextFile",
+            "fs.readFile",
+            "fs.readdir",
+            "fs.exists",
             "exec",
             "hc",
             "knownAgents",

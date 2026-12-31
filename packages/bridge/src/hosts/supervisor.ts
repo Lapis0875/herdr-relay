@@ -113,6 +113,31 @@ export const SUPERVISOR_LIMITS: Readonly<SupervisorLimits> = Object.freeze({
 export const HOST_HEAP_MIB = 256;
 /** Longest host stdout/stderr line kept in the log. */
 const LOG_LINE_MAX = 2000;
+/** RPCs whose answers can be megabytes ({@link FileReadSlots}). */
+const FILE_READS: ReadonlySet<string> = new Set(["readTextFile", "fs.readFile", "fs.readdir"]);
+/** File reads of one host at a time: their answers together stay far below what a host may have queued. */
+const FILE_READ_SLOTS = 4;
+/** A file read that takes longer gives up its slot, so that one which never ends holds up no other. */
+const FILE_READ_SLOT_MS = 1000;
+
+class FileReadSlots {
+  #free = FILE_READ_SLOTS;
+  readonly #waiting: (() => void)[] = [];
+
+  /** Waits for a slot; the function it gives frees it, once however often it is called. */
+  async take(): Promise<() => void> {
+    if (this.#free > 0) this.#free--;
+    else await new Promise<void>((resolve) => this.#waiting.push(resolve));
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      const next = this.#waiting.shift();
+      if (next) next();
+      else this.#free++;
+    };
+  }
+}
 /** Longest device-visible reason taken from a host's load error. */
 const REASON_MAX = 300;
 /** The start of a `failed` reason when the mod's main.js threw or failed to link while loading. */
@@ -271,6 +296,7 @@ interface Instance {
   aliveAt: number;
   /** RPCs and events not answered yet. */
   inflight: number;
+  fileReads: FileReadSlots;
   heapHigh: boolean;
   stateVersion: number;
 }
@@ -757,6 +783,7 @@ class FolderHost {
       pingSent: new Map(),
       aliveAt: 0,
       inflight: 0,
+      fileReads: new FileReadSlots(),
       heapHigh: false,
       stateVersion: -1,
     };
@@ -954,15 +981,31 @@ class FolderHost {
     inst.inflight++;
     const finish = (result: Omit<RpcResult, "t" | "id">) => {
       inst.inflight = Math.max(0, inst.inflight - 1);
-      if (this.#instance === inst) inst.conn?.send({ t: "rpc-result", id: m.id, ...result });
+      const conn = this.#instance === inst ? inst.conn : null;
+      if (!conn || conn.send({ t: "rpc-result", id: m.id, ...result }) || conn.closed) return;
+      conn.send({ t: "rpc-result", id: m.id, ok: false, error: `${m.method}: the answer is too large to send` });
     };
     if (m.method === "storage.set") return finish(this.#storageSet(m));
     const handler = this.#ctx.handlers.rpc;
     if (!handler) return finish({ ok: false, error: `${m.method} is not available` });
-    Promise.try(() => handler(ref, m)).then(
-      (value) => finish(value === undefined ? { ok: true } : { ok: true, value }),
-      (e) => finish({ ok: false, error: messageOf(e) }),
-    );
+    const run = () =>
+      Promise.try(() => handler(ref, m)).then(
+        (value) => finish(value === undefined ? { ok: true } : { ok: true, value }),
+        (e) => finish({ ok: false, error: messageOf(e) }),
+      );
+    if (FILE_READS.has(m.method)) void this.#fileRead(inst, run);
+    else void run();
+  }
+
+  /** Runs one file read in a slot, which it keeps until its answer is written. */
+  async #fileRead(inst: Instance, run: () => Promise<void>): Promise<void> {
+    const release = await inst.fileReads.take();
+    if (this.#instance !== inst) return release();
+    const timer = setTimeout(release, FILE_READ_SLOT_MS);
+    await run();
+    clearTimeout(timer);
+    await inst.conn?.flushed();
+    release();
   }
 
   #storageSet(m: Rpc): Omit<RpcResult, "t" | "id"> {

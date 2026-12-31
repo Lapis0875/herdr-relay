@@ -18,12 +18,12 @@ export function lexical(p: string, base: string): string {
   return abs.length > 1 && abs.endsWith(SEPARATOR) ? abs.slice(0, -1) : abs;
 }
 
-/** `Deno.realPath`, or null when the path does not exist (dangling links included). Other errors propagate. */
+/** `Deno.realPath`, or null when the path does not exist (dangling links, and a path below a file, included). Other errors propagate. */
 export async function realPathOrNull(p: string): Promise<string | null> {
   try {
     return await Deno.realPath(p);
   } catch (e) {
-    if (e instanceof Deno.errors.NotFound) return null;
+    if (e instanceof Deno.errors.NotFound || e instanceof Deno.errors.NotADirectory) return null;
     throw e;
   }
 }

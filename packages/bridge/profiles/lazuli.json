@@ -1,0 +1,12 @@
+{
+  "$schema": "../../protocol/schema/policy-profile.schema.json",
+  "id": "lazuli",
+  "description": "The lazuli layout's mod, read-only: its own data and the space folders, and the folder listing of its Files panel (its own literal, pinned by its hash). Its routine files stay closed, so that its scheduler, which could save nothing here, never starts beside the Mac's; devices show the routines the Mac saved. It runs no program: git, gh, hc and its scripts stay refused.",
+  "folders": ["lazuli"],
+  "reads": { "spaces": true, "except": ["data/lazuli/routines/**"] },
+  "exec": { "rows": ["E14"] },
+  "shLiterals": {
+    "06e60f0c44297acde8288e8aeccc3424589c76bfe071e83738011867af3d2586": "listing-markers"
+  },
+  "overlay": "device"
+}

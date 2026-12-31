@@ -134,8 +134,8 @@ export const EXEC_TABLE: readonly ExecRow[] = [
   },
   {
     rule: "E14",
-    callers: "files/main.js:73–75",
-    form: "sh -c <L1> files <path> (sha256 pinned by the profile)",
+    callers: "files/main.js:73–75; lazuli views/files-ops.js:210",
+    form: "sh -c <L1> files <path> | sh -c <L3> lazuli-files <path> [<marker>…] (sha256 pinned by the profile)",
     decision: "conditional",
     executedAs: "native directory listing (listing.ts), no shell",
   },
@@ -166,12 +166,14 @@ export const EXEC_TABLE: readonly ExecRow[] = [
 // ---------------------------------------------------------------------------------------------------------------------
 // E14 / E15: the pinned shell literals (sha256 of the string the mod passes after `-c`). A folder's profile names the
 // literals it may use (`shLiterals`), each by its hash alone: a pinned literal runs whatever Herdr version runs, and a
-// literal with any other byte has another hash and stays E16. These are the shipped `files` mod's and the cockpit
-// mod's literals, which the built-in profiles pin, and what a context without profiles classifies by.
+// literal with any other byte has another hash and stays E16. These are the shipped `files` mod's, the lazuli
+// mod's and the cockpit mod's literals, which the built-in profiles pin, and what a context without profiles classifies by.
 
 export const KNOWN_SH_LITERALS: Readonly<Record<string, ShLiteralKind>> = {
   // `files/main.js:73` directory listing (`files/main.js:28` in Herdr 0.1.13 to 0.1.16).
   "a3163594cfb779a6a5beefd7c0aeb4a6838b8fce63061c24c245bbb6513d4231": "listing",
+  // The lazuli mod's `views/files-ops.js:210` directory listing, which also names each folder's project markers.
+  "06e60f0c44297acde8288e8aeccc3424589c76bfe071e83738011867af3d2586": "listing-markers",
   // `show.js:238–241` pictures: fetch (`curl` remote / `cp` local) × size (`sips` on macOS / `file` elsewhere).
   "36d9dd22119b98c3137469d3a81cb794dddef92e72b28b4927a743832c5f3077": "picture-remote", // curl + sips
   "8ccdbeba4e41c336970ebe67520434e3d3f04864fb2a8d97e8fbec96d15dd0c4": "picture-remote", // curl + file
@@ -220,6 +222,8 @@ export function herdrVersionOf(text: string): string | null {
 
 /** `$0` the mods pass to each literal. */
 export const LISTING_SCRIPT_ARG0 = "files";
+/** The same of the listing with project markers (lazuli's). */
+export const MARKER_LISTING_SCRIPT_ARG0 = "lazuli-files";
 export const PICTURE_SCRIPT_ARG0 = "sh";
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -434,6 +438,8 @@ export interface ExecShape {
   /** `env` assignments, in order. */
   env: [string, string][];
   viaEnv: boolean;
+  /** E14: the listing names project markers too. */
+  markers?: boolean;
   /** E15: which literal variant. */
   picture?: "remote" | "local";
   /** E14/E15/E16 of the `sh -c <literal>` shape: sha256 of the literal. */
@@ -550,6 +556,7 @@ export async function classifyExec(
       const literal = await sha256Hex(args[1]);
       const kind = Object.hasOwn(rules.shLiterals, literal) ? rules.shLiterals[literal] : undefined;
       if (kind === "listing") return shape("E14", { literal });
+      if (kind === "listing-markers") return shape("E14", { markers: true, literal });
       if (kind === "picture-remote" || kind === "picture-local") {
         return shape("E15", { picture: kind === "picture-remote" ? "remote" : "local", literal });
       }

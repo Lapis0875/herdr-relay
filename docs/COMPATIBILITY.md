@@ -216,7 +216,7 @@ matching `^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$` (a folder that does not match rai
 programs given by bare name matching `^[A-Za-z0-9._:+-]{1,64}$` (else left out; a program given by path is never named,
 not even its last part, and one rule's path programs share one entry); an unsupported API as `<module>.<name>` only
 when the module matches `^[a-z][a-z0-9-]{0,31}(?:/[a-z][a-z0-9-]{0,31})?$` and the name
-`^[A-Za-z_$][A-Za-z0-9_$]{0,63}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,63})?$` (`herdr.futureSync`, `fs/promises.readFile`),
+`^[A-Za-z_$][A-Za-z0-9_$]{0,63}(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,63})?$` (`herdr.futureSync`, `process.exit`),
 else as "an API" (a retained object's method, for example); and command names in Herdr's `<area>.<name>` form,
 `^[a-z][a-z0-9_]{0,31}(?:\.[a-z0-9_]{1,63}){1,3}$`, any other command name being counted, never named. No detail holds
 a path.

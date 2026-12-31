@@ -100,7 +100,7 @@ loaded      {t, ms, exports?:string[], error?:string}
 created     {t, copy, ms}
 tree        {t, copy, n:number, ms, tree:RecordedTree}  // whole tree per render; the bridge diffs
 emit        {t, copy, method:"run"|"notify"|"openOverlay"|"closeOverlay"|"setShared"|"setAgentOrder"|"playSound"|"write_to_clipboard"|"net.close"|"focus"|"watchFolder.cancel", args, origin?}
-rpc         {t, id, copy, method:"readTextFile"|"writeTextFile"|"exec"|"hc"|"knownAgents"|"watchFolder"|"net.connect"|"net.write"|"net.read"|"storage.set", args, origin?}
+rpc         {t, id, copy, method:"readTextFile"|"writeTextFile"|"fs.readFile"|"fs.readdir"|"fs.exists"|"exec"|"hc"|"knownAgents"|"watchFolder"|"net.connect"|"net.write"|"net.read"|"storage.set", args, origin?}
 event-result{t, copy, handler, ok, error?}
 error       {t, copy|null, where, error}               // paths stripped before any device sees it [M bun: Error().stack leaks paths]
 pong        {t, n, copies:string[], heap:number}
@@ -306,11 +306,14 @@ The package stays authoritative: `ScrollRequestSchema` and `ElementNode.scrollTo
 2. **Refused in the host.** `fs/promises` `writeFile`, `unlink`, `mkdir`, `rmdir` reject with
    `not supported remotely: writes happen in the Herdr window` for every scope: writes happen only in the Herdr window's
    own copies, so a relay copy never races them over the same files. `herdr.writeTextFile` is refused by the bridge with
-   the same text. `fs/promises` `readFile`, `readdir`, `exists`, `process.exit`, `WebSocket.connect` and
-   `herdr.pickFiles` reject with `not supported remotely: <module>.<name>` and report `error {where:"unknown-api"}` once
+   the same text. `process.exit`, `WebSocket.connect` and `herdr.pickFiles` reject with `not supported remotely: <module>.<name>` and report `error {where:"unknown-api"}` once
    per name (`packages/modhost/src/shims/stub.js`). A stub fails only where it is called, so the rest of the mod works.
    A name a later Herdr declares and no shim implements fails the same way (item 5 of
    [Herdr 0.1.21 and version tolerance](#herdr-0121-and-version-tolerance-2026-12-09)).
+   **Reads.** `fs/promises` `readFile`, `readdir` and `exists` are the RPCs `fs.readFile [path]` (the bytes as base64, at
+   most 2 MiB), `fs.readdir [path]` (`[{name, dir}]`, at most 5,000 entries, by name; `dir` is false for a link) and
+   `fs.exists [path]`, decided as `readTextFile` is ([POLICY.md](POLICY.md) §2.1). A missing file or folder rejects with
+   `<path>: no such file or directory`. `exists` rejects, instead of answering, for a path the mod may not read.
 3. **Data shapes.** `PaneInfo.name?`, `AgentInfo.pane_name?` (pass through only when the mirror reports them) and
    `WindowInfo.visible?`; the `window()` a host reads always has `visible: true` (a device is looking at it).
 

@@ -53,11 +53,12 @@ import {
   HC_READ_FORMS,
   HC_TERMINAL_ID,
   LISTING_SCRIPT_ARG0,
+  MARKER_LISTING_SCRIPT_ARG0,
   NO_PROFILE_RULES,
   OPEN_URL,
   PICTURE_SCRIPT_ARG0,
 } from "./exec.table.ts";
-import { listDirectory } from "./listing.ts";
+import { areMarkers, listDirectory, type MarkerListing } from "./listing.ts";
 import { isPermissionError, lexical, realPathOrNull, relativeInside, resolveReal, within } from "./paths.ts";
 import type { SandboxRun } from "../hosts/sandbox.ts";
 import type { FolderPolicies, FolderPolicy } from "./profiles.ts";
@@ -165,7 +166,7 @@ export type ExecPlan =
   | { kind: "refuse"; rule: ExecRule; reason: string; toast?: string; literal?: string }
   | { kind: "open-url"; rule: "E11"; url: string }
   | { kind: "spawn"; rule: ExecRule; spec: SpawnSpec }
-  | { kind: "listing"; rule: "E14"; dir: string | null }
+  | { kind: "listing"; rule: "E14"; dir: string | null; markers?: MarkerListing }
   | { kind: "script"; rule: "E1" | "E15"; run: ScopedRun; timeoutMs: number };
 
 export interface ExecOutcome {
@@ -344,6 +345,14 @@ async function decide(
       return { kind: "open-url", rule: r, url: url.href };
     }
     case "E14": {
+      if (shape.markers) {
+        const names = args.slice(4);
+        if (args.length < 4 || args[2] !== MARKER_LISTING_SCRIPT_ARG0 || !areMarkers(names)) {
+          refuse(r, "unexpected arguments to the listing script");
+        }
+        const dir = await resolveUnderRoots(roots, args[3], "folder");
+        return { kind: "listing", rule: r, dir, markers: { names, roots, home: ctx.paths.home } };
+      }
       if (args.length !== 4 || args[2] !== LISTING_SCRIPT_ARG0) refuse(r, "unexpected arguments to the listing script");
       return { kind: "listing", rule: r, dir: await resolveUnderRoots(roots, args[3], "folder") };
     }
@@ -814,7 +823,7 @@ export async function runPlan(plan: ExecPlan): Promise<ExecResult> {
     case "spawn":
       return await runCapped(plan.spec);
     case "listing":
-      return await listDirectory(plan.dir);
+      return await listDirectory(plan.dir, plan.markers);
     case "script":
       return await runScoped(plan.run, plan.timeoutMs);
   }

@@ -7,7 +7,7 @@
  * (at any path it can be reached by, {@link DeniedPaths}) is read on a mod's behalf.
  */
 
-import { basename, dirname, extname, join } from "@std/path";
+import { basename, dirname, extname, join, SEPARATOR } from "@std/path";
 import type { PolicyProfile } from "@herdr-relay/protocol";
 import { refuse } from "./decision.ts";
 import { isPermissionError, lexical, realPathOrNull, relativeInside, resolveReal, within } from "./paths.ts";
@@ -98,6 +98,11 @@ export function folderRootSpecs(input: ReadRootsInput, folder: string, profile: 
   });
 }
 
+/** What `profile` closes to mod folder `folder` whatever its roots: `reads.except` (relative to appHome). */
+export function folderExceptSpecs(input: ReadRootsInput, folder: string, profile: PolicyProfile): ReadRootSpec[] {
+  return (profile.reads?.except ?? []).map((p) => patternRoot(lexical(input.appHome, "/"), p, folder));
+}
+
 interface Root extends ReadRootSpec {
   real: string | null;
   /** `glob` only: `name` as a regular expression. */
@@ -113,37 +118,52 @@ export class ReadRoots {
   readonly appHome: string;
   readonly appHomeReal: string;
   readonly #roots: Root[];
+  readonly #except: Root[];
   readonly #denied: DeniedPaths | null;
 
-  private constructor(appHome: string, appHomeReal: string, roots: Root[], denied: DeniedPaths | null) {
+  private constructor(
+    appHome: string,
+    appHomeReal: string,
+    roots: Root[],
+    denied: DeniedPaths | null,
+    except: Root[],
+  ) {
     this.appHome = appHome;
     this.appHomeReal = appHomeReal;
     this.#roots = roots;
     this.#denied = denied;
+    this.#except = except;
   }
 
   /**
    * Realpaths every root. `appHome` must exist; with no specs nothing is readable (only `appHome` is resolved).
-   * `denied`: the bridge's deny list, closed whatever the roots (null: a test of the roots alone).
+   * `denied`: the bridge's deny list, closed whatever the roots (null: a test of the roots alone); `except`: closed
+   * too ({@link folderExceptSpecs}).
    */
   static async resolve(
     appHome: string,
     specs: readonly ReadRootSpec[],
     denied: DeniedPaths | null = null,
+    except: readonly ReadRootSpec[] = [],
   ): Promise<ReadRoots> {
     const home = lexical(appHome, "/");
     const homeReal = await Deno.realPath(home);
-    const roots: Root[] = [];
-    for (const s of specs) {
+    const root = async (s: ReadRootSpec): Promise<Root> => {
       // `*` = any characters but `/`; everything else literal.
       const match = s.kind === "glob"
         ? new RegExp(
           `^${(s.name ?? "").split("*").map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[^/]*")}$`,
         )
         : null;
-      roots.push({ ...s, real: await realRoot(s), match });
-    }
-    return new ReadRoots(home, homeReal, roots, denied);
+      return { ...s, real: await realRoot(s), match };
+    };
+    return new ReadRoots(
+      home,
+      homeReal,
+      await Promise.all(specs.map(root)),
+      denied,
+      await Promise.all(except.map(root)),
+    );
   }
 
   /** The specs, as given. */
@@ -163,6 +183,23 @@ export class ReadRoots {
       if (r.real !== null && contains(r, r.real, real)) return true;
     }
     return false;
+  }
+
+  /**
+   * Whether the profile closes a path, given normalized and as its real path: by its name or where it leads. Where the
+   * closed paths themselves are is resolved now, not once: they may appear or be linked elsewhere while the bridge runs.
+   */
+  async #closed(): Promise<(abs: string, real: string) => boolean> {
+    const closed = await Promise.all(this.#except.map(async (r) => ({
+      ...r,
+      at: await resolveReal(r.path).then(({ real }) => real, () => r.path),
+    })));
+    return (abs, real) => closed.some((r) => closes(r, r.path, abs) || closes(r, r.at, real));
+  }
+
+  /** {@link ReadRoots.#closed} for one path. */
+  async isExcepted(abs: string, real: string): Promise<boolean> {
+    return this.#except.length > 0 && (await this.#closed())(abs, real);
   }
 
   /**
@@ -202,11 +239,13 @@ export class ReadRoots {
   }
 
   /**
-   * `paths` (real paths, a folder watch's changes) without those under the bridge's deny list; refused (`read`)
-   * while that list is unknown.
+   * `paths` (real paths, a folder watch's changes) without those the profile closes or under the bridge's deny
+   * list; refused (`read`) while that list is unknown.
    */
-  async withoutDenied(paths: readonly string[]): Promise<string[]> {
-    if (this.#denied === null) return [...paths];
+  async withoutDenied(changed: readonly string[]): Promise<string[]> {
+    const closed = await this.#closed();
+    const paths = changed.filter((p) => !closed(p, p));
+    if (this.#denied === null) return paths;
     const denied = await this.#denied.current();
     if (denied === null) refuse("read", "credential folders could not be resolved");
     return paths.filter((p) => !denied.some((d) => within(p, d)));
@@ -217,6 +256,13 @@ function contains(root: Root, rootPath: string, p: string): boolean {
   if (root.kind === "file") return p === rootPath;
   if (root.kind === "glob") return p !== rootPath && dirname(p) === rootPath && root.match!.test(basename(p));
   return within(p, rootPath);
+}
+
+/** Whether an excepted path covers `p`: what it names and, unlike a root, everything below that. */
+function closes(root: Root, rootPath: string, p: string): boolean {
+  if (root.kind !== "glob") return within(p, rootPath);
+  const entry = relativeInside(p, rootPath)?.split(SEPARATOR)[0];
+  return entry !== undefined && entry !== "" && root.match!.test(entry);
 }
 
 /** The root's real path; null when missing or of the wrong type (a `glob` root's folder must be a folder). */
@@ -254,6 +300,7 @@ export async function resolveUnderRoots(roots: ReadRoots, p: string, what = "pat
   if (!(await roots.reallyInside(real)) && (exists || !(await roots.isAbsentFileRoot(abs)))) {
     refuse("read", `${what} ${p} resolves outside the readable folders`);
   }
+  if (await roots.isExcepted(abs, real)) refuse("read", `${what} ${p} is closed by this mod's profile`);
   const denied = await roots.deniedReason(real, what);
   if (denied !== null) refuse("read", denied);
   return exists ? real : null;
@@ -269,35 +316,91 @@ export async function resolveDirUnderRoots(roots: ReadRoots, p: string, what = "
 }
 
 /**
- * `herdr.readTextFile(path)` under the policy: the file's text, `null` when it does not exist (Herdr semantics), a
- * refusal (`read`) outside the roots or over 1 MiB. The file is opened by its real path and sized from the open handle.
+ * The bytes of the file `p` under the policy, `null` when it does not exist, a refusal (`read`) outside the roots or
+ * over `max` bytes. The file is opened by its real path and sized from the open handle.
  */
-export async function policyReadTextFile(roots: ReadRoots, p: string): Promise<string | null> {
+async function readUnderRoots(roots: ReadRoots, p: string, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
   const real = await resolveUnderRoots(roots, p);
   if (real === null) return null;
   let file: Deno.FsFile;
   try {
+    // Before the open: opening a named pipe waits for a writer.
+    if (!(await Deno.stat(real)).isFile) refuse("read", `${p} is not a file`);
     file = await Deno.open(real, { read: true });
   } catch (e) {
     if (e instanceof Deno.errors.NotFound) return null;
+    if (isPermissionError(e)) refuse("read", `${p} is not readable by the bridge`);
     throw e;
   }
+  const tooLarge = `${p} is over ${max / (1024 * 1024)} MiB`;
   try {
     const st = await file.stat();
-    if (!st.isFile) refuse("read", `${p} is not a file`);
-    if (st.size > READ_MAX_BYTES) refuse("read", `${p} is over 1 MiB`);
-    const buf = new Uint8Array(READ_MAX_BYTES + 1);
+    if (st.size > max) refuse("read", tooLarge);
+    // One byte more than the size: a file that grows meanwhile is read on, up to the limit.
+    let buf = new Uint8Array(st.size + 1);
     let n = 0;
-    while (n < buf.length) {
+    for (;;) {
       const got = await file.read(buf.subarray(n));
-      if (got === null) break;
+      if (got === null) return buf.subarray(0, n);
       n += got;
+      if (n > max) refuse("read", tooLarge);
+      if (n === buf.length) {
+        const more = new Uint8Array(Math.min(2 * n, max + 1));
+        more.set(buf);
+        buf = more;
+      }
     }
-    if (n > READ_MAX_BYTES) refuse("read", `${p} is over 1 MiB`);
-    return new TextDecoder().decode(buf.subarray(0, n));
   } finally {
     file.close();
   }
+}
+
+/** `herdr.readTextFile(path)` under the policy: the file's text, or `null` when it does not exist (Herdr semantics). */
+export async function policyReadTextFile(roots: ReadRoots, p: string): Promise<string | null> {
+  const bytes = await readUnderRoots(roots, p, READ_MAX_BYTES);
+  return bytes === null ? null : new TextDecoder().decode(bytes);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// `fs/promises` reads (Herdr's built-in module), under the same roots and deny list.
+
+/** Largest file `fs/promises.readFile` returns: as base64 it stays well inside one control line. */
+export const FS_READ_MAX_BYTES = 2 * 1024 * 1024;
+/** Most entries `fs/promises.readdir` returns: with ordinary names they fit one control line. */
+export const FS_READDIR_MAX_ENTRIES = 5_000;
+
+const noEntry = (p: string) => new Error(`${p}: no such file or directory`);
+
+/** `fs/promises.readFile(path)`: the file's bytes; rejects when it does not exist. */
+export async function policyReadFile(roots: ReadRoots, p: string): Promise<Uint8Array<ArrayBuffer>> {
+  const bytes = await readUnderRoots(roots, p, FS_READ_MAX_BYTES);
+  if (bytes === null) throw noEntry(p);
+  return bytes;
+}
+
+/** `fs/promises.readdir(path)`: its entries by name; `dir` is false for a link, as in Node. */
+export async function policyReadDir(roots: ReadRoots, p: string): Promise<{ name: string; dir: boolean }[]> {
+  const real = await resolveUnderRoots(roots, p);
+  if (real === null) throw noEntry(p);
+  const out: { name: string; dir: boolean }[] = [];
+  try {
+    if (!(await Deno.stat(real)).isDirectory) refuse("read", `${p} is not a folder`);
+    for await (const e of Deno.readDir(real)) {
+      if (out.length === FS_READDIR_MAX_ENTRIES) refuse("read", `${p} has over ${FS_READDIR_MAX_ENTRIES} entries`);
+      out.push({ name: e.name, dir: e.isDirectory });
+    }
+  } catch (e) {
+    // The errors of Deno name the real path, which the mod may not know.
+    if (e instanceof Deno.errors.NotFound) throw noEntry(p);
+    if (isPermissionError(e)) refuse("read", `${p} is not readable by the bridge`);
+    throw e;
+  }
+  return out.sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
+/** `fs/promises.exists(path)`; refuses, instead of answering, for a path the mod may not read. */
+export async function policyExists(roots: ReadRoots, p: string): Promise<boolean> {
+  return await resolveUnderRoots(roots, p) !== null;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
